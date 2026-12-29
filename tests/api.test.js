@@ -174,11 +174,19 @@ describe('Check Pro API - Health Routes', () => {
         const app = express();
         const versionRoutes = require('../src/routes/version.routes');
         app.use('/api', versionRoutes);
-        const res = await request(app).get('/api/health/full');
+        // v12.44.854 (auditoría 2026-12-28, C2c): el detalle del sistema solo se entrega con sesión de
+        // ADMIN (o cabecera x-health-token); sin credenciales la ruta responde solo estado y hora.
+        const token = getAdminToken();
+        expect(token).toBeTruthy();
+        const res = await request(app).get('/api/health/full').set('Authorization', 'Bearer ' + token);
         expect(res.status).toBe(200);
         expect(res.body).toHaveProperty('database');
         expect(res.body).toHaveProperty('disk');
         expect(res.body).toHaveProperty('memory');
         expect(res.body).toHaveProperty('responseTimeMs');
+
+        const anon = await request(app).get('/api/health/full');
+        expect(anon.status).toBe(200);
+        expect(Object.keys(anon.body).sort()).toEqual(['status', 'timestamp']);
     });
 });

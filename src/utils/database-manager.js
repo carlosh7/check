@@ -57,6 +57,25 @@ function getEventDbPath(eventId) {
     return dbPath;
 }
 
+// v12.44.854 (auditoría 2026-12-28, hallazgo de integración): columnas de `guests` que la maestra tiene
+// y una base de evento antigua puede no tener (llegaron en la v12.44.852). Idempotente: se mira el
+// esquema real y se añade solo lo que falte, una por una, para que un fallo en una no frene las demás.
+const GUEST_EVENT_COLUMNS = ['otp_code TEXT', 'bio TEXT', 'interests TEXT', 'social_linkedin TEXT', 'photo_url TEXT', 'unsubscribed INTEGER DEFAULT 0', 'unsubscribe_token TEXT'];
+function ensureGuestColumns(db) {
+    if (!db) return 0;
+    let added = 0;
+    for (const colDef of GUEST_EVENT_COLUMNS) {
+        const colName = colDef.split(' ')[0];
+        try {
+            const has = db.prepare("PRAGMA table_info(guests)").all().some(c => c.name === colName);
+            if (!has) { db.exec('ALTER TABLE guests ADD COLUMN ' + colDef); added++; }
+        } catch (e) {
+            logger.warn('[DB-MANAGER] No se pudo añadir la columna guests.' + colName + ': ' + e.message);
+        }
+    }
+    return added;
+}
+
 /**
  * Verificar si existe una base de datos para un evento
  * @param {string} eventId - ID del evento
@@ -122,6 +141,11 @@ function getEventConnection(eventId) {
                 db.exec("ALTER TABLE guests ADD COLUMN waitlisted_at TEXT");
             }
         } catch (_) {}
+        // v12.44.854 (auditoría 2026-12-28, hallazgo de integración): las columnas de la v12.44.852 solo se
+        // añadían al CREAR la base y solo si además faltaba guest_type. Cualquier base creada antes no las
+        // recibía nunca (128 de 137 bases de este equipo) y las rutas que las usan reventaban con
+        // "no such column": baja por correo, envío de campañas, OTP. Se completan aquí, en cada apertura.
+        ensureGuestColumns(db);
         try {
             db.exec(`CREATE TABLE IF NOT EXISTS guest_status_log (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -286,11 +310,8 @@ function createEventTables(db, eventId) {
             db.exec("ALTER TABLE guests ADD COLUMN guest_type TEXT DEFAULT 'principal'");
             // v12.44.852 (P2): columnas que la maestra tiene y las BDs de evento no (otp_code se usa
             // en check-in con OTP; unsubscribed en el mailing; seat_id en sesiones)
-            for (const colDef of ['otp_code TEXT', 'bio TEXT', 'interests TEXT', 'social_linkedin TEXT', 'photo_url TEXT', 'unsubscribed INTEGER DEFAULT 0', 'unsubscribe_token TEXT']) {
-                const colName = colDef.split(' ')[0];
-                const has = db.prepare('PRAGMA table_info(guests)').all().some(function(c) { return c.name === colName; });
-                if (!has) { try { db.exec('ALTER TABLE guests ADD COLUMN ' + colDef); } catch (_) {} }
-            }
+            // v12.44.854: la lista vive en GUEST_EVENT_COLUMNS y la misma función corre al abrir bases antiguas
+            ensureGuestColumns(db);
             // v12.44.852 (P5): un asiento no puede repetirse dentro de una sesión (índice único;
             // si hay duplicados históricos, la creación falla y queda avisada)
             try { db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_session_guests_seat ON session_guests(session_id, seat_id)'); } catch (e) {

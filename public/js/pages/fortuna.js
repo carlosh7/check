@@ -41,7 +41,39 @@ function $(id){return document.getElementById(id)}
 let toastTimer=null;
 function toast(msg,type){const el=$('toast');if(!el)return;el.textContent=msg;el.className='toast show'+(type==='err'?' err':'');el.style.display='block';if(toastTimer)clearTimeout(toastTimer);toastTimer=setTimeout(function(){el.style.display='none';el.className='toast'},2500)}
 function getToken(){try{return localStorage.getItem('token')||null}catch(e){return null}}
-function api(path,opts){opts=opts||{};const h=Object.assign({'Content-Type':'application/json'},opts.headers||{});const tk=getToken();if(tk)h['Authorization']='Bearer '+tk;return fetch(API+path,{method:opts.method||'GET',headers:h,body:opts.body}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j})})}
+
+// v12.44.854 (auditoría 2026-12-28, C3): clave de edición del enlace compartido (?k=<editKey>).
+// El backend exige esa clave en /public-editor y /public-config cuando no hay sesión con
+// acceso al evento; el flujo autenticado (Bearer) sigue funcionando igual.
+function getEditKey(){try{return new URLSearchParams(window.location.search).get('k')||''}catch(e){return ''}}
+const EDIT_KEY=getEditKey();
+
+// v12.44.854 (auditoría 2026-12-28, C3): ¿el error es de clave de edición rechazada? (403)
+function isEditKeyError(e){return !!(e&&(/clave de edición/i.test(String(e.message||''))))}
+
+// v12.44.854 (auditoría 2026-12-28, C3): aviso visible + edición deshabilitada sin borrar
+// lo ya cargado en pantalla (los valores quedan a la vista pero no se pueden tocar/guardar).
+function lockEditor(){
+  if(window.__editKeyLocked)return;
+  window.__editKeyLocked=true;
+  const bar=document.createElement('div');
+  bar.style.cssText='position:fixed;top:0;left:0;right:0;z-index:9999;background:#b91c1c;color:#fff;padding:10px 16px;font:600 13.5px Inter,sans-serif;text-align:center';
+  bar.textContent='🔒 Este enlace no permite editar: pide el enlace de edición al organizador';
+  document.body.insertBefore(bar,document.body.firstChild);
+  document.querySelectorAll('input,select,textarea').forEach(function(el){try{el.disabled=true}catch(e){}});
+  ['btn-save','btn-pub'].forEach(function(id){const b=$(id);if(b){try{b.disabled=true}catch(e){}}});
+}
+
+// v12.44.854 (auditoría 2026-12-28, C3): sustituida por la api de abajo (misma firma y mismo
+// flujo Bearer); la original se conserva sin montar para poder restaurarla si hiciera falta.
+// function api(path,opts){opts=opts||{};const h=Object.assign({'Content-Type':'application/json'},opts.headers||{});const tk=getToken();if(tk)h['Authorization']='Bearer '+tk;return fetch(API+path,{method:opts.method||'GET',headers:h,body:opts.body}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j})})}
+// v12.44.854 (auditoría 2026-12-28, C3): (1) si la página se abrió desde un enlace de edición
+// (?k=<editKey>), las rutas públicas del editor (/public, /public-editor, /public-config) llevan
+// además la cabecera x-edit-key (por si el ?k= se pierde al reconstruir la URL); (2) el Error
+// lleva .status para distinguir el 403 "se necesita la clave de edición".
+function api(path,opts){opts=opts||{};const h=Object.assign({'Content-Type':'application/json'},opts.headers||{});const tk=getToken();if(tk)h['Authorization']='Bearer '+tk;
+  if(EDIT_KEY&&/(\/public(-editor|-config)?)$/.test(path))h['x-edit-key']=EDIT_KEY;
+  return fetch(API+path,{method:opts.method||'GET',headers:h,body:opts.body}).then(function(r){return r.json().then(function(j){if(!r.ok){const err=new Error(j.error||('HTTP '+r.status));err.status=r.status;throw err}return j})})}
 
 // ===== DIBUJO DE LA RULETA (canvas, paridad wheel.js) =====
 function getCanvas(){return $('wcanvas')}
@@ -268,6 +300,8 @@ function collectConfig(){
   }
 }
 function saveF(publish){
+  // v12.44.854 (auditoría 2026-12-28, C3): con la edición bloqueada (403 de clave) no se guarda nada
+  if(window.__editKeyLocked){toast('🔒 Este enlace no permite editar: pide el enlace de edición al organizador','err');return}
   if(!$('fz-name').value.trim()){toast('Ponle un nombre','err');return}
   const bad=prizes.find(function(p){return !p.label.trim()||((p.type==='cupon'||p.type==='enlace')&&!String(p.value||'').trim())});
   if(bad){toast('Hay secciones incompletas','err');return}
@@ -280,7 +314,12 @@ function saveF(publish){
     if(publish)config._published=true;
     toast(publish?'🚀 ¡Promoción publicada!':'💾 Guardado','ok');
     updateShareUrls();
-  }).catch(function(e){toast('Error: '+e.message,'err');throw e})
+  }).catch(function(e){
+    // v12.44.854 (auditoría 2026-12-28, C3): clave de edición rechazada (403) — aviso
+    // en claro y bloqueo de la edición sin borrar lo ya cargado
+    if(isEditKeyError(e)){lockEditor();toast('🔒 Este enlace no permite editar: pide el enlace de edición al organizador','err');return}
+    toast('Error: '+e.message,'err');throw e
+  })
 }
 function publishF(){
   saveF(true).then(function(){
@@ -379,6 +418,9 @@ function load(id){
     updateShareUrls();
   }).catch(function(e){
     $('loading').classList.add('hidden');
+    // v12.44.854 (auditoría 2026-12-28, C3): 403 = enlace compartido sin clave de edición
+    // válida — aviso en claro en vez del error genérico del servidor
+    if(isEditKeyError(e)){$('error').style.display='flex';$('errmsg').textContent='Este enlace no permite editar: pide el enlace de edición al organizador';return}
     $('error').style.display='flex';
     $('errmsg').textContent=/publicadas/i.test(e.message)?'Esta promoción no está publicada. Ábrela desde la app (Configuración del evento → Promociones) o publícala.':(e.message||'Error al cargar');
   })

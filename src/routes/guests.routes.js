@@ -70,7 +70,9 @@ const { sendPushToEventUsers } = require('./push.routes');
 const { logChange } = require('../utils/change-log');
 const QRCode = require('qrcode');
 const rateLimit = require('express-rate-limit');
-const { getEventDb } = require('../utils/event-db');
+// v12.44.854 (auditoría 2026-12-28, G3): findGuestAnywhere para localizar al invitado en la BD de su
+// evento (los invitados de eventos con BD propia viven SOLO allí; la maestra devuelve vacío).
+const { getEventDb, findGuestAnywhere } = require('../utils/event-db');
 const { limiters } = require('../middleware/rate-limiter');
 
 const logger = require("../utils/logger");
@@ -153,27 +155,53 @@ router.get('/by-id/:guestId', (req, res) => {
 });
 
 // OTP Check-in (BL-14)
+// v12.44.854 (auditoría 2026-12-28, G3): el invitado se buscaba SOLO en la BD maestra (404 para los
+// que viven en la BD de su evento) y el código se escribía en la maestra sin efecto real. Ahora se
+// localiza con findGuestAnywhere, se exige acceso a SU evento (403 si no) y el código se escribe en
+// la conexión donde vive el invitado.
 router.post('/otp/generate/:guestId', authMiddleware(['ADMIN', 'PRODUCTOR']), (req, res) => {
     try {
-        const guest = db.prepare("SELECT id FROM guests WHERE id = ?").get(req.params.guestId);
-        if (!guest) return res.status(404).json({ error: 'Invitado no encontrado' });
+        const found = findGuestAnywhere(req.params.guestId);
+        if (!found) return res.status(404).json({ error: 'Invitado no encontrado' });
+        // v12.44.854 (auditoría 2026-12-28, G3): permiso por recurso — el evento es el del invitado
+        if (!hasEventAccess(req.userId, found.eventId, req.userRole)) {
+            return res.status(403).json({ error: 'No tienes acceso a este evento' });
+        }
         const code = String(Math.floor(100000 + Math.random() * 900000));
-        db.prepare("UPDATE guests SET otp_code = ? WHERE id = ?").run(code, req.params.guestId);
+        found.conn.prepare("UPDATE guests SET otp_code = ? WHERE id = ?").run(code, req.params.guestId);
         res.json({ success: true, code: code });
     } catch(err) { res.status(500).json({ error: err.message }); }
 });
 
 const otpLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 20, message: { error: 'Demasiados intentos OTP. Espera 15 minutos.' } });
 
+// v12.44.854 (auditoría 2026-12-28, G3): busca por otp_code en la maestra y en cada BD de evento
+// (misma forma que findGuestByQrToken de event-db.js). Devuelve {guest, conn} o null.
+function findGuestByOtpCode(code) {
+    let row = db.prepare("SELECT id, event_id, name, checked_in FROM guests WHERE otp_code = ?").get(code);
+    if (row) return { guest: row, conn: db };
+    const events = db.prepare("SELECT id FROM events WHERE has_own_db = 1").all();
+    for (const ev of events) {
+        const conn = getEventDb(ev.id);
+        row = conn.prepare("SELECT id, event_id, name, checked_in FROM guests WHERE otp_code = ?").get(code);
+        if (row) return { guest: row, conn: conn };
+    }
+    return null;
+}
+
+// v12.44.854 (auditoría 2026-12-28, G3): el verify solo miraba la maestra y no encontraba los códigos
+// generados sobre invitados que viven en la BD de su evento; ahora busca en ambas y escribe el
+// check-in en la conexión donde vive el invitado. Se conserva el limitador otpLimiter.
 router.post('/otp/verify', otpLimiter, (req, res) => {
     try {
         const { code } = req.body;
         if (!code) return res.status(400).json({ error: 'Código requerido' });
-        const guest = db.prepare("SELECT id, event_id, name, checked_in FROM guests WHERE otp_code = ?").get(code);
+        const found = findGuestByOtpCode(code);
+        const guest = found ? found.guest : null;
         if (!guest) return res.json({ valid: false, error: 'Código inválido' });
         if (guest.checked_in) return res.json({ valid: false, error: 'Ya registró asistencia', guest: guest });
         if (!guest.checked_in) {
-            db.prepare("UPDATE guests SET checked_in = 1, checkin_time = ? WHERE id = ?").run(new Date().toISOString(), guest.id);
+            found.conn.prepare("UPDATE guests SET checked_in = 1, checkin_time = ? WHERE id = ?").run(new Date().toISOString(), guest.id);
             try { const io2 = require('../socket').getIO(); if (io2) { io2.to(guest.event_id).emit('update_stats', guest.event_id); io2.to(guest.event_id).emit('live_checkin', { name: guest.name, id: guest.id, event_id: guest.event_id }); } } catch(e) {}
         }
         res.json({ valid: true, guest: { id: guest.id, name: guest.name, event_id: guest.event_id } });
@@ -181,7 +209,7 @@ router.post('/otp/verify', otpLimiter, (req, res) => {
 });
 
 // Obtener invitados de evento (con paginación)
-router.get('/:eventId', authMiddleware(), (req, res) => {
+router.get('/:eventId', authMiddleware(), eventAccessMiddleware(), (req, res) => { // v12.44.854 (auditoría 2026-12-28, G2): el listado de invitados solo pedía sesión; ahora exige acceso al evento
     const eId = castId('events', req.params.eventId);
     const page = Math.max(1, parseInt(req.query.page) || 1);
     const limit = Math.min(500, Math.max(1, parseInt(req.query.limit) || 50));
@@ -248,6 +276,20 @@ router.post('/import-confirm', limiters.importLimiter, authMiddleware(), async (
     const parseResult = importConfirmSchema.safeParse(req.body);
     if (!parseResult.success) {
         return res.status(400).json({ errors: parseResult.error.issues.map(e => `${e.path.join('.')}: ${e.message}`) });
+    }
+
+    // v12.44.854 (auditoría 2026-12-28, G5): import-confirm es una ruta muerta (tempImport nunca se
+    // llena en todo el repo, así que siempre caía en "Sesión expirada"); se retira respondiendo 410
+    // explícito en lugar de un engañoso 400. Antes de retirarla se comprueba acceso al evento del
+    // body (si viene) para no filtrar ni siquiera el mensaje de retirada a quien no pertenece.
+    if (parseResult.data.event_id) {
+        const evCheck = castId('events', parseResult.data.event_id);
+        if (evCheck && !hasEventAccess(req.userId, evCheck, req.userRole)) {
+            return res.status(403).json({ error: 'No tienes acceso a este evento' });
+        }
+    }
+    if (!tempImport[req.userId]) {
+        return res.status(410).json({ error: 'Importación por lotes retirada: usa /api/import/execute' });
     }
 
     const session = tempImport[req.userId];
@@ -356,7 +398,7 @@ router.post('/import-confirm', limiters.importLimiter, authMiddleware(), async (
 });
 
 // Exportar Excel
-router.get('/export-excel/:eventId', authMiddleware(), async (req, res) => {
+router.get('/export-excel/:eventId', authMiddleware(), eventAccessMiddleware(), async (req, res) => { // v12.44.854 (auditoría 2026-12-28, G2): exporta PII de invitados; exige acceso al evento
     const eId = castId('events', req.params.eventId);
     const targetDb = getEventDb(eId);
     // Filtros opcionales (F-03)
@@ -526,7 +568,7 @@ router.post('/clear/:eventId', authMiddleware(['ADMIN', 'PRODUCTOR']), eventAcce
 });
 
 // Cambiar estado de invitado (Pipeline)
-router.patch('/:eventId/guest-status/:guestId', authMiddleware(['ADMIN', 'PRODUCTOR', 'LOGISTICO', 'ORGANIZER']), (req, res) => {
+router.patch('/:eventId/guest-status/:guestId', authMiddleware(['ADMIN', 'PRODUCTOR', 'LOGISTICO', 'ORGANIZER']), eventAccessMiddleware(), (req, res) => { // v12.44.854 (auditoría 2026-12-28, G2): cambio de estado del pipeline; exige acceso al evento
     try {
         const eId = castId('events', req.params.eventId);
         const gId = castId('guests', req.params.guestId);
@@ -562,7 +604,7 @@ router.patch('/:eventId/guest-status/:guestId', authMiddleware(['ADMIN', 'PRODUC
 });
 
 // Obtener resumen del pipeline (conteo por estado)
-router.get('/:eventId/pipeline', authMiddleware(), (req, res) => {
+router.get('/:eventId/pipeline', authMiddleware(), eventAccessMiddleware(), (req, res) => { // v12.44.854 (auditoría 2026-12-28, G2): resumen del pipeline; exige acceso al evento
     try {
         const eId = castId('events', req.params.eventId);
         if (!eId) return res.status(400).json({ error: 'ID invalido' });
@@ -596,7 +638,7 @@ router.get('/:eventId/pipeline', authMiddleware(), (req, res) => {
 
 // ── CRUD Categorias de Invitados ──
 
-router.get('/:eventId/categories', authMiddleware(), (req, res) => {
+router.get('/:eventId/categories', authMiddleware(), eventAccessMiddleware(), (req, res) => { // v12.44.854 (auditoría 2026-12-28, G2): categorías del evento; exige acceso
     try {
         const eId = castId('events', req.params.eventId);
         if (!eId) return res.status(400).json({ error: 'ID invalido' });
@@ -688,7 +730,7 @@ router.delete('/:eventId/categories/:catId', authMiddleware(['ADMIN', 'PRODUCTOR
 });
 
 // Cambiar categoria de un invitado
-router.patch('/:eventId/guest-category/:guestId', authMiddleware(['ADMIN', 'PRODUCTOR', 'LOGISTICO', 'ORGANIZER']), (req, res) => {
+router.patch('/:eventId/guest-category/:guestId', authMiddleware(['ADMIN', 'PRODUCTOR', 'LOGISTICO', 'ORGANIZER']), eventAccessMiddleware(), (req, res) => { // v12.44.854 (auditoría 2026-12-28, G2): cambia categoría del invitado; exige acceso al evento
     try {
         const eId = castId('events', req.params.eventId);
         const gId = castId('guests', req.params.guestId);
@@ -709,7 +751,7 @@ router.patch('/:eventId/guest-category/:guestId', authMiddleware(['ADMIN', 'PROD
 });
 
 // GET /:eventId/availability - Cupos disponibles por categoria
-router.get('/:eventId/availability', authMiddleware(), (req, res) => {
+router.get('/:eventId/availability', authMiddleware(), eventAccessMiddleware(), (req, res) => { // v12.44.854 (auditoría 2026-12-28, G2): cupos por categoría; exige acceso al evento
     try {
         const eId = castId('events', req.params.eventId);
         if (!eId) return res.status(400).json({ error: 'ID invalido' });
@@ -730,7 +772,7 @@ router.get('/:eventId/availability', authMiddleware(), (req, res) => {
 });
 
 // PDF: Descargar gafetes (badges) con QR
-router.get('/:eventId/badges', authMiddleware(), async (req, res) => {
+router.get('/:eventId/badges', authMiddleware(), eventAccessMiddleware(), async (req, res) => { // v12.44.854 (auditoría 2026-12-28, G2): gafetes con QR de todos los invitados; exige acceso al evento
     try {
         const eId = castId('events', req.params.eventId);
         if (!eId) return res.status(400).json({ error: 'ID invalido' });
@@ -805,7 +847,7 @@ router.get('/:eventId/badges', authMiddleware(), async (req, res) => {
 });
 
 // ZPL: Gafetes para impresoras térmicas Zebra (C11-02)
-router.get('/:eventId/badges/zpl', authMiddleware(), (req, res) => {
+router.get('/:eventId/badges/zpl', authMiddleware(), eventAccessMiddleware(), (req, res) => { // v12.44.854 (auditoría 2026-12-28, G2): gafetes ZPL; exige acceso al evento
     try {
         const eId = castId('events', req.params.eventId);
         if (!eId) return res.status(400).json({ error: 'ID invalido' });
@@ -844,7 +886,7 @@ router.get('/:eventId/badges/zpl', authMiddleware(), (req, res) => {
 function escZpl(s) { return String(s || '').replace(/\\/g, '\\\\').replace(/\^/g, '').replace(/~/g, ''); }
 
 // ESC/POS: Gafetes para impresoras térmicas Brother/Epson (C11-02)
-router.get('/:eventId/badges/escpos', authMiddleware(), (req, res) => {
+router.get('/:eventId/badges/escpos', authMiddleware(), eventAccessMiddleware(), (req, res) => { // v12.44.854 (auditoría 2026-12-28, G2): gafetes ESC/POS; exige acceso al evento
     try {
         const eId = castId('events', req.params.eventId);
         if (!eId) return res.status(400).json({ error: 'ID invalido' });
@@ -879,7 +921,7 @@ router.get('/:eventId/badges/escpos', authMiddleware(), (req, res) => {
 });
 
 // PDF: Reporte del evento
-router.get('/:eventId/report', authMiddleware(), (req, res) => {
+router.get('/:eventId/report', authMiddleware(), eventAccessMiddleware(), (req, res) => { // v12.44.854 (auditoría 2026-12-28, G2): reporte PDF del evento; exige acceso
     try {
         const eId = castId('events', req.params.eventId);
         if (!eId) return res.status(400).json({ error: 'ID invalido' });
@@ -964,9 +1006,16 @@ router.get('/:eventId/report', authMiddleware(), (req, res) => {
 });
 
 // ─── Networking directory (C5-05) ───
-router.get('/:eventId/network', (req, res) => {
+// v12.44.854 (auditoría 2026-12-28, G1): esta ruta devolvía nombre, email, organización, cargo,
+// bio, intereses, LinkedIn y foto de los invitados a CUALQUIERA sin sesión, y consultaba SOLO la
+// maestra (vacío para eventos con BD propia). Ahora exige sesión + acceso al evento (el portal del
+// asistente usa /api/networking/*, no esta ruta) y consulta la BD del evento.
+router.get('/:eventId/network', authMiddleware(['ADMIN', 'PRODUCTOR', 'ORGANIZER']), eventAccessMiddleware(), (req, res) => {
     try {
-        const guests = db.prepare("SELECT id, name, email, organization, position, bio, interests, social_linkedin, photo_url FROM guests WHERE event_id = ? AND (bio IS NOT NULL AND bio != '') ORDER BY name ASC").all(req.params.eventId);
+        const eId = castId('events', req.params.eventId);
+        if (!eId) return res.status(400).json({ error: 'ID invalido' });
+        const targetDb = getEventDb(eId);
+        const guests = targetDb.prepare("SELECT id, name, email, organization, position, bio, interests, social_linkedin, photo_url FROM guests WHERE event_id = ? AND (bio IS NOT NULL AND bio != '') ORDER BY name ASC").all(eId);
         res.json(guests);
     } catch(err) { res.status(500).json({ error: err.message }); }
 });
@@ -978,8 +1027,12 @@ router.put('/:eventId/guests/:guestId/profile', authMiddleware(['ADMIN', 'PRODUC
         if (!requireEventAccess(req, res)) return;
         if (!guestBelongsToEvent(req.params.eventId, req.params.guestId)) return res.status(404).json({ error: 'Invitado no encontrado' });
         const { bio, interests, social_linkedin, photo_url } = req.body;
-        const old = db.prepare("SELECT bio, interests, social_linkedin, photo_url FROM guests WHERE id = ?").get(req.params.guestId);
-        db.prepare("UPDATE guests SET bio = COALESCE(?, bio), interests = COALESCE(?, interests), social_linkedin = COALESCE(?, social_linkedin), photo_url = COALESCE(?, photo_url) WHERE id = ?").run(
+        // v12.44.854 (auditoría 2026-12-28, G4): el SELECT y el UPDATE iban SOLO a la maestra, así
+        // que en eventos con BD propia (donde vive la fila real) el cambio no tenía efecto. Ahora
+        // leen y escriben en la conexión donde vive el invitado.
+        const profileDb = getEventDb(castId('events', req.params.eventId)) || db;
+        const old = profileDb.prepare("SELECT bio, interests, social_linkedin, photo_url FROM guests WHERE id = ?").get(req.params.guestId);
+        profileDb.prepare("UPDATE guests SET bio = COALESCE(?, bio), interests = COALESCE(?, interests), social_linkedin = COALESCE(?, social_linkedin), photo_url = COALESCE(?, photo_url) WHERE id = ?").run(
             bio || null, interests || null, social_linkedin || null, photo_url || null, req.params.guestId
         );
         if (old && req.params.eventId) {
@@ -992,9 +1045,20 @@ router.put('/:eventId/guests/:guestId/profile', authMiddleware(['ADMIN', 'PRODUC
 });
 
 // ─── Gamification (C5-06) ───
-router.get('/:eventId/achievements/:guestId', (req, res) => {
+// v12.44.854 (auditoría 2026-12-28, G1): esta ruta era totalmente pública (sin sesión ni acceso al
+// evento). Ahora exige sesión y acceso al evento, igual que /network. La lectura combina la maestra
+// con la BD del evento (si esta trae la tabla) para ver también los logros escritos allí.
+router.get('/:eventId/achievements/:guestId', authMiddleware(['ADMIN', 'PRODUCTOR', 'ORGANIZER']), eventAccessMiddleware(), (req, res) => {
     try {
         const achievements = db.prepare("SELECT * FROM guest_achievements WHERE guest_id = ? AND event_id = ? ORDER BY awarded_at DESC").all(req.params.guestId, req.params.eventId);
+        try {
+            const evConn = getEventDb(castId('events', req.params.eventId));
+            if (evConn && evConn !== db) {
+                const seen = new Set(achievements.map(a => a.id));
+                const extra = evConn.prepare("SELECT * FROM guest_achievements WHERE guest_id = ? AND event_id = ? ORDER BY awarded_at DESC").all(req.params.guestId, req.params.eventId);
+                for (const row of extra) { if (!seen.has(row.id)) achievements.push(row); }
+            }
+        } catch (_) {}
         res.json(achievements);
     } catch(err) { res.status(500).json({ error: err.message }); }
 });
@@ -1008,7 +1072,15 @@ router.post('/:eventId/achievements/:guestId', authMiddleware(['ADMIN', 'PRODUCT
         const { achievement } = req.body;
         if (!achievement) return res.status(400).json({ error: 'Achievement requerido' });
         const id = require('uuid').v4();
-        db.prepare("INSERT INTO guest_achievements (id, guest_id, event_id, achievement) VALUES (?, ?, ?, ?)").run(id, req.params.guestId, req.params.eventId, achievement);
+        // v12.44.854 (auditoría 2026-12-28, G4): el logro se insertaba SOLO en la maestra; en
+        // eventos con BD propia la fila real del invitado vive allí y el logro quedaba huérfano.
+        // Se escribe en la conexión del evento (creando su tabla si no la trae, mismo esquema de
+        // schema.js); en eventos sin BD propia evConn ES la maestra y el comportamiento no cambia.
+        const evConn = getEventDb(castId('events', req.params.eventId)) || db;
+        try {
+            evConn.exec("CREATE TABLE IF NOT EXISTS guest_achievements (id TEXT PRIMARY KEY, guest_id TEXT NOT NULL, event_id TEXT NOT NULL, achievement TEXT NOT NULL, awarded_at TEXT DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY (guest_id) REFERENCES guests(id))");
+        } catch (_) {}
+        evConn.prepare("INSERT INTO guest_achievements (id, guest_id, event_id, achievement) VALUES (?, ?, ?, ?)").run(id, req.params.guestId, req.params.eventId, achievement);
         res.json({ success: true, id: id });
     } catch(err) { res.status(500).json({ error: err.message }); }
 });
@@ -1072,7 +1144,7 @@ router.delete('/:eventId/guests/:guestId/erase', authMiddleware(['ADMIN', 'PRODU
 });
 
 // ─── Presence (C6-07) ───
-router.post('/:eventId/presence', authMiddleware(), (req, res) => {
+router.post('/:eventId/presence', authMiddleware(), eventAccessMiddleware(), (req, res) => { // v12.44.854 (auditoría 2026-12-28, G2): marcador de presencia; exige acceso al evento
     try {
         const key = 'presence_' + req.params.eventId;
         const now = Date.now();
@@ -1088,7 +1160,7 @@ router.post('/:eventId/presence', authMiddleware(), (req, res) => {
 });
 
 // GET /:eventId/editors — Obtener editores activos (C6-05)
-router.get('/:eventId/editors', authMiddleware(), (req, res) => {
+router.get('/:eventId/editors', authMiddleware(), eventAccessMiddleware(), (req, res) => { // v12.44.854 (auditoría 2026-12-28, G2): editores activos del evento; exige acceso
     try {
         const { getActiveEditors } = require('../socket');
         res.json({ editors: getActiveEditors(req.params.eventId) || [] });
@@ -1102,7 +1174,10 @@ router.get('/:eventId/portal-link/:guestId', authMiddleware(['ADMIN', 'PRODUCTOR
     if (!requireEventAccess(req, res)) return;
     const guestId = castId('guests', req.params.guestId);
     if (!guestId) return res.status(400).json({ error: 'ID invalido' });
-    const row = guestBelongsToEvent(req.params.eventId, guestId) ? db.prepare('SELECT id FROM guests WHERE id = ?').get(guestId) : null;
+    // v12.44.854 (auditoría 2026-12-28, G4): tras confirmar que el invitado pertenece al evento, el
+    // SELECT de existencia iba SOLO a la maestra y daba 404 para invitados que viven en la BD de su
+    // evento; ahora consulta esa misma BD.
+    const row = guestBelongsToEvent(req.params.eventId, guestId) ? (getEventDb(castId('events', req.params.eventId)) || db).prepare('SELECT id FROM guests WHERE id = ?').get(guestId) : null;
     if (!row) return res.status(404).json({ error: 'Invitado no encontrado' });
     const { portalTokenFor } = require('../security/portal-token');
     res.json({ url: '/' + req.params.eventId + '/portal?g=' + guestId + '&t=' + portalTokenFor(guestId) });

@@ -153,7 +153,10 @@ router.get('/analytics', authMiddleware(['ADMIN']), (req, res) => {
     } catch(err) { res.status(500).json({ error: err.message }); }
 });
 
-router.get('/stats/:eventId', authMiddleware(), (req, res) => {
+// v12.44.854 (auditoría 2026-12-28, R2/stats): esta ruta pedía "cualquier sesión" y devolvía la lista de
+// asistentes con restricciones alimentarias (nombre, email, teléfono y un dato de salud) de CUALQUIER evento.
+// Ahora exige además acceso a ese evento (dueño, asignado o del grupo; ADMIN pasa siempre).
+router.get('/stats/:eventId', authMiddleware(), requireEventAccess(), (req, res) => {
     try {
         const eId = castId('events', req.params.eventId);
         if (!eId) return res.status(400).json({ error: 'ID inválido' });

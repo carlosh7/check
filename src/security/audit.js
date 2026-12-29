@@ -5,6 +5,9 @@
 
 const { db } = require('../../database');
 const { v4: uuidv4 } = require('uuid');
+// v12.44.854 (auditoría 2026-12-28, A7): única fuente de IP real (Express ya resuelve req.ip
+// con 'trust proxy'; leer a mano X-Forwarded-For permite al cliente falsear la evidencia).
+const { clientIp } = require('../utils/client-ip');
 
 const AuditLog = {
     log(action, userId, details = {}) {
@@ -72,11 +75,21 @@ const AUDIT_ACTIONS = {
     AI_PROMPT_REJECTED: 'AI_PROMPT_REJECTED'
 };
 
-function getClientIP(req) {
-    return req.headers['x-forwarded-for']?.split(',')[0]?.trim() || 
-           req.headers['x-real-ip'] || 
-           req.socket?.remoteAddress || 
+// v12.44.854 (auditoría 2026-12-28, A7): sustituida por getClientIP (que delega en clientIp());
+// se conserva sin montar. La versión vieja priorizaba X-Forwarded-For/x-real-ip, cabeceras que
+// el cliente controla: la IP guardada en audit_logs podía ser una inventada.
+// eslint-disable-next-line no-unused-vars
+function getClientIPLegacy(req) {
+    return req.headers['x-forwarded-for']?.split(',')[0]?.trim() ||
+           req.headers['x-real-ip'] ||
+           req.socket?.remoteAddress ||
            req.ip;
+}
+
+function getClientIP(req) {
+    // v12.44.854 (auditoría 2026-12-28, A7): la evidencia registra la IP real de la conexión
+    // (req.ip resuelta por Express); nunca un valor que el cliente pueda enviar a mano.
+    return clientIp(req);
 }
 
 function logAction(req, action, extraDetails = {}) {

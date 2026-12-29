@@ -17,6 +17,11 @@ const { authMiddleware } = require('../middleware/auth');
 const { limiters } = require('../middleware/rate-limiter');
 // v12.44.846 (auditoría 2026-11-25, S11): aislamiento multi-tenant del correo
 const { hasEventAccess } = require('../utils/helpers');
+// v12.44.854 (auditoría 2026-12-28, F1): los INVITADOS de un evento con BD propia viven SOLO en la BD
+// del evento; las campañas consultaban la maestra (getEmailDb) y no encontraban a nadie.
+const { getEventDb } = require('../utils/event-db');
+// v12.44.854 (auditoría 2026-12-28, F7/M8): neutraliza fórmulas al exportar CSV
+const { csvCell } = require('../utils/csv-safe');
 const net = require('net');
 const dns = require('dns');
 
@@ -52,6 +57,25 @@ const createCampaignSchema = z.object({
     scheduled_at: z.string().optional().nullable()
 });
 
+// v12.44.854 (auditoría 2026-12-28, F8a): el envío individual validaba a mano (y respondía el
+// error crudo del SMTP en el 500). Esquema con topes: to (email o lista), asunto ≤ 300,
+// html ≤ 500000 y máximo 10 adjuntos {filename, content}.
+const sendEmailSchema = z.object({
+    account_id: z.string().min(1, 'account_id requerido'),
+    to: z.union([
+        z.string().email('Email inválido'),
+        z.array(z.string().email('Email inválido')).min(1, 'Lista de destinatarios vacía').max(50, 'Máximo 50 destinatarios')
+    ]),
+    subject: z.string().min(1, 'Asunto requerido').max(300, 'Asunto demasiado largo (máx 300)'),
+    body_html: z.string().max(500000, 'HTML demasiado largo (máx 500000)').optional(),
+    body_text: z.string().max(500000).optional(),
+    variables: z.record(z.string(), z.string()).optional(),
+    attachments: z.array(z.object({
+        filename: z.string().min(1, 'filename requerido').max(255),
+        content: z.string().min(1, 'content requerido')
+    })).max(10, 'Máximo 10 adjuntos').optional()
+});
+
 // ============================================================
 // HELPERS
 // ============================================================
@@ -70,6 +94,46 @@ function replaceTemplateVariables(template, data) {
     let result = template;
     for (const [key, value] of Object.entries(data)) {
         result = result.replace(new RegExp(`{{${key}}}`, 'g'), value || '');
+    }
+    return result;
+}
+
+// v12.44.854 (auditoría 2026-12-28, F3): inyección HTML en correos — el nombre/organización del
+// invitado (dato de tercero) se sustituía tal cual dentro del HTML del correo, así que un
+// invitado "<b>Steve</b>" inyectaba marcado (o un <img> rastreador) en el envío masivo.
+// Se crea la versión SEGURA al lado de la original (no se toca la original): escapa los valores
+// con entidades HTML EXCEPTO las variables que son HTML por diseño.
+// EXCEPCIONES (HTML por diseño): {{qr_code}} va en enlaces/código y su valor lo genera el
+// sistema (token), nunca el invitado; {{boton_confirmar}}/{{boton_encuesta}} y toda variable
+// terminada en _html/_link/_url/_btn/_button/_qr traen marcado o una URL intencionalmente.
+const TEMPLATE_HTML_VARS = new Set([
+    'qr_code',
+    'boton_confirmar', 'botón_confirmar',
+    'boton_encuesta', 'botón_encuesta'
+]);
+const TEMPLATE_HTML_SUFFIXES = ['_html', '_link', '_url', '_btn', '_button', '_qr'];
+
+function escapeHtmlValue(value) {
+    return String(value === null || value === undefined ? '' : value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function isTemplateHtmlByDesign(key) {
+    const k = String(key);
+    if (TEMPLATE_HTML_VARS.has(k)) return true;
+    return TEMPLATE_HTML_SUFFIXES.some(suf => k.endsWith(suf));
+}
+
+function replaceTemplateVariablesSafe(template, data) {
+    if (!template) return '';
+    let result = template;
+    for (const [key, value] of Object.entries(data || {})) {
+        const replacement = isTemplateHtmlByDesign(key) ? (value || '') : escapeHtmlValue(value);
+        result = result.replace(new RegExp(`{{${key}}}`, 'g'), replacement);
     }
     return result;
 }
@@ -322,7 +386,14 @@ router.put('/accounts/:id', (req, res) => {
         }
         
         const now = new Date().toISOString();
-        
+
+        // v12.44.854 (auditoría 2026-12-28, F6): actualización parcial rota — con un body parcial los
+        // `undefined` se pasaban a better-sqlite3 (error → 500) y `smtp_ssl ? 1 : 0` reiniciaba a 0 un
+        // booleano que no vino en el cuerpo. Lo no enviado → null (COALESCE conserva el valor) y los
+        // booleanos SOLO se tocan si llegan.
+        const val = (v) => (v === undefined ? null : v);
+        const bool01 = (v) => (typeof v === 'boolean' ? (v ? 1 : 0) : null);
+
         getEmailDb().prepare(`
             UPDATE email_accounts SET
                 name = COALESCE(?, name),
@@ -345,16 +416,16 @@ router.put('/accounts/:id', (req, res) => {
                 updated_at = ?
             WHERE id = ?
         `).run(
-            name, smtp_host, smtp_port, smtp_user, 
-            smtp_password == null ? null : smtp_password, smtp_password != null && smtp_password !== '***' ? encryptPassword(smtp_password) : null,
-            smtp_ssl ? 1 : 0,
-            imap_host, imap_port, imap_user,
-            imap_password == null ? null : imap_password, imap_password != null && imap_password !== '***' ? encryptPassword(imap_password) : null,
-            imap_ssl ? 1 : 0,
-            imap_folder, sender_name, sender_email,
-            is_default ? 1 : 0,
-            is_active ? 1 : 0,
-            daily_limit,
+            val(name), val(smtp_host), val(smtp_port), val(smtp_user),
+            val(smtp_password), val(smtp_password), smtp_password !== undefined && smtp_password !== '***' ? encryptPassword(smtp_password) : null,
+            bool01(smtp_ssl),
+            val(imap_host), val(imap_port), val(imap_user),
+            val(imap_password), val(imap_password), imap_password !== undefined && imap_password !== '***' ? encryptPassword(imap_password) : null,
+            bool01(imap_ssl),
+            val(imap_folder), val(sender_name), val(sender_email),
+            bool01(is_default),
+            bool01(is_active),
+            val(daily_limit),
             now,
             req.params.id
         );
@@ -522,8 +593,10 @@ router.get('/templates', (req, res) => {
         }
         
         query += ' ORDER BY is_system DESC, name ASC';
-        const templates = getEmailDb().prepare(query).all(...params);
-        
+        // v12.44.854 (auditoría 2026-12-28, F2): igual que GET /accounts — un PRODUCTOR solo ve las
+        // plantillas ligadas a eventos con acceso; las globales (event_id NULL) son del ADMIN.
+        const templates = getEmailDb().prepare(query).all(...params).filter(function(t) { return canUseEventRow(req, t.event_id); });
+
         res.json(templates);
     } catch (error) {
         logger.error('Error listing templates:', error);
@@ -638,6 +711,9 @@ router.delete('/templates/:id', (req, res) => {
 router.post('/templates/seed', (req, res) => {
     try {
         const event_id = req.body.event_id || null;
+        // v12.44.854 (auditoría 2026-12-28, F2): el seed creaba plantillas ligadas a CUALQUIER evento
+        // sin comprobar dueño; se exige acceso al event_id del cuerpo (globales, solo ADMIN).
+        if (!canUseEventRow(req, event_id)) return res.status(403).json({ error: 'No tienes acceso a este evento' });
         const now = new Date().toISOString();
         
         // Verificar si ya existen plantillas del sistema
@@ -843,8 +919,10 @@ router.get('/campaigns', (req, res) => {
         }
         
         query += ' ORDER BY created_at DESC';
-        const campaigns = getEmailDb().prepare(query).all(...params);
-        
+        // v12.44.854 (auditoría 2026-12-28, F2): igual que GET /accounts — filtrar por eventos con acceso;
+        // sin esto cualquier PRODUCTOR veía las campañas de todos los clientes por id o listado.
+        const campaigns = getEmailDb().prepare(query).all(...params).filter(function(c) { return canUseEventRow(req, c.event_id); });
+
         res.json(campaigns);
     } catch (error) {
         logger.error('Error listing campaigns:', error);
@@ -869,6 +947,12 @@ router.get('/campaigns/:id', (req, res) => {
 // POST /api/email/campaigns - Crear campaña
 router.post('/campaigns', (req, res) => {
     try {
+        // v12.44.854 (auditoría 2026-12-28, F8b): recipient_type 'custom' depende de la columna
+        // recipient_list, que NO existe en email_campaigns; crear tal campaña fallaba en silencio
+        // en el planificador. Se rechaza al crear con un 400 explícito.
+        if ((req.body || {}).recipient_type === 'custom') {
+            return res.status(400).json({ error: 'tipo de destinatario no soportado' });
+        }
         const parseResult = createCampaignSchema.safeParse(req.body);
         // v12.44.846 (auditoría 2026-11-25, S11): la campaña solo se puede ligar a un evento del solicitante
         if (!canUseEventRow(req, (req.body || {}).event_id)) return res.status(403).json({ error: 'No tienes acceso a este evento' });
@@ -886,7 +970,16 @@ router.post('/campaigns', (req, res) => {
             recipient_group_id = null,
             scheduled_at = null
         } = parseResult.data;
-        
+
+        // v12.44.854 (auditoría 2026-12-28, F2): la cuenta con la que la campaña va a enviar debe ser
+        // de un evento que el solicitante pueda usar (las globales con event_id NULL son de todos).
+        if (account_id) {
+            const acc = getEmailDb().prepare('SELECT event_id FROM email_accounts WHERE id = ?').get(account_id);
+            if (acc && !canUseEventRow(req, acc.event_id)) {
+                return res.status(403).json({ error: 'No tienes acceso a esta cuenta de envío' });
+            }
+        }
+
         const id = uuidv4();
         const now = new Date().toISOString();
         const status = scheduled_at ? 'SCHEDULED' : 'DRAFT';
@@ -917,7 +1010,13 @@ router.put('/campaigns/:id', (req, res) => {
         if (existing.status === 'SENDING') {
             return res.status(400).json({ error: 'No se puede modificar una campaña en envío' });
         }
-        
+
+        // v12.44.854 (auditoría 2026-12-28, F8b): mismo rechazo que en POST — recipient_type 'custom'
+        // usa una columna inexistente; el PUT era la puerta trasera para colarlo.
+        if ((req.body || {}).recipient_type === 'custom') {
+            return res.status(400).json({ error: 'tipo de destinatario no soportado' });
+        }
+
         const { name, subject, body_html, recipient_type, recipient_group_id, scheduled_at } = req.body;
         const now = new Date().toISOString();
         
@@ -981,11 +1080,20 @@ router.post('/campaigns/:id/send', (req, res) => {
         if (!account || !account.is_active) {
             return res.status(400).json({ error: 'Cuenta de email no disponible o inactiva' });
         }
-        
+
+        // v12.44.854 (auditoría 2026-12-28, F2): además de la campaña (guarda por :id), la CUENTA con la
+        // que se envía debe ser de un evento usable por el solicitante; si no, 403.
+        if (account.event_id && !canUseEventRow(req, account.event_id)) {
+            return res.status(403).json({ error: 'No tienes acceso a esta cuenta de envío' });
+        }
+
         // Obtener destinatarios según tipo
         let recipients = [];
-        
+
         if (campaign.event_id) {
+            // v12.44.854 (auditoría 2026-12-28, F1): los invitados viven SOLO en la BD del evento
+            // (has_own_db=1); la consulta contra la maestra devolvía 0 filas y "No hay destinatarios".
+            const guestConn = getEventDb(campaign.event_id);
             let query = `SELECT id, name, email, organization AS group_name, checked_in, unsubscribe_token, qr_token FROM guests WHERE event_id = ? AND unsubscribed = 0 AND email IS NOT NULL AND email != ''`;
             const params = [campaign.event_id];
 
@@ -998,7 +1106,8 @@ router.post('/campaigns/:id/send', (req, res) => {
                 params.push(campaign.recipient_group_id);
             }
 
-            const guests = getEmailDb().prepare(query).all(...params);
+            // v12.44.854 (auditoría 2026-12-28, F1): el SELECT de invitados también sobre la BD del evento
+            const guests = guestConn.prepare(query).all(...params);
             recipients = guests;
         }
 
@@ -1007,21 +1116,27 @@ router.post('/campaigns/:id/send', (req, res) => {
         // Se inyecta en la cola salvo que la plantilla ya traiga enlace de baja.
         let legalFooterBase = '';
         let legalEventName = '';
+        // v12.44.854 (auditoría 2026-12-28, F4): la URL del pie legal se armaba con la cabecera Host y
+        // x-forwarded-proto del que pide (inyección de enlaces en correos masivos). Primero APP_URL
+        // (como ya hace el planificador) y solo si falta, el método anterior.
+        legalFooterBase = process.env.APP_URL || ((req.headers['x-forwarded-proto'] || 'http') + '://' + req.get('host'));
         try {
-            legalFooterBase = (req.headers['x-forwarded-proto'] || 'http') + '://' + req.get('host');
             if (campaign.event_id) {
                 const evRow = db.prepare("SELECT name FROM events WHERE id = ?").get(campaign.event_id);
                 legalEventName = evRow ? evRow.name : '';
             }
         } catch (_) {}
         const needsLegalFooter = !/unsubscribe|darse de baja|no quiero recibir|dar de baja/i.test(String(campaign.body_html || ''));
+        // v12.44.854 (auditoría 2026-12-28, F1): los invitados viven en la BD de SU evento; el token de
+        // baja se guarda donde vive el invitado, no en la maestra.
+        const guestConnForToken = campaign.event_id ? getEventDb(campaign.event_id) : getEmailDb();
         const buildLegalFooter = (guestRow) => {
             if (!needsLegalFooter || !guestRow) return '';
             let token = guestRow.unsubscribe_token;
             if (!token) {
                 token = uuidv4();
                 try {
-                    getEmailDb().prepare("UPDATE guests SET unsubscribe_token = ? WHERE id = ?").run(token, guestRow.id);
+                    guestConnForToken.prepare("UPDATE guests SET unsubscribe_token = ? WHERE id = ?").run(token, guestRow.id);
                 } catch (_) { return ''; }
             }
             return '<div style="margin-top:24px;padding-top:12px;border-top:1px solid #e2e8f0;font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#64748b;line-height:1.5">'
@@ -1093,10 +1208,12 @@ router.post('/campaigns/:id/pause', (req, res) => {
         getEmailDb().prepare(`
             UPDATE email_campaigns SET status = 'PAUSED', updated_at = ? WHERE id = ?
         `).run(new Date().toISOString(), req.params.id);
-        
-        // Marcar items pending como PAUSED
+
+        // v12.44.854 (auditoría 2026-12-28, F5): pausar solo marcaba PROCESSING como PAUSED, pero el
+        // procesador solo toma PENDING → esas filas quedaban huérfanas y la campaña acababa "SENT"
+        // con faltantes. Pausa afecta a las filas PENDING/PROCESSING (nunca a SENT/FAILED/CANCELLED).
         getEmailDb().prepare(`
-            UPDATE email_queue SET status = 'PAUSED' WHERE campaign_id = ? AND status = 'PROCESSING'
+            UPDATE email_queue SET status = 'PAUSED' WHERE campaign_id = ? AND status IN ('PENDING', 'PROCESSING')
         `).run(req.params.id);
         
         res.json({ success: true });
@@ -1114,16 +1231,34 @@ router.post('/campaigns/:id/resume', (req, res) => {
             return res.status(404).json({ error: 'Campaña no encontrada' });
         }
         
+        // v12.44.854 (auditoría 2026-12-28, F2): reanudar exige campaña activa — las finalizadas o
+        // canceladas responden 409 en vez del 400 genérico.
+        if (campaign.status === 'CANCELLED' || campaign.status === 'COMPLETED' || campaign.status === 'SENT') {
+            return res.status(409).json({ error: `La campaña ya finalizó (estado: ${campaign.status})` });
+        }
+
         if (campaign.status !== 'PAUSED') {
             return res.status(400).json({ error: 'Solo se pueden reanudar campañas pausadas' });
         }
-        
+
         const account = getEmailDb().prepare('SELECT * FROM email_accounts WHERE id = ?').get(campaign.account_id);
-        
+
+        // v12.44.854 (auditoría 2026-12-28, F2): además de la campaña, la cuenta con la que se envía
+        // debe ser de un evento usable por el solicitante; si no, 403.
+        if (account && account.event_id && !canUseEventRow(req, account.event_id)) {
+            return res.status(403).json({ error: 'No tienes acceso a esta cuenta de envío' });
+        }
+
         getEmailDb().prepare(`
             UPDATE email_campaigns SET status = 'SENDING', updated_at = ? WHERE id = ?
         `).run(new Date().toISOString(), req.params.id);
-        
+
+        // v12.44.854 (auditoría 2026-12-28, F5): al reanudar, las filas PAUSED vuelven a PENDING —
+        // antes el procesador solo tomaba PENDING y las pausadas nunca se reenviaban.
+        getEmailDb().prepare(`
+            UPDATE email_queue SET status = 'PENDING' WHERE campaign_id = ? AND status = 'PAUSED'
+        `).run(req.params.id);
+
         // Reanudar procesamiento
         processEmailQueue(campaign.id, account);
         
@@ -1229,6 +1364,9 @@ function populateQueueForCampaign(campaign, baseUrl) {
     if (already > 0) return { skipped: true, existing: already }; // no duplicar (reintentos)
 
     let recipients = [];
+    // v12.44.854 (auditoría 2026-12-28, F1): los invitados viven SOLO en la BD del evento
+    // (has_own_db=1); el planificador consultaba la maestra y encolaba 0 destinatarios.
+    const guestConn = getEventDb(campaign.event_id);
     if (campaign.recipient_type === 'custom' && campaign.recipient_list) {
         try { recipients = JSON.parse(campaign.recipient_list); } catch (e) { recipients = []; }
     } else {
@@ -1237,7 +1375,7 @@ function populateQueueForCampaign(campaign, baseUrl) {
         if (campaign.recipient_type === 'confirmed') query += ' AND checked_in = 1';
         else if (campaign.recipient_type === 'pending') query += ' AND checked_in = 0';
         else if (campaign.recipient_type === 'group' && campaign.recipient_group_id) { query += ' AND organization = ?'; params.push(campaign.recipient_group_id); }
-        recipients = getEmailDb().prepare(query).all(...params);
+        recipients = guestConn.prepare(query).all(...params);
     }
 
     // Pie legal (L-1B.2): fuente de los datos + opt-out, salvo que la plantilla ya traiga baja
@@ -1254,7 +1392,9 @@ function populateQueueForCampaign(campaign, baseUrl) {
         let token = guestRow.unsubscribe_token;
         if (!token) {
             token = uuidv4();
-            try { getEmailDb().prepare('UPDATE guests SET unsubscribe_token = ? WHERE id = ?').run(token, guestRow.id); } catch (_) { return ''; }
+            // v12.44.854 (auditoría 2026-12-28, F1): el token de baja se escribe en la BD donde vive el
+            // invitado (BD de su evento), no en la maestra.
+            try { guestConn.prepare('UPDATE guests SET unsubscribe_token = ? WHERE id = ?').run(token, guestRow.id); } catch (_) { return ''; }
         }
         return '<div style="margin-top:24px;padding-top:12px;border-top:1px solid #e2e8f0;font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#64748b;line-height:1.5">'
             + '<p>¿Por qué recibes este mensaje? Tus datos fueron registrados para la gestión del evento'
@@ -1328,12 +1468,20 @@ router.post('/send', limiters.emailLimiter, async (req, res) => {
     try {
         // v12.44.846 (auditoría 2026-11-25, S11): solo cuentas de eventos del solicitante
         if (!assertMailAccount(req, res, (req.body || {}).account_id)) return;
-        const { account_id, to, subject, body_html, body_text, variables = {} } = req.body;
-        
-        if (!account_id || !to || !subject) {
-            return res.status(400).json({ error: 'account_id, to y subject son requeridos' });
+        // v12.44.854 (auditoría 2026-12-28, F8a): validación con zod (to email o lista, asunto ≤ 300,
+        // html ≤ 500000, máx 10 adjuntos) y errores sin volcar error.message crudo.
+        const parseResult = sendEmailSchema.safeParse(req.body || {});
+        if (!parseResult.success) {
+            return res.status(400).json({
+                error: 'Datos de envío inválidos',
+                errors: parseResult.error.issues.map(e => `${e.path.join('.')}: ${e.message}`)
+            });
         }
-        
+        const { account_id, to, subject, body_html, body_text, variables = {}, attachments } = parseResult.data;
+        // v12.44.854 (auditoría 2026-12-28, F8a): `to` admite lista; el log se registra por destinatario
+        // (antes un array rompía to.split() y el INSERT con un array como parámetro).
+        const toList = Array.isArray(to) ? to : [to];
+
         const account = getEmailDb().prepare('SELECT * FROM email_accounts WHERE id = ? AND is_active = 1').get(account_id);
         if (!account) {
             return res.status(400).json({ error: 'Cuenta de email no disponible' });
@@ -1367,29 +1515,35 @@ router.post('/send', limiters.emailLimiter, async (req, res) => {
         };
         
         // Handle attachments if provided
-        if (req.body.attachments && Array.isArray(req.body.attachments)) {
-            mailOptions.attachments = req.body.attachments.map(att => ({
+        // v12.44.854 (auditoría 2026-12-28, F8a): los adjuntos llegan validados por zod (≤ 10, filename+content)
+        if (attachments && Array.isArray(attachments)) {
+            mailOptions.attachments = attachments.map(att => ({
                 filename: att.filename,
                 content: att.content,
                 encoding: 'base64'
             }));
         }
-        
+
         const result = await transporter.sendMail(mailOptions);
-        
+
         // Actualizar contador
         getEmailDb().prepare('UPDATE email_accounts SET emails_sent_today = emails_sent_today + 1 WHERE id = ?').run(account_id);
-        
-        // Registrar log
-        getEmailDb().prepare(`
+
+        // Registrar log — v12.44.854 (auditoría 2026-12-28, F8a): un log por destinatario
+        const insertLog = getEmailDb().prepare(`
             INSERT INTO email_logs (id, account_id, recipient_email, recipient_name, subject, status, sent_at, created_at)
             VALUES (?, ?, ?, ?, ?, 'SENT', ?, ?)
-        `).run(uuidv4(), account_id, to, variables.guest_name || to.split('@')[0], processedSubject, new Date().toISOString(), new Date().toISOString());
-        
+        `);
+        for (const addr of toList) {
+            insertLog.run(uuidv4(), account_id, addr, variables.guest_name || addr.split('@')[0], processedSubject, new Date().toISOString(), new Date().toISOString());
+        }
+
         res.json({ success: true, messageId: result.messageId });
     } catch (error) {
         logger.error('Error sending email:', error);
-        res.status(500).json({ error: error.message });
+        // v12.44.854 (auditoría 2026-12-28, F8a): mensaje genérico al cliente (antes se volcaba
+        // error.message crudo del SMTP al frontend); el detalle queda en el log del servidor.
+        res.status(500).json({ error: 'Error al enviar el email' });
     }
 });
 
@@ -1638,7 +1792,11 @@ function processEmailQueue(campaignId, account) {
             
             // Reemplazar variables en contenido
             const processedSubject = replaceTemplateVariables(item.subject, recipientData);
-            const processedHtml = replaceTemplateVariables(item.body_html, recipientData);
+            // v12.44.854 (auditoría 2026-12-28, F3): versión segura — escapa los valores del invitado
+            // (nombre, organización...) con entidades HTML salvo las variables HTML por diseño
+            // (qr_code, botones, enlaces; ver TEMPLATE_HTML_VARS). El asunto es texto plano y
+            // conserva el reemplazo original.
+            const processedHtml = replaceTemplateVariablesSafe(item.body_html, recipientData);
             
             // Enviar email
             const transporter = getTransporter(); // v12.44.852 (P8): pool por campaña
@@ -1821,8 +1979,10 @@ router.get('/campaigns/:id/export-logs', (req, res) => {
         const logs = getEmailDb().prepare('SELECT * FROM email_logs WHERE campaign_id = ? ORDER BY created_at DESC').all(req.params.id);
         
         let csv = 'Email,Nombre,Asunto,Estado,Fecha,Error\n';
+        // v12.44.854 (auditoría 2026-12-28, F7/M8): csvCell neutraliza fórmulas (= + - @, tab/salto tras
+        // espacios) al abrir en Excel; se conserva además el escape de comillas existente.
         logs.forEach(log => {
-            csv += `"${log.recipient_email}","${log.recipient_name || ''}","${(log.subject || '').replace(/"/g, '""')}","${log.status}","${log.created_at}","${(log.error_message || '').replace(/"/g, '""')}"\n`;
+            csv += `"${csvCell(log.recipient_email).replace(/"/g, '""')}","${csvCell(log.recipient_name || '').replace(/"/g, '""')}","${csvCell(log.subject || '').replace(/"/g, '""')}","${csvCell(log.status).replace(/"/g, '""')}","${csvCell(log.created_at).replace(/"/g, '""')}","${csvCell(log.error_message || '').replace(/"/g, '""')}"\n`;
         });
         
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -1836,6 +1996,11 @@ router.get('/campaigns/:id/export-logs', (req, res) => {
 // POST /email/templates/seed-all - Crear las 12 plantillas de la guía
 router.post('/templates/seed-all', (req, res) => {
     try {
+        // v12.44.854 (auditoría 2026-12-28, F2): crear las plantillas del sistema es operación global
+        // (filas con event_id NULL): solo ADMIN.
+        if (req.userRole !== 'ADMIN') {
+            return res.status(403).json({ error: 'Solo el administrador puede crear las plantillas del sistema' });
+        }
         const templates = [
             { id: uuidv4(), name: 'Invitación', subject: 'Estás invitado a {{event_name}}', category: 'invitacion', is_system: 1 },
             { id: uuidv4(), name: 'Recordatorio 7 días', subject: 'Recordatorio: {{event_name}} es en 7 días', category: 'recordatorio', is_system: 1 },
@@ -1889,3 +2054,12 @@ router.post('/templates/seed-all', (req, res) => {
 });
 
 module.exports = router;
+
+// v12.44.854 (auditoría 2026-12-28, F9): se exponen funciones internas para las pruebas de
+// hardening (tests/hardening-email-2026-12-28.test.js) sin montar rutas nuevas; el router
+// sigue siendo el export principal, así que nada de lo que consume este módulo cambia.
+module.exports.__emailInternals = {
+    populateQueueForCampaign,
+    replaceTemplateVariablesSafe,
+    replaceTemplateVariables
+};

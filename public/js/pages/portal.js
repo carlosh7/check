@@ -95,7 +95,9 @@ function votePoll(btn){
 function loadPortalLeaderboard(){
   const eId=guestData?.event?.id;
   if(!eId)return;
-  fetch(API+'/leaderboard/'+eId).then(function(r){return r.json()}).then(function(entries){
+  // v12.44.854 (auditoría 2026-12-28, C2a): el ranking ahora exige credencial; el portal ya trae
+  // su token de portal en la URL (?t=) y lo reenvía como credencial de pantalla.
+  fetch(API+'/leaderboard/'+eId+'?t='+encodeURIComponent(portalToken)).then(function(r){return r.json()}).then(function(entries){
     const c=document.getElementById('portal-leaderboard-list');
     if(!entries||entries.length===0){c.innerHTML='<p data-style="font-size:13px;color:rgba(255,255,255,0.3);text-align:center;padding:20px 0">Sin datos aún</p>';return}
     c.innerHTML='<div data-style="display:flex;flex-direction:column;gap:4px">'
@@ -117,7 +119,8 @@ function loadPortalBadges(){
   const eId=guestData?.event?.id;
   const gId=guestData?.guest?.id;
   if(!eId||!gId)return;
-  fetch(API+'/leaderboard/'+eId+'/guest/'+gId+'/badges').then(function(r){return r.json()}).then(function(badges){
+  // v12.44.854 (auditoría 2026-12-28, C2a): misma credencial de pantalla que el ranking (?t=)
+  fetch(API+'/leaderboard/'+eId+'/guest/'+gId+'/badges?t='+encodeURIComponent(portalToken)).then(function(r){return r.json()}).then(function(badges){
     const c=document.getElementById('portal-badges-list');
     if(!badges||badges.length===0){c.innerHTML='<p data-style="font-size:13px;color:rgba(255,255,255,0.3);text-align:center;padding:20px 0">No tienes insignias aún. ¡Participa en encuestas para ganarlas!</p>';return}
     c.innerHTML=badges.map(function(b){

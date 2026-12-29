@@ -217,6 +217,34 @@ const schemas = {
         events: z.array(z.string()).min(1).optional(),
         headers: z.record(z.string()).optional(),
         status: z.enum(['ACTIVE', 'INACTIVE']).optional()
+    }),
+
+    // v12.44.854 (auditoría 2026-12-28, A11): la ruta pública POST /public-register no validaba
+    // su entrada (name/email hasta 10 MB, category_id inexistente aceptado). El email se
+    // NORMALIZA (trim + minúsculas) para que whitelist/blacklist y deduplicación no se salten
+    // con mayúsculas (p. ej. A@Dominio.com). Campos vacíos de formulario ('') se tratan como
+    // ausentes para no romper clientes existentes.
+    publicRegister: z.object({
+        event_id: z.string().uuid('Evento inválido'),
+        name: z.string().min(1, 'Nombre requerido').max(120),
+        email: z.string().email('Email inválido').max(254).transform(v => v.trim().toLowerCase()),
+        phone: z.preprocess(v => (v === '' || v === null ? undefined : v), z.string().max(30).optional()),
+        organization: z.preprocess(v => (v === '' || v === null ? undefined : v), z.string().max(200).optional()),
+        position: z.preprocess(v => (v === '' || v === null ? undefined : v), z.string().max(200).optional()),
+        gender: z.preprocess(v => (v === '' || v === null ? undefined : v), z.enum(['M', 'F', 'O']).optional()),
+        dietary_notes: z.preprocess(v => (v === '' || v === null ? undefined : v), z.string().max(500).optional()),
+        age: z.preprocess(v => (v === '' || v === null ? undefined : v), z.coerce.number().int().min(1).max(120).optional()),
+        category_id: z.preprocess(v => (v === '' || v === null ? undefined : v), z.string().uuid('Categoría inválida').optional()),
+        agreement: z.boolean().optional(),
+        captcha_token: z.string().optional(),
+        captcha_answer: z.string().optional(),
+        plus_ones: z.array(z.object({
+            name: z.string().min(1).max(120),
+            email: z.preprocess(v => (v === '' || v === null ? undefined : v), z.string().email().optional()),
+            phone: z.preprocess(v => (v === '' || v === null ? undefined : v), z.string().max(30).optional())
+        })).max(20).optional(),
+        plusone_declaration: z.boolean().optional(),
+        custom_fields: z.record(z.string().max(2000)).optional()
     })
 };
 

@@ -128,6 +128,13 @@ const { requireEventAccess } = require('../middleware/event-access');
 // v12.44.848 (auditoría 2026-11-25, N7): los controles del anfitrión no exigían sesión: bastaba el sessionId, que reciben todos los
 // jugadores con el PIN, para mostrar preguntas, revelar o borrar la sala. Ahora piden token.
 
+// v12.44.854 (auditoría 2026-12-28, C3): enlace de edición con clave — la edición por enlace deja de
+// estar abierta (cualquiera con el id reescribía config/preguntas): exige sesión con acceso al evento
+// o la clave de edición (header x-edit-key o query k, comparación tiempo constante).
+const { hasEventAccess } = require('../utils/helpers');
+const { verifyToken } = require('../security/jwt');
+const crypto = require('crypto');
+
 // ── helpers ──
 
 function getEventGuestDb(eventId) {
@@ -186,6 +193,44 @@ function getSession(sid) {
 
 function getQuestions(quizId) {
     return db.prepare("SELECT * FROM quiz_questions WHERE quiz_id = ? ORDER BY order_index ASC").all(quizId);
+}
+
+// v12.44.854 (auditoría 2026-12-28, C3): filas antiguas sin edit_key — se genera y guarda la
+// primera vez que se necesita (al pedir el enlace de edición o al validar una clave).
+function ensureEditKey(row, table) {
+    if (row.edit_key) return row.edit_key;
+    const key = uuidv4();
+    db.prepare("UPDATE " + table + " SET edit_key = ? WHERE id = ?").run(key, row.id);
+    row.edit_key = key;
+    return key;
+}
+
+// v12.44.854 (auditoría 2026-12-28, C3): comparación en tiempo constante de la clave de edición;
+// longitudes distintas (en bytes) se rechazan sin comparar — timingSafeEqual exige buffers iguales.
+function editKeyMatches(row, provided) {
+    if (!row.edit_key || !provided) return false;
+    const a = Buffer.from(String(row.edit_key), 'utf8');
+    const b = Buffer.from(String(provided), 'utf8');
+    if (a.length !== b.length) return false;
+    return crypto.timingSafeEqual(a, b);
+}
+
+// v12.44.854 (auditoría 2026-12-28, C3): gate del enlace de edición. (a) sesión válida (Bearer
+// verificado) con acceso al evento: vale aunque esté en borrador; (b) clave correcta (x-edit-key
+// o ?k=): solo si está publicado (regla anterior). Sin ninguna de las dos → 403.
+function canEditViaLink(req, row) {
+    const auth = req.headers.authorization || '';
+    if (auth.startsWith('Bearer ')) {
+        const payload = verifyToken(auth.substring(7));
+        if (payload && payload.userId && hasEventAccess(payload.userId, row.event_id, payload.role)) {
+            return { ok: true, via: 'session' };
+        }
+    }
+    const provided = (req.headers && req.headers['x-edit-key']) || req.query.k;
+    if (provided && editKeyMatches(row, String(provided))) {
+        return { ok: row.status === 'published', via: 'key' };
+    }
+    return { ok: false, via: null };
 }
 
 // Puntaje paridad Kahoot: base por rapidez + bonus de racha
@@ -259,9 +304,10 @@ router.post('/events/:eventId/quizzes', authMiddleware(['ADMIN', 'PRODUCTOR']), 
         if (String(name).length > 200) return res.status(400).json({ error: 'Nombre demasiado largo' });
         const id = uuidv4();
         const now = new Date().toISOString();
-        db.prepare("INSERT INTO quizzes (id, event_id, name, description, config_json, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'draft', ?, ?)").run(
+        // v12.44.854 (auditoría 2026-12-28, C3): todo quiz nuevo nace con su clave de edición
+        db.prepare("INSERT INTO quizzes (id, event_id, name, description, config_json, status, edit_key, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'draft', ?, ?, ?)").run(
             id, req.params.eventId, String(name).trim(), description || null,
-            config ? JSON.stringify(config) : null, now, now
+            config ? JSON.stringify(config) : null, uuidv4(), now, now
         );
         try { logAction(req, 'QUIZ_CREATE', { quizId: id, name: String(name).trim() }); } catch (e) {}
         res.json({ success: true, id: id });
@@ -352,9 +398,66 @@ router.delete('/:id', authMiddleware(['ADMIN', 'PRODUCTOR']), (req, res) => {
 
 // ── Enlace compartido (política del dueño, paridad ruleta v12.44.821) ──
 // El link del quiz publicado permite EDITAR la configuración y CONTROLAR la partida
-// sin clave (p. ej. el master proyecta y controla desde otro equipo). La configuración
+// (p. ej. el master proyecta y controla desde otro equipo). La configuración
 // por JWT sigue funcionando igual para el SPA; el UUID de sesión actúa de llave de
 // control (no adivinable) y toda acción queda auditada con IP.
+// v12.44.854 (auditoría 2026-12-28, C3): la EDICIÓN por enlace deja de estar abierta — exige sesión
+// con acceso al evento (también en borrador) o la clave de edición (x-edit-key / ?k=, solo
+// publicados). GET /:id/public sigue público: es el estado de juego/anfitrión, no el editor.
+
+// v12.44.854 (auditoría 2026-12-28, C3): enlace de edición del anfitrión — entrega la clave y la
+// URL absoluta del editor (misma construcción que el QR de este archivo; slug = id del evento).
+router.get('/:id/edit-link', authMiddleware(['ADMIN', 'PRODUCTOR']), (req, res) => {
+    try {
+        const quiz = db.prepare("SELECT * FROM quizzes WHERE id = ?").get(req.params.id);
+        if (!quiz) return res.status(404).json({ error: 'Quiz no encontrado' });
+        if (!hasEventAccess(req.userId, quiz.event_id, req.userRole)) {
+            return res.status(403).json({ error: 'No tienes acceso a este evento' });
+        }
+        const editKey = ensureEditKey(quiz, 'quizzes');
+        const proto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+        const host = req.headers['x-forwarded-host'] || req.get('host') || '';
+        const url = proto + '://' + host + '/' + quiz.event_id + '/quiz/' + quiz.id + '?k=' + editKey;
+        res.json({ success: true, editKey: editKey, url: url });
+    } catch (err) {
+        logger.error('[QUIZ] Edit link error:', err.message);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// v12.44.854 (auditoría 2026-12-28, C3): editor por enlace del quiz — paridad con fortuna/raspa/
+// trivia/slot. Devuelve las preguntas COMPLETAS (con la respuesta correcta) porque edita; por eso
+// pide sesión con acceso al evento o la clave de edición (GET /:id/public sigue siendo el estado
+// de juego público, SIN respuestas correctas).
+router.get('/:id/public-editor', (req, res) => {
+    try {
+        const quiz = db.prepare("SELECT * FROM quizzes WHERE id = ?").get(req.params.id);
+        if (!quiz) return res.status(404).json({ error: 'Quiz no encontrado' });
+        const edit = canEditViaLink(req, quiz);
+        if (!edit.ok) {
+            if (!edit.via) return res.status(403).json({ error: 'Se necesita la clave de edición de este enlace' });
+            return res.status(403).json({ error: 'Solo los quizzes publicados se abren desde el enlace' });
+        }
+        const event = db.prepare("SELECT id, name FROM events WHERE id = ?").get(quiz.event_id);
+        const questions = getQuestions(quiz.id).map(function(q, idx) {
+            return {
+                id: q.id, type: q.type, title: q.title, mediaUrl: q.media_url,
+                timeLimit: q.time_limit, pointsMode: q.points_mode,
+                answers: parseJsonSafe(q.answers_json, []), // editor: CON la marca correct (paridad con los demás editores por enlace)
+                orderIndex: idx
+            };
+        });
+        res.json({
+            id: quiz.id, event_id: quiz.event_id, event_name: event ? event.name : 'Evento',
+            name: quiz.name, description: quiz.description, status: quiz.status,
+            config: parseJsonSafe(quiz.config_json, {}),
+            questions: questions
+        });
+    } catch (err) {
+        logger.error('[QUIZ] Public editor error:', err.message);
+        res.status(500).json({ error: err.message });
+    }
+});
 
 // Datos completos del quiz publicado (editor y pantalla del anfitrión sin login)
 router.get('/:id/public', (req, res) => {
@@ -383,8 +486,66 @@ router.get('/:id/public', (req, res) => {
     }
 });
 
-// Guardado desde el enlace: config + preguntas (SOLO quizzes publicados, con límites)
+// Guardado desde el enlace: config + preguntas (con sesión con acceso al evento, o clave si está publicado)
+// v12.44.854 (auditoría 2026-12-28, C3): antes bastaba el id del quiz para reescribirlo sin sesión.
 router.put('/:id/public-config', (req, res) => {
+    try {
+        const quiz = db.prepare("SELECT * FROM quizzes WHERE id = ?").get(req.params.id);
+        if (!quiz) return res.status(404).json({ error: 'Quiz no encontrado' });
+        const edit = canEditViaLink(req, quiz);
+        if (!edit.ok) {
+            if (!edit.via) return res.status(403).json({ error: 'Se necesita la clave de edición de este enlace' });
+            return res.status(403).json({ error: 'Solo los quizzes publicados aceptan cambios desde el enlace' });
+        }
+        const { config, questions, name, description } = req.body || {};
+        if (config !== undefined) {
+            if (typeof config !== 'object' || config === null || Array.isArray(config)) {
+                return res.status(400).json({ error: 'config inválida' });
+            }
+            const json = JSON.stringify(config);
+            if (json.length > 100000) return res.status(400).json({ error: 'Configuración demasiado grande' });
+            db.prepare("UPDATE quizzes SET config_json = ?, updated_at = ? WHERE id = ?").run(json, new Date().toISOString(), quiz.id);
+        }
+        if (name !== undefined || description !== undefined) {
+            if (name !== undefined) {
+                const nm = String(name).trim();
+                if (!nm || nm.length > 200) return res.status(400).json({ error: 'Nombre inválido' });
+                db.prepare("UPDATE quizzes SET name = ?, updated_at = ? WHERE id = ?").run(nm, new Date().toISOString(), quiz.id);
+            }
+            if (description !== undefined) {
+                db.prepare("UPDATE quizzes SET description = ?, updated_at = ? WHERE id = ?").run(String(description || '').slice(0, 300) || null, new Date().toISOString(), quiz.id);
+            }
+        }
+        if (questions !== undefined) {
+            if (!Array.isArray(questions)) return res.status(400).json({ error: 'questions debe ser un array' });
+            if (questions.length > 100) return res.status(400).json({ error: 'Máximo 100 preguntas' });
+            const tx = db.transaction(function() {
+                db.prepare("DELETE FROM quiz_questions WHERE quiz_id = ?").run(quiz.id);
+                const insert = db.prepare("INSERT INTO quiz_questions (id, quiz_id, type, title, media_url, time_limit, points_mode, answers_json, order_index, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                questions.forEach(function(q, idx) {
+                    const type = q.type === 'true_false' ? 'true_false' : 'quiz';
+                    const answers = Array.isArray(q.answers) ? q.answers : [];
+                    const pointsMode = q.pointsMode || 'standard';
+                    const err = sanitizeQuestionInput(type, q.title, answers, q.timeLimit, pointsMode);
+                    if (err) throw new Error('Pregunta ' + (idx + 1) + ': ' + err);
+                    const cleanAnswers = answers.map(function(a) { return { text: String(a.text).trim(), correct: a.correct ? true : false }; });
+                    insert.run(uuidv4(), quiz.id, type, String(q.title).trim(), q.mediaUrl || null,
+                        parseInt(q.timeLimit) || 20, pointsMode, JSON.stringify(cleanAnswers), idx, new Date().toISOString());
+                });
+            });
+            try { tx(); } catch (e) { return res.status(400).json({ error: e.message }); }
+        }
+        try { logAction(req, 'QUIZ_PUBLIC_SAVE', { quizId: quiz.id, name: quiz.name, questions: Array.isArray(questions) ? questions.length : undefined }); } catch (e) {}
+        res.json({ success: true });
+    } catch (err) {
+        logger.error('[QUIZ] Public save error:', err.message);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// v12.44.854 (auditoría 2026-12-28, C3): sustituida por la versión con clave de edición (arriba); se conserva sin montar
+// eslint-disable-next-line no-unused-vars
+const legacyQuizPublicConfigSinClave = (req, res) => {
     try {
         const quiz = db.prepare("SELECT * FROM quizzes WHERE id = ?").get(req.params.id);
         if (!quiz) return res.status(404).json({ error: 'Quiz no encontrado' });
@@ -435,7 +596,7 @@ router.put('/:id/public-config', (req, res) => {
         logger.error('[QUIZ] Public save error:', err.message);
         res.status(500).json({ error: err.message });
     }
-});
+};
 
 // Abrir sesión desde el enlace (publicada; el UUID de la sesión es la llave de control)
 router.post('/:id/public-session', (req, res) => {

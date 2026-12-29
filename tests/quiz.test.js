@@ -162,10 +162,15 @@ describe('Enlace compartido (política ruleta)', () => {
         expect(res.body.questions[0].answers.every(a => a.correct === undefined)).toBe(true);
     });
 
-    test('PUT public-config permite guardar sin login en publicado', async () => {
+    test('PUT public-config guarda desde el enlace con la clave (sin login)', async () => {
         if (!quizId) return;
-        const res = await request.agent(createTestApp()).set('Authorization', 'Bearer ' + adminToken)
-            .put('/api/quizzes/' + quizId + '/public-config')
+        // v12.44.854 (auditoría 2026-12-28, C3): el guardado por enlace pide ahora la clave (?k=)
+        const link = await request(createTestApp())
+            .get('/api/quizzes/' + quizId + '/edit-link')
+            .set('Authorization', 'Bearer ' + adminToken);
+        expect(link.status).toBe(200);
+        const res = await request(createTestApp())
+            .put('/api/quizzes/' + quizId + '/public-config?k=' + link.body.editKey)
             .send({ config: { title: 'Desde el enlace' } });
         expect(res.status).toBe(200);
         expect(res.body.success).toBe(true);
@@ -173,8 +178,13 @@ describe('Enlace compartido (política ruleta)', () => {
 
     test('rechaza public-config con questions inválidas', async () => {
         if (!quizId) return;
-        const res = await request.agent(createTestApp()).set('Authorization', 'Bearer ' + adminToken)
-            .put('/api/quizzes/' + quizId + '/public-config')
+        // v12.44.854 (auditoría 2026-12-28, C3): con la clave (?k=), el 400 es de validación de preguntas
+        const link = await request(createTestApp())
+            .get('/api/quizzes/' + quizId + '/edit-link')
+            .set('Authorization', 'Bearer ' + adminToken);
+        expect(link.status).toBe(200);
+        const res = await request(createTestApp())
+            .put('/api/quizzes/' + quizId + '/public-config?k=' + link.body.editKey)
             .send({ questions: [{ type: 'quiz', title: 'Mala', answers: [{ text: 'A', correct: false }, { text: 'B', correct: false }] }] });
         expect(res.status).toBe(400);
     });

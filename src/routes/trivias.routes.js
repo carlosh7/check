@@ -55,6 +55,12 @@ const logger = require("../utils/logger");
 const router = express.Router();
 // v12.44.848 (auditoría 2026-11-25, S11): control de acceso al evento en las rutas con :eventId
 const { requireEventAccess } = require('../middleware/event-access');
+// v12.44.854 (auditoría 2026-12-28, C3): enlace de edición con clave — las rutas de edición por
+// enlace dejan de estar abiertas (cualquiera con el id reescribía preguntas): exigen sesión con
+// acceso al evento o la clave de edición (header x-edit-key o query k, comparación tiempo constante).
+const { hasEventAccess } = require('../utils/helpers');
+const { verifyToken } = require('../security/jwt');
+const crypto = require('crypto');
 
 // ── helpers ──
 
@@ -70,6 +76,44 @@ function getTrivia(id) {
 
 function getQuestions(triviaId) {
     return db.prepare("SELECT * FROM trivia_questions WHERE trivia_id = ? ORDER BY order_index ASC, created_at ASC").all(triviaId);
+}
+
+// v12.44.854 (auditoría 2026-12-28, C3): filas antiguas sin edit_key — se genera y guarda la
+// primera vez que se necesita (al pedir el enlace de edición o al validar una clave).
+function ensureEditKey(row, table) {
+    if (row.edit_key) return row.edit_key;
+    const key = uuidv4();
+    db.prepare("UPDATE " + table + " SET edit_key = ? WHERE id = ?").run(key, row.id);
+    row.edit_key = key;
+    return key;
+}
+
+// v12.44.854 (auditoría 2026-12-28, C3): comparación en tiempo constante de la clave de edición;
+// longitudes distintas (en bytes) se rechazan sin comparar — timingSafeEqual exige buffers iguales.
+function editKeyMatches(row, provided) {
+    if (!row.edit_key || !provided) return false;
+    const a = Buffer.from(String(row.edit_key), 'utf8');
+    const b = Buffer.from(String(provided), 'utf8');
+    if (a.length !== b.length) return false;
+    return crypto.timingSafeEqual(a, b);
+}
+
+// v12.44.854 (auditoría 2026-12-28, C3): gate del enlace de edición. (a) sesión válida (Bearer
+// verificado) con acceso al evento: vale aunque esté en borrador; (b) clave correcta (x-edit-key
+// o ?k=): solo si está publicada (regla anterior). Sin ninguna de las dos → 403.
+function canEditViaLink(req, row) {
+    const auth = req.headers.authorization || '';
+    if (auth.startsWith('Bearer ')) {
+        const payload = verifyToken(auth.substring(7));
+        if (payload && payload.userId && hasEventAccess(payload.userId, row.event_id, payload.role)) {
+            return { ok: true, via: 'session' };
+        }
+    }
+    const provided = (req.headers && req.headers['x-edit-key']) || req.query.k;
+    if (provided && editKeyMatches(row, String(provided))) {
+        return { ok: row.status === 'published', via: 'key' };
+    }
+    return { ok: false, via: null };
 }
 
 // plantilla por defecto (paridad AppSorteos)
@@ -225,8 +269,9 @@ router.post('/events/:eventId/trivias', authMiddleware(['ADMIN', 'PRODUCTOR']), 
         if (String(name).length > 200) return res.status(400).json({ error: 'Nombre demasiado largo' });
         const id = uuidv4();
         const now = new Date().toISOString();
-        db.prepare("INSERT INTO trivias (id, event_id, name, config_json, status, views, created_at, updated_at) VALUES (?, ?, ?, ?, 'draft', 0, ?, ?)").run(
-            id, req.params.eventId, String(name).trim(), JSON.stringify(defaultConfig()), now, now
+        // v12.44.854 (auditoría 2026-12-28, C3): toda trivia nueva nace con su clave de edición
+        db.prepare("INSERT INTO trivias (id, event_id, name, config_json, status, edit_key, views, created_at, updated_at) VALUES (?, ?, ?, ?, 'draft', ?, 0, ?, ?)").run(
+            id, req.params.eventId, String(name).trim(), JSON.stringify(defaultConfig()), uuidv4(), now, now
         );
         try { logAction(req, 'TRIVIA_CREATE', { triviaId: id, name: String(name).trim() }); } catch (e) {}
         res.json({ success: true, id: id });
@@ -398,9 +443,87 @@ router.get('/:id/qr', async (req, res) => {
     }
 });
 
-// ── Enlace compartido (política del dueño: publicadas editables sin clave, auditado) ──
+// ── Enlace compartido ──
+// v12.44.854 (auditoría 2026-12-28, C3): edición por enlace con clave. Se permite solo si (a) la
+// petición trae sesión válida con acceso al evento (también en borrador) o (b) trae la clave de
+// edición correcta (header x-edit-key o query k) y la trivia está publicada. Sin nada → 403.
+
+// v12.44.854 (auditoría 2026-12-28, C3): enlace de edición del anfitrión — entrega la clave y la
+// URL absoluta del editor (misma construcción que el QR de este archivo; slug = id del evento).
+router.get('/:id/edit-link', authMiddleware(['ADMIN', 'PRODUCTOR']), (req, res) => {
+    try {
+        const t = getTrivia(req.params.id);
+        if (!t) return res.status(404).json({ error: 'Trivia no encontrada' });
+        if (!hasEventAccess(req.userId, t.event_id, req.userRole)) {
+            return res.status(403).json({ error: 'No tienes acceso a este evento' });
+        }
+        const editKey = ensureEditKey(t, 'trivias');
+        const proto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+        const host = req.headers['x-forwarded-host'] || req.get('host') || '';
+        const url = proto + '://' + host + '/' + t.event_id + '/trivia/' + t.id + '?k=' + editKey;
+        res.json({ success: true, editKey: editKey, url: url });
+    } catch (err) {
+        logger.error('[TRIVIA] Edit link error:', err.message);
+        res.status(500).json({ error: err.message });
+    }
+});
 
 router.get('/:id/public-editor', (req, res) => {
+    try {
+        const t = getTrivia(req.params.id);
+        if (!t) return res.status(404).json({ error: 'Trivia no encontrada' });
+        const edit = canEditViaLink(req, t);
+        if (!edit.ok) {
+            if (!edit.via) return res.status(403).json({ error: 'Se necesita la clave de edición de este enlace' });
+            return res.status(403).json({ error: 'Solo las trivias publicadas se abren desde el enlace' });
+        }
+        const event = db.prepare("SELECT id, name FROM events WHERE id = ?").get(t.event_id);
+        res.json({
+            id: t.id, event_id: t.event_id, event_name: event ? event.name : 'Evento',
+            name: t.name, status: t.status, config: parseJsonSafe(t.config_json, {}),
+            questions: fullQuestions(getQuestions(t.id)), // editor por enlace: preguntas COMPLETAS
+            views: t.views || 0
+        });
+    } catch (err) {
+        logger.error('[TRIVIA] Public editor error:', err.message);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+router.put('/:id/public-config', (req, res) => {
+    try {
+        const t = getTrivia(req.params.id);
+        if (!t) return res.status(404).json({ error: 'Trivia no encontrada' });
+        const edit = canEditViaLink(req, t);
+        if (!edit.ok) {
+            if (!edit.via) return res.status(403).json({ error: 'Se necesita la clave de edición de este enlace' });
+            return res.status(403).json({ error: 'Solo las trivias publicadas aceptan cambios desde el enlace' });
+        }
+        const { config, questions } = req.body || {};
+        if (config !== undefined) {
+            if (typeof config !== 'object' || config === null || Array.isArray(config)) {
+                return res.status(400).json({ error: 'config inválida' });
+            }
+            const json = JSON.stringify(config);
+            if (json.length > 100000) return res.status(400).json({ error: 'Configuración demasiado grande' });
+            db.prepare("UPDATE trivias SET config_json = ?, updated_at = ? WHERE id = ?").run(json, new Date().toISOString(), t.id);
+        }
+        if (questions !== undefined) {
+            const err = sanitizeQuestions(questions);
+            if (err) return res.status(400).json({ error: err });
+            replaceQuestions(t.id, questions);
+        }
+        try { logAction(req, 'TRIVIA_PUBLIC_SAVE', { triviaId: t.id, questions: Array.isArray(questions) ? questions.length : undefined }); } catch (e) {}
+        res.json({ success: true });
+    } catch (err) {
+        logger.error('[TRIVIA] Public save error:', err.message);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// v12.44.854 (auditoría 2026-12-28, C3): sustituida por la versión con clave de edición (arriba); se conserva sin montar
+// eslint-disable-next-line no-unused-vars
+const legacyTriviaPublicEditorSinClave = (req, res) => {
     try {
         const t = getTrivia(req.params.id);
         if (!t) return res.status(404).json({ error: 'Trivia no encontrada' });
@@ -416,9 +539,11 @@ router.get('/:id/public-editor', (req, res) => {
         logger.error('[TRIVIA] Public editor error:', err.message);
         res.status(500).json({ error: err.message });
     }
-});
+};
 
-router.put('/:id/public-config', (req, res) => {
+// v12.44.854 (auditoría 2026-12-28, C3): sustituida por la versión con clave de edición (arriba); se conserva sin montar
+// eslint-disable-next-line no-unused-vars
+const legacyTriviaPublicConfigSinClave = (req, res) => {
     try {
         const t = getTrivia(req.params.id);
         if (!t) return res.status(404).json({ error: 'Trivia no encontrada' });
@@ -445,7 +570,7 @@ router.put('/:id/public-config', (req, res) => {
         logger.error('[TRIVIA] Public save error:', err.message);
         res.status(500).json({ error: err.message });
     }
-});
+};
 
 // ── Público: datos de juego (preguntas SIN correct_index — anti-trampa) ──
 

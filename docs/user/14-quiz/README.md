@@ -11,7 +11,7 @@ marcador y **podio final con confeti**.
 
 ## Requisitos previos
 - [ ] Evento creado
-- [ ] (Opcional) Quiz publicado si vas a usar el enlace compartido sin clave
+- [ ] (Opcional) Quiz publicado si vas a controlar la partida desde otro equipo
 
 ## Cómo se usa (5 minutos)
 
@@ -59,10 +59,29 @@ Por pregunta puedes ajustar:
   (máximo +500)
 - **Incorrecto o sin responder** → 0 puntos
 
-## Enlace compartido (sin clave, como la ruleta)
-La URL del quiz publicado (`/{evento}/quiz/{id}`) abre el editor y el control de la
-partida **sin contraseña** — pensado para proyectar desde otro equipo. Puedes
-publicar/despublicar con el botón 🌐 de la lista en la app. Toda acción queda auditada.
+## Editar y conducir desde otro equipo (enlace con clave, v12.44.854)
+
+El quiz tiene **dos enlaces distintos**:
+
+| Enlace | Para qué sirve | quién puede abrirlo |
+|---|---|---|
+| **QR / enlace de juego** | que los jugadores entren con su celular | cualquiera: solo sirve para jugar |
+| **Enlace de edición** | editar las preguntas y controlar la partida desde otro equipo (p. ej. la PC conectada al proyector) | solo quien tenga el enlace, porque lleva una **clave** dentro |
+
+**Cómo se consigue el enlace de edición:** en la lista de quizzes del evento
+(Configuración → pestaña Quiz), pulsa el botón **🔑** de la fila. Se copia un enlace
+terminado en `?k=…`; pégalo en el navegador del equipo que va a conducir. Compártelo
+solo con quien deba editar.
+
+**Qué pasa sin la clave:** si alguien abre la dirección del quiz sin sesión y sin clave
+(por ejemplo el enlace de juego), ve los datos pero no puede guardar ni cambiar nada,
+y aparece el aviso *"Este enlace no permite editar: pide el enlace de edición al
+organizador"*. Hasta la v12.44.853 cualquiera con el enlace podía reescribir las
+preguntas y respuestas.
+
+Con sesión iniciada en la app (dueño del evento o administrador) el editor funciona
+como siempre. Puedes publicar o despublicar con el botón 🌐 de la lista. Toda acción
+queda registrada en la bitácora.
 
 ## Preguntas frecuentes
 

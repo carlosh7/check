@@ -525,6 +525,10 @@ function initSchema(db) {
         FOREIGN KEY (event_id) REFERENCES events(id)
     )`);
 
+    // v12.44.854 (auditoría 2026-12-28, C3): clave de edición del enlace — separa el enlace de
+    // edición (con clave) del enlace de juego; filas antiguas la reciben por ALTER idempotente.
+    try { db.exec("ALTER TABLE quizzes ADD COLUMN edit_key TEXT"); } catch (_) {}
+
     db.exec(`CREATE TABLE IF NOT EXISTS quiz_questions (
         id TEXT PRIMARY KEY,
         quiz_id TEXT NOT NULL,
@@ -611,6 +615,10 @@ function initSchema(db) {
         FOREIGN KEY (event_id) REFERENCES events(id)
     )`)
 
+    // v12.44.854 (auditoría 2026-12-28, C3): clave de edición del enlace — separa el enlace de
+    // edición (con clave) del enlace de juego; filas antiguas la reciben por ALTER idempotente.
+    try { db.exec("ALTER TABLE fortunas ADD COLUMN edit_key TEXT"); } catch (_) {}
+
     db.exec(`CREATE TABLE IF NOT EXISTS fortuna_prizes (
         id TEXT PRIMARY KEY,
         fortuna_id TEXT NOT NULL,
@@ -658,6 +666,9 @@ function initSchema(db) {
         updated_at TEXT,
         FOREIGN KEY (event_id) REFERENCES events(id)
     )`)
+    // v12.44.854 (auditoría 2026-12-28, C3): clave de edición del enlace — separa el enlace de
+    // edición (con clave) del enlace de juego; filas antiguas la reciben por ALTER idempotente.
+    try { db.exec("ALTER TABLE raspas ADD COLUMN edit_key TEXT"); } catch (_) {}
     db.exec(`CREATE TABLE IF NOT EXISTS raspa_prizes (
         id TEXT PRIMARY KEY,
         raspa_id TEXT NOT NULL,
@@ -696,6 +707,9 @@ function initSchema(db) {
         updated_at TEXT,
         FOREIGN KEY (event_id) REFERENCES events(id)
     )`)
+    // v12.44.854 (auditoría 2026-12-28, C3): clave de edición del enlace — separa el enlace de
+    // edición (con clave) del enlace de juego; filas antiguas la reciben por ALTER idempotente.
+    try { db.exec("ALTER TABLE trivias ADD COLUMN edit_key TEXT"); } catch (_) {}
     db.exec(`CREATE TABLE IF NOT EXISTS trivia_questions (
         id TEXT PRIMARY KEY,
         trivia_id TEXT NOT NULL,
@@ -733,6 +747,9 @@ function initSchema(db) {
         updated_at TEXT,
         FOREIGN KEY (event_id) REFERENCES events(id)
     )`)
+    // v12.44.854 (auditoría 2026-12-28, C3): clave de edición del enlace — separa el enlace de
+    // edición (con clave) del enlace de juego; filas antiguas la reciben por ALTER idempotente.
+    try { db.exec("ALTER TABLE slots ADD COLUMN edit_key TEXT"); } catch (_) {}
     db.exec(`CREATE TABLE IF NOT EXISTS slot_prizes (
         id TEXT PRIMARY KEY,
         slot_id TEXT NOT NULL,

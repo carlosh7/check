@@ -7,7 +7,7 @@
 - [Trivia estilo Kahoot: crear, lanzar y puntuar](14-quiz/README.md)
 
 ## 13 — Cumplimiento Legal
-- [Consentimientos, declaración de importación, token de kiosco y documentos legales](13-cumplimiento-legal/README.md)
+- [Consentimientos, kiosco y su clave, baja confirmada y documentos legales](13-cumplimiento-legal/README.md)
 
 ## 01 — Eventos
 - [01. Crear evento](01-eventos/01-crear-evento.md)

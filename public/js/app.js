@@ -7,43 +7,43 @@ window.escapeHtml = function(str) {
 };
 
 
-import { CSSManagerInstance } from './modules/core/CSSManager.js?v=12.44.853';
-import { Config } from './modules/core/Config.js?v=12.44.853';
-import { ThemeManagerInstance } from './modules/core/Theme.js?v=12.44.853';
-import { AppStateManager } from './modules/core/State.js?v=12.44.853';
-import { Constants } from './modules/utils/Constants.js?v=12.44.853';
-import { RouterManager } from './modules/navigation/Router.js?v=12.44.853';
-import { PersistenceManager } from './modules/navigation/Persistence.js?v=12.44.853';
-import { ToastManager } from './modules/components/Toast.js?v=12.44.853';
-import { ModalManager, hideModal } from './modules/components/Modal.js?v=12.44.853';
-import { TableManager } from './modules/components/Table.js?v=12.44.853';
-import { SidebarManager } from './modules/components/Sidebar.js?v=12.44.853';
-import { FormManager } from './modules/components/Form.js?v=12.44.853';
-import { DropdownManager } from './modules/components/Dropdown.js?v=12.44.853';
-import { ViewManagerInstance } from './modules/views/ViewManager.js?v=12.44.853';
-import { MyEventsViewInstance } from './modules/views/MyEvents.js?v=12.44.853';
-import { AdminViewInstance } from './modules/views/Admin.js?v=12.44.853';
-import { EventConfigViewInstance } from './modules/views/EventConfig.js?v=12.44.853';
-import { SystemViewInstance } from './modules/views/System.js?v=12.44.853';
-import { ApiServiceInstance } from './modules/services/ApiService.js?v=12.44.853';
-import { AuthServiceInstance } from './modules/services/AuthService.js?v=12.44.853';
-import { EventServiceInstance } from './modules/services/EventService.js?v=12.44.853';
-import { GuestServiceInstance } from './modules/services/GuestService.js?v=12.44.853';
+import { CSSManagerInstance } from './modules/core/CSSManager.js?v=12.44.854';
+import { Config } from './modules/core/Config.js?v=12.44.854';
+import { ThemeManagerInstance } from './modules/core/Theme.js?v=12.44.854';
+import { AppStateManager } from './modules/core/State.js?v=12.44.854';
+import { Constants } from './modules/utils/Constants.js?v=12.44.854';
+import { RouterManager } from './modules/navigation/Router.js?v=12.44.854';
+import { PersistenceManager } from './modules/navigation/Persistence.js?v=12.44.854';
+import { ToastManager } from './modules/components/Toast.js?v=12.44.854';
+import { ModalManager, hideModal } from './modules/components/Modal.js?v=12.44.854';
+import { TableManager } from './modules/components/Table.js?v=12.44.854';
+import { SidebarManager } from './modules/components/Sidebar.js?v=12.44.854';
+import { FormManager } from './modules/components/Form.js?v=12.44.854';
+import { DropdownManager } from './modules/components/Dropdown.js?v=12.44.854';
+import { ViewManagerInstance } from './modules/views/ViewManager.js?v=12.44.854';
+import { MyEventsViewInstance } from './modules/views/MyEvents.js?v=12.44.854';
+import { AdminViewInstance } from './modules/views/Admin.js?v=12.44.854';
+import { EventConfigViewInstance } from './modules/views/EventConfig.js?v=12.44.854';
+import { SystemViewInstance } from './modules/views/System.js?v=12.44.854';
+import { ApiServiceInstance } from './modules/services/ApiService.js?v=12.44.854';
+import { AuthServiceInstance } from './modules/services/AuthService.js?v=12.44.854';
+import { EventServiceInstance } from './modules/services/EventService.js?v=12.44.854';
+import { GuestServiceInstance } from './modules/services/GuestService.js?v=12.44.854';
 
 // Módulos cableados en v12.44.804 (respaldo de v12.44.802, antes sin usar)
-import { SessionManagerInstance } from './modules/auth/SessionManager.js?v=12.44.853';
-import { EventManagerInstance } from './modules/views/EventManager.js?v=12.44.853';
-import { GuestManagerInstance } from './modules/views/GuestManager.js?v=12.44.853';
+import { SessionManagerInstance } from './modules/auth/SessionManager.js?v=12.44.854';
+import { EventManagerInstance } from './modules/views/EventManager.js?v=12.44.854';
+import { GuestManagerInstance } from './modules/views/GuestManager.js?v=12.44.854';
 
-import ImportExportModule from './modules/app-import.js?v=12.44.853';
-import PushModule from './modules/app-push.js?v=12.44.853';
-import ThemeModule from './modules/app-theme.js?v=12.44.853';
-import { AiSecurity } from './modules/features/ai-security.js?v=12.44.853';
-import './modules/core/DelegatedEvents.js?v=12.44.853';
+import ImportExportModule from './modules/app-import.js?v=12.44.854';
+import PushModule from './modules/app-push.js?v=12.44.854';
+import ThemeModule from './modules/app-theme.js?v=12.44.854';
+import { AiSecurity } from './modules/features/ai-security.js?v=12.44.854';
+import './modules/core/DelegatedEvents.js?v=12.44.854';
 
 window.LS = LS;
 window.lazyLoad = lazyLoad;
-const VERSION = '12.44.853';
+const VERSION = '12.44.854';
 
 if ('caches' in window) {
     const v = LS.get('check_app_version');
@@ -7398,6 +7398,43 @@ navigate(viewName, params = {}, push = true) {
             const link = document.getElementById('evs-registration-link')?.value;
             if (link) window.open(link, '_blank');
         });
+        // v12.44.854 (auditoría 2026-12-28, C2b — decisión del dueño): tarjeta de Kiosco en Ajustes
+        cl('btn-copy-kiosk-link', () => {
+            const link = document.getElementById('evs-kiosk-link')?.value;
+            if (!link) return this._notifyAction('Sin clave', 'Pulsa renovar clave para generar el enlace del kiosco', 'warning');
+            navigator.clipboard.writeText(link).then(() => {
+                this._notifyAction('Copiado', 'Enlace del kiosco copiado al portapapeles', 'success');
+            });
+        });
+        cl('btn-open-kiosk', () => {
+            const link = document.getElementById('evs-kiosk-link')?.value;
+            if (!link) return this._notifyAction('Sin clave', 'Pulsa renovar clave para generar el enlace del kiosco', 'warning');
+            window.open(link, '_blank');
+        });
+        cl('btn-rotate-kiosk-token', async () => {
+            const eventId = this.state.event?.id;
+            if (!eventId) return;
+            const result = await Swal.fire({
+                title: '¿Renovar la clave del kiosco?',
+                html: 'Los kioscos que ya estén abiertos con el enlace anterior dejarán de funcionar<br>y tendrán que abrir el enlace nuevo.',
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonText: 'Sí, renovar',
+                cancelButtonText: 'Cancelar',
+                confirmButtonColor: '#3b82f6',
+                cancelButtonColor: '#475569',
+                background: '#0f172a',
+                color: '#fff'
+            });
+            if (!result.isConfirmed) return;
+            try {
+                const res = await this.fetchAPI(`/events/${eventId}/kiosk-token`, { method: 'POST' });
+                this.paintKioskCard(res && res.kioskToken ? res.kioskToken : null, eventId);
+                this._notifyAction('Clave renovada', 'Copia el enlace nuevo y ábrelo en la tablet del kiosco', 'success');
+            } catch (err) {
+                this._notifyAction('Error', (err && err.message) || 'No se pudo renovar la clave', 'error');
+            }
+        });
         
         // System tabs (Unified 5-Tab Hub)
         cl('sys-nav-users', () => window.switchSystemTab('users'));
@@ -11188,7 +11225,7 @@ navigate(viewName, params = {}, push = true) {
     _gm: null,
     async _g() {
         if (!this._gm) {
-            const m = await import('./modules/app-gamification.js?v=12.44.853');
+            const m = await import('./modules/app-gamification.js?v=12.44.854');
             this._gm = m.default || window.GamificationModule || {};
             // Bind App reference for module functions that use window.App
             if (this._gm._init) this._gm._init();
@@ -12025,7 +12062,7 @@ navigate(viewName, params = {}, push = true) {
         if (!container || !container.innerHTML.trim()) return;
         const win = window.open('', '_blank', 'width=400,height=600');
         if (!win) { alert('Permite ventanas emergentes para imprimir'); return; }
-        win.document.write('<!DOCTYPE html><html><head><title>Gafete</title><link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.853"></head><body>' + container.innerHTML + '</body></html>');
+        win.document.write('<!DOCTYPE html><html><head><title>Gafete</title><link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.854"></head><body>' + container.innerHTML + '</body></html>');
         win.document.close();
         try { win.document.querySelectorAll('[data-style]').forEach(el => { el.style.cssText = el.dataset.style; }); } catch(e) {}
         win.focus();
@@ -12060,7 +12097,7 @@ navigate(viewName, params = {}, push = true) {
         const html = this.renderBadgeHtml(config.elements, config.background?.url, config.badgeWidth, config.badgeHeight, qrUrls, guestData);
         const win = window.open('', '_blank', 'width=400,height=600');
         if (!win) { alert('Permite ventanas emergentes para imprimir'); return; }
-        win.document.write('<!DOCTYPE html><html><head><title>Gafete</title><link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.853"></head><body>' + html + '</body></html>');
+        win.document.write('<!DOCTYPE html><html><head><title>Gafete</title><link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.854"></head><body>' + html + '</body></html>');
         win.document.close();
         try { win.document.querySelectorAll('[data-style]').forEach(el => { el.style.cssText = el.dataset.style; }); } catch(e) {}
         win.focus();
@@ -12174,7 +12211,7 @@ navigate(viewName, params = {}, push = true) {
             const win = window.open('', '_blank', 'width=400,height=600');
             if (!win) { alert('Permite ventanas emergentes para imprimir'); return; }
             win.document.write('<!DOCTYPE html><html><head><title>Gafetes</title>'
-                + '<link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.853">'
+                + '<link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.854">'
                 + '</head><body class="batch">' + allHtml + '</body></html>');
             win.document.close();
         try { win.document.querySelectorAll('[data-style]').forEach(el => { el.style.cssText = el.dataset.style; }); } catch(e) {}
@@ -12679,6 +12716,37 @@ navigate(viewName, params = {}, push = true) {
         this.loadEventAgenda(eventId);
     },
 
+    // v12.44.854 (auditoría 2026-12-28, C2b — decisión del dueño): tarjeta de Kiosco en Ajustes.
+    // Hasta ahora el kiosco (tablet en la puerta que busca al asistente y registra su entrada) no tenía
+    // interfaz: la ruta POST /events/:id/kiosk-token existía desde la v12.44.818 pero nadie la llamaba,
+    // y todo evento creado antes de esta versión nació sin clave (kiosco abierto a quien conociera el id).
+    // La clave se lee SIEMPRE del detalle (GET /events/:id), no de la lista: la lista viene en caché
+    // 60 s y seguiría mostrando la clave anterior justo después de renovarla.
+    async loadKioskCard(eventId) {
+        const input = document.getElementById('evs-kiosk-link');
+        const warning = document.getElementById('kiosk-warning');
+        if (!input) return;
+        try {
+            const ev = await this.fetchAPI(`/events/${eventId}`);
+            this.paintKioskCard(ev && ev.kiosk_token ? ev.kiosk_token : null, eventId);
+        } catch (err) {
+            console.warn('[kiosk] no se pudo cargar la clave del kiosco:', err && err.message);
+            input.value = '';
+            if (warning) {
+                warning.textContent = 'No se pudo cargar la clave del kiosco. Vuelve a entrar en Ajustes o pulsa renovar clave.';
+                warning.classList.remove('hidden');
+            }
+        }
+    },
+
+    // Pinta el enlace del kiosco; sin clave (evento antiguo o clave revocada) se muestra el aviso
+    paintKioskCard(token, eventId) {
+        const input = document.getElementById('evs-kiosk-link');
+        const warning = document.getElementById('kiosk-warning');
+        if (warning) warning.classList.toggle('hidden', !!token);
+        if (input) input.value = token ? `${window.location.origin}/kiosk.html?event=${eventId}&kt=${token}` : '';
+    },
+
     // Cargar configuración del evento en formulario
     loadConfigSettings() {
         const eventId = this.state.event?.id;
@@ -12708,6 +12776,8 @@ navigate(viewName, params = {}, push = true) {
         // Link de registro
         const regLink = `${window.location.origin}/registro.html?event=${ev.id}`;
         setVal('evs-registration-link', regLink);
+        // v12.44.854 (auditoría 2026-12-28, C2b — decisión del dueño): tarjeta de Kiosco, justo bajo el link de registro
+        this.loadKioskCard(ev.id);
         
         setVal('evs-reg-title', ev.reg_title);
         setVal('evs-reg-welcome', ev.reg_welcome_text);
@@ -14635,11 +14705,15 @@ navigate(viewName, params = {}, push = true) {
                 else extra = (f.prizeCount != null ? f.prizeCount + ' secciones | ' : '') + (st.plays || 0) + ' jugadas | ' + (st.views || 0) + ' vistas';
                 const csvBtn = meta.csv && pub ? '<button class="btn-icon text-sky-400" title="Descargar CSV" data-stop="1" data-act="call" data-call="promosCsv" data-a1="' + type + '" data-a2="' + f.id + '"><span class="material-symbols-outlined text-sm">download</span></button>' : '';
                 const pubBtn = meta.publish ? '<button class="btn-icon text-amber-400" title="' + (pub ? 'Despublicar' : 'Publicar') + '" data-stop="1" data-act="call" data-call="publishPromo" data-a1="' + type + '" data-a2="' + f.id + '" data-a3="' + (pub ? 1 : 0) + '"><span class="material-symbols-outlined text-sm">' + (pub ? 'public' : 'publish') + '</span></button>' : '';
+                // v12.44.854 (auditoría 2026-12-28, C3): botón "Enlace de edición con clave" —
+                // copia la url ?k=<editKey> que devuelve el backend. La ruleta (raffle) NO
+                // participa de esta función: su política de edición no cambia.
+                const editBtn = type !== 'raffle' ? '<button class="btn-icon text-violet-400" title="Copiar enlace de edición (con clave)" data-stop="1" data-act="call" data-call="copyEditLink" data-a1="' + type + '" data-a2="' + f.id + '"><span class="material-symbols-outlined text-sm">key</span></button>' : '';
                 return '<div class="flex items-center justify-between p-3 rounded-lg bg-slate-800/50 hover:bg-slate-700/50 transition-colors cursor-pointer" data-act="call" data-call="openPromoPage" data-a1="' + type + '" data-a2="' + f.id + '">' +
                     '<div class="flex items-center gap-3"><span class="text-lg">' + meta.emoji + '</span>' +
                     '<div><p class="text-sm font-bold text-white">' + (f.name || 'Sin nombre') + (pub ? ' <span class="text-xs text-emerald-400">● publicada</span>' : ' <span class="text-xs text-slate-500">● borrador</span>') + '</p>' +
                     '<p class="text-xs text-slate-500">' + extra + '</p></div></div>' +
-                    '<div class="flex gap-1">' + csvBtn + pubBtn +
+                    '<div class="flex gap-1">' + csvBtn + pubBtn + editBtn +
                     '<button class="btn-icon text-red-400" title="Eliminar" data-stop="1" data-act="call" data-call="deletePromo" data-a1="' + type + '" data-a2="' + f.id + '"><span class="material-symbols-outlined text-sm">delete</span></button></div></div>'
             }).join('')
         }).catch(function(e) { list.innerHTML = '<p class="text-red-500 text-xs">Error al cargar</p>'; console.error(e) })
@@ -14696,7 +14770,10 @@ navigate(viewName, params = {}, push = true) {
                     '<div class="flex items-center gap-3"><span class="text-lg">🧠</span>'+
                     '<div><p class="text-sm font-bold text-white">'+(q.name||'Sin nombre')+(q.status==='published'?' <span class="text-xs text-emerald-400">● publicado</span>':' <span class="text-xs text-slate-500">● borrador</span>')+'</p>'+
                     '<p class="text-xs text-slate-500">'+(q.questionCount||0)+' preguntas | '+stats.players+' jugadores en '+stats.sessions+' partidas</p></div></div>'+
-                    '<div class="flex gap-1"><button class="btn-icon text-amber-400" title="Publicar (para enlace compartido)" data-stop="1" data-act="call" data-call="publishQuiz" data-a1="' + q.id + '" data-a2="'+(q.status==='published'?1:0)+'"><span class="material-symbols-outlined text-sm">'+(q.status==='published'?'public':'publish')+'</span></button>'+
+                    // v12.44.854 (auditoría 2026-12-28, C3): botón "Enlace de edición con clave"
+                    // por fila de quiz — copia la url ?k=<editKey> que devuelve el backend.
+                    '<div class="flex gap-1"><button class="btn-icon text-violet-400" title="Copiar enlace de edición (con clave)" data-stop="1" data-act="call" data-call="copyEditLink" data-a1="quiz" data-a2="' + q.id + '"><span class="material-symbols-outlined text-sm">key</span></button>'+
+                    '<button class="btn-icon text-amber-400" title="Publicar (para enlace compartido)" data-stop="1" data-act="call" data-call="publishQuiz" data-a1="' + q.id + '" data-a2="'+(q.status==='published'?1:0)+'"><span class="material-symbols-outlined text-sm">'+(q.status==='published'?'public':'publish')+'</span></button>'+
                     '<button class="btn-icon text-red-400" title="Eliminar" data-stop="1" data-act="call" data-call="deleteQuiz" data-a1="' + q.id + '"><span class="material-symbols-outlined text-sm">delete</span></button></div></div>'
             }).join('')
         }).catch(function(e){list.innerHTML='<p class="text-red-500 text-xs">Error al cargar</p>';console.error(e)})
@@ -14724,6 +14801,43 @@ navigate(viewName, params = {}, push = true) {
     deleteQuiz: function(id) {
         if(!confirm('¿Eliminar quiz y todas sus partidas?'))return;
         this.fetchAPI('/quizzes/'+id,{method:'DELETE'}).then(function(){App.loadQuizList()}).catch(function(e){console.error(e)});
+    },
+
+    // v12.44.854 (auditoría 2026-12-28, C3): plural de API por tipo para el enlace de
+    // edición con clave. La ruleta (raffle) NO entra en este mapa: su enlace de juego
+    // y su edición siguen exactamente como estaban.
+    EDIT_LINK_TYPES: { fortuna:'fortunas', raspa:'raspas', slot:'slots', trivia:'trivias', quiz:'quizzes' },
+
+    copyEditLink: async function(tipo, id) {
+        const plural = this.EDIT_LINK_TYPES[tipo];
+        if (!plural) { this._notifyAction('Error', 'Tipo no soportado para enlace de edición', 'error'); return; }
+        try {
+            const res = await this.fetchAPI('/' + plural + '/' + id + '/edit-link');
+            const url = res && res.url;
+            if (!url) throw new Error('El servidor no devolvió el enlace de edición');
+            try {
+                await navigator.clipboard.writeText(url);
+            } catch (e) {
+                // respaldo: textarea temporal + execCommand (navegadores/contextos sin Clipboard API)
+                const ta = document.createElement('textarea');
+                ta.value = url;
+                ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0';
+                document.body.appendChild(ta);
+                ta.focus(); ta.select();
+                const ok = document.execCommand('copy');
+                document.body.removeChild(ta);
+                if (!ok) throw new Error('No se pudo copiar automáticamente: ' + url);
+            }
+            this._notifyAction('🔑 Enlace de edición copiado', 'Compártelo solo con quien deba editar la promoción', 'success');
+        } catch (e) {
+            // v12.44.854 (auditoría 2026-12-28, C3): mientras el backend no esté desplegado
+            // responde 404 — avisar en claro en vez de un error genérico.
+            if (e && (e.status === 404 || /HTTP 404/.test(e.message || ''))) {
+                this._notifyAction('Enlace de edición no disponible todavía', 'El backend aún no expone este endpoint en este servidor', 'info');
+            } else {
+                this._notifyAction('Error', (e && e.message) || 'No se pudo obtener el enlace de edición', 'error');
+            }
+        }
     },
 
     backToWheelList: function() {

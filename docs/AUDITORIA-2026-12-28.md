@@ -1,0 +1,305 @@
+# Auditoría integral de Check Pro — 2026-12-28 (base v12.44.853)
+
+Informe de análisis completo del proyecto: fallas, errores de diseño y de lógica, y cosas
+inconclusas. **Estado: análisis terminado; arreglo pendiente de aprobación del plan (§8).**
+Nada de este informe está corregido todavía. Este archivo es lo único que cambia en el repo.
+
+---
+
+## 0. Resumen en dos minutos
+
+| Dato | Valor |
+|------|-------|
+| Versión analizada | 12.44.853 (`a884e48`) |
+| Tamaño | ~75.000 líneas de JS: `public/js/app.js` 21.460 · `src/` 35.000 · `database.js` 1.513 |
+| Tests al empezar | 32 suites · 527 ✓ · 1 omitido · 0 fallos (23,7 s, en serie) |
+| Lint | 0 errores · 253 avisos |
+| Dependencias | **38 vulnerabilidades (1 crítica, 17 altas, 20 moderadas)** · 27 paquetes desactualizados |
+| Hallazgos | 4 críticos + 14 altos · 14 medios · 7 de higiene · 10 piezas a medias |
+| Reproducción | 8 hallazgos reproducidos **en vivo** contra una instancia local con datos temporales (§1) |
+
+Lo más grave, en cristiano:
+
+1. **Se entra sin pagar a un evento de pago.** El servidor no mira si el evento cobra; esa
+   revisión solo existe en el navegador y se salta mandando la petición a mano.
+2. **Datos de asistentes a la vista de cualquiera.** El ranking público y el buscador del kiosco
+   entregan nombres y empresas sin sesión; el "estado de salud" cuenta versión, rutas, disco y
+   si el cifrado está apagado.
+3. **Los premios de una promoción los reescribe quien tenga el enlace** (heredado de la política
+   "enlace editable" pensada para la ruleta de sorteo).
+4. **"Deshacer" cambios de evento no funciona** (responde `no such table: events`).
+5. **Las dependencias se podridieron en un mes**: el 25/11 la auditoría de paquetes daba 0 y hoy da 38.
+6. **Los respaldos viven en el mismo disco que los datos**: si se pierde el VPS, se pierde todo.
+
+---
+
+## 1. Cómo se hizo y qué se pudo probar
+
+- Lectura directa de: capa de datos (`database.js`, `database-manager.js`, `event-db.js`,
+  `schema.js`), servidor, índice de rutas, autenticación, CSRF, JWT, sockets, respaldos,
+  bitácora, eventos, rutas públicas, correo, álbum, plugins, despliegue automático, setup.
+- Inventarios automáticos: 570 rutas clasificadas por protección; SQL con interpolación;
+  ejecución dinámica de código; comandos del sistema; llamadas a direcciones del usuario;
+  rutas que leen tablas de evento solo en la base maestra; botones del frontal (497 destinos
+  `data-call`) contra métodos existentes; `innerHTML` con datos sin escape.
+- Herramientas: suite completa, ESLint, `npm audit`, `npm outdated`.
+- **Reproducción en vivo (local, aislada):** instancia con `DATA_PATH` temporal, puerto
+  aleatorio, claves generadas al vuelo y `NODE_ENV=production`. No se tocó `data/` local ni
+  producción. El árbol de trabajo quedó limpio y la carpeta temporal se borró.
+
+Salidas de la reproducción (resumidas, literal del script):
+
+```
+T1  GET /api/health/full (sin sesión) → HTTP 200 | versión=12.44.853 | ruta de datos=… | eventos=N
+T3  POST /api/public-register en evento payment_required=true, categoría $500
+    → success=true | mensaje: Registro exitoso            ← BUG CONFIRMADO
+T4  GET /api/leaderboard/:eventId (sin sesión) → HTTP 200 [{"guest_name":"Invitado Real Uno","organization":"Empresa S.A."…
+T5  GET /api/kiosk/:eventId/search?q=Invitado (sin token) → HTTP 200 [{"name":"Invitado Real Uno",…"checked_in":0}…]
+T6  PUT nombre → POST …/changes/:id/undo → {"error":"no such table: events"} ← BUG CONFIRMADO
+T7  GET /mi-evento/registro → HTTP 404 | GET /registro.html → HTTP 200
+T8  PUT /api/fortunas/:id/public-config (sin sesión) premios "100% GRATIS" chance 99 qty 9999
+    → success=true                                       ← BUG CONFIRMADO
+T9  DELETE /api/events/:id → leaderboard: 2 filas huérfanas en la maestra
+T10 socket anónimo: join_event rechazado ✓ · poll_vote retransmitido sin rechazo
+Ruido: 157 líneas de bitácora en ~40 peticiones ([DB-EXISTS] 30 · [GET-EVENT-DB] 14)
+```
+
+Lo marcado como **(código)** se afirma por lectura, no por reproducción.
+
+---
+
+## 2. Hallazgos
+
+### 🔴 Críticos — dinero, privacidad, acceso
+
+| ID | Hallazgo | Dónde | Evidencia | Causa raíz |
+|----|----------|-------|-----------|------------|
+| **C1** | **Evasión de pago.** El registro público crea el invitado sin comprobar si el evento exige pago ni si la categoría tiene precio. | `src/routes/public.routes.js:396-641` · `public/js/pages/registro.js:380` | T3 | La regla de negocio vive solo en el cliente. |
+| **C2** | **Asistentes sin sesión.** (a) Ranking público: nombre, empresa, puntos, con `top` sin tope. (b) Kiosco: nombre, empresa y estado de check-in sin token (modo por defecto `optional`). (c) `/api/health/full`: versión exacta, ruta de datos, nº eventos, disco, memoria, cifrado, respaldos. | `leaderboard.routes.js:15,39,51` · `public.routes.js:197` · `version.routes.js:57` | T1, T4, T5 | Rutas pensadas "para la pantalla del evento" sin control de audiencia. |
+| **C3** | **Premios reescribibles por cualquiera con el enlace.** `PUT …/public-config` reemplaza premios (tipo, valor, cantidad, probabilidad) en promociones publicadas; el id es el mismo del enlace de juego. Repetido en raspa, tragamonedas, trivia, quiz y sorteo. | `fortunas.routes.js:332` · `raspas.routes.js:328` · `slots.routes.js:350` · `trivias.routes.js:421` · `quizzes.routes.js:387` · `raffles.routes.js:601` | T8 | Política "enlace compartido editable" decidida para la ruleta, copiada a juegos con premios reales. |
+| **C4** | **38 vulnerabilidades en dependencias.** Producción: `engine.io`, `ws`, `socket.io-adapter` (socket en vivo), `mailparser` + `html-to-text` + `htmlparser2` + `domutils` (buzón IMAP), `dompurify` (vía jspdf), `exceljs`/`unzipper` (importación), `axios` (vía twilio), `cross-spawn` crítica (vía swagger-jsdoc). Desarrollo: cadena jest/jsdom. | `package.json` | `npm audit` | Sin rutina de actualización; `npm audit` en 0 el 25/11. |
+
+### 🟠 Altos — funcionalidad rota o autorización incompleta
+
+| ID | Hallazgo | Dónde | Evidencia | Causa raíz |
+|----|----------|-------|-----------|------------|
+| **A1** | **Deshacer/rehacer evento roto.** Ejecuta `UPDATE events` en la BD *del evento* (no tiene esa tabla) → `no such table: events`. Además la foto "previa" se toma **después** de actualizar (v852 P9): deshacer re-aplicaría lo mismo. | `src/utils/change-log.js:34-35,56,93` · `events.routes.js:392-393` | T6 | Arreglo anterior sin prueba que lo cubriera. |
+| **A2** | **Borrar evento deja huérfanos y no es transaccional.** Tablas maestras sin FK al evento (`leaderboard`, `point_history`, `guest_badges`, `networking_connections`, `polls`…) no se limpian; sin transacción, un fallo a medias deja el evento medio borrado. | `events.routes.js:398-469` | T9 | Limpieza "por descubrimiento de FK" en vez de lista explícita. |
+| **A3** | **Pre-inscripciones: función muerta.** Nadie escribe `pre_registrations`; la vista lee columnas que no existen (`full_name`, `created_at`); aprobar no crea el invitado (comentario "handled above" falso); lee solo la maestra. | `events.routes.js:489,500-513` · `app.js:7733-7789` | (código) | Resto de la V11.6: hoy el registro público auto-acepta. |
+| **A4** | **"Aprobar usuario" no hace nada.** Llama `App.approveUser`, que no existe (el flujo masivo sí funciona). | `app.js:4260,7605,19860` | (código) | Botón migrado sin su método. |
+| **A5** | **`/api/events/:id/database` destruye datos.** `DELETE` borra la BD del evento (todos los invitados) y marca `has_own_db=0` sin migrar ni confirmar; `POST` crea la BD vacía y los invitados "desaparecen". Sin botón específico para el conmutador, pero **sí hay un botón "🗑 Borrar DB" en la cabecera del evento** (corrección del 28/12, véase más abajo) que dispara el `DELETE`. | `events.routes.js:580-647` | (código) | Endpoint de administración sin red de seguridad. |
+| **A6** | **Sockets sin control por evento.** Cualquier usuario con sesión entra a la sala de cualquier evento (check-ins en vivo con nombres, presencia); `poll_vote` lo emite cualquiera sin sesión; sin límite por conexión. | `src/socket/index.js:33-50,68,81` | T10 | La v850 añadió "sesión sí/no" pero no "¿sesión *para este evento*?". |
+| **A7** | **IP falseable en la evidencia.** La bitácora de auditoría y el consentimiento (Ley 1581) guardan el primer `X-Forwarded-For`, que lo pone el cliente. | `src/security/audit.js:76` · `public.routes.js:525` | (código) | Dos formas de obtener la IP; se usa la incorrecta. |
+| **A8** | **Álbum de fotos.** Con sesión, se sube foto *aprobada* a cualquier evento sin comprobar acceso; aprobar no exige acceso al evento; las fotos pendientes son accesibles por URL antes de aprobarse; sin cuota. | `album.routes.js:37-56,78` | (código) | Falta `requireEventAccess`. |
+| **A9** | **Correo: tres huecos, corregido tras revisión.** ~~"Acceso por id sin dueño"~~ — revisado de nuevo el 28/12: **falso en lo de las cuentas**: `router.param('id')` con `canUseEventRow` ya cubre cuentas, plantillas y campañas por id (`email.routes.js`, bloque HELPERS). Lo real: **(a)** las campañas y el planificador sacan los destinatarios de la BD **maestra**, así que un evento con BD propia manda la campaña a **cero** personas; **(b)** los listados `GET /campaigns` y `GET /templates` y el alta `POST /campaigns` no comprueban de qué cuenta son; **(c)** los listados de una empresa quedan fuera del filtro. Detalle en el anexo R1. | `email.routes.js` | (código) | Lectura rápida de la primera pasada (lo de las cuentas) + destino de datos repartido en dos bases. |
+| **A10** | **Respaldo sin copia externa.** Viven en `DATA_PATH/system/backups` (mismo disco que los datos); cada 6 h copia completa de maestra + todas las de evento + tar de subidas, 7 días, sin tope de tamaño. | `src/utils/backup.js:17,247-252` | (código) | Diseño de respaldo local pensado como recuperación, no como desastre. |
+| **A11** | **Registro público sin validación.** Sin esquema (`name`/`email` hasta 10 MB), email sin normalizar (whitelist/blacklist se saltan con `A@Dominio.com`; duplicados con distinta mayúscula), `category_id` inexistente aceptado, registra en eventos BORRADOR o terminados. | `public.routes.js:396-518` | (código) | Zod existe en el proyecto pero esta ruta no lo usa. |
+| **A12** | **4 rutas públicas siguen mirando solo la maestra.** `POST /kiosk/checkin`, `GET /portal/:guestId`, `GET /guests/qr/:guestId(/token)` y `GET /unsubscribe/:token` no encuentran a los asistentes creados por el organizador, importados o de Stripe (viven en la BD del evento). | `public.routes.js:127,217,330,345,376` | (código) | Familia D6 de la auditoría anterior, incompleta. |
+| **A13** | **Baja por enlace en GET.** Los escáneres de seguridad del correo (Outlook SafeLinks…) abren el enlace y dan de baja sin querer. | `public.routes.js:376` | (código) | Cambio de estado por GET. |
+| **A14** | **Plugins ejecutan texto con `vm`.** `vm` **no** es una frontera de seguridad (lo dice la documentación de Node). Hoy solo ADMIN instala y el script lo trae el sistema: riesgo latente, no explotable por terceros. | `src/engine/plugin-engine.js:70` | (código) | Falsa sensación de aislamiento. |
+
+### 🟡 Medios
+
+| ID | Hallazgo | Dónde |
+|----|----------|-------|
+| **M1** | **Dos fuentes de verdad de invitados.** El registro público duplica cada fila en la maestra; las altas manuales, importaciones y Stripe no. El check-in actualiza una sola copia; `GET /api/events/calendar/data` cuenta sobre la maestra → conteos erróneos. Es la causa raíz de C-A12 y de la familia D6. | `public.routes.js:626-633` · `events.routes.js:1081-1099` |
+| **M2** | **Ruido de bitácora.** `eventDatabaseExists()` escribe 3 líneas por llamada; `getEventDbForAttendance` ~9 más. En la prueba: 157 líneas en ~40 peticiones. Oculta errores reales y llena disco. | `database-manager.js:68-70` · `events.routes.js:64-98,687-712` |
+| **M3** | **Esquema en 4 sitios y migraciones que se tragan errores.** `schema.js`, `database.js` (decenas de `try { ALTER } catch {}`), `database-manager.js`, `migrations/` + 3 scripts. Índices creados antes de su tabla fallan en silencio (`idx_scheduled_notifications_status`: índice en línea 1107, tabla en 1227). `user_version` se pisa a 339. | `database.js:33,1107,1227` |
+| **M4** | **Auto-puerto dentro del contenedor** (dos veces: `server.js` y entrypoint). Puede escuchar en 3001 mientras Docker publica 3000 → "caído" sin error claro. | `server.js:78` · `docker-entrypoint.sh:50-80` |
+| **M5** | **Imagen de producción con herramientas de desarrollo y compiladores.** `npm ci` sin `--omit=dev`, sin multi-stage: incluye jest/jsdom (cadena vulnerable) y g++/python. | `Dockerfile` |
+| **M6** | **Versionado con huecos.** 2 `?v=` atrasados: `i18n.js:19` (v762) y `app-theme.js:1` (v789). Para el navegador un módulo con distinto `?v=` es **otro módulo**: `Theme.js` se carga dos veces. `scripts/bump-version.js` no cubre esos archivos. Además sweetalert2 desde CDN (439 usos). | `public/js/i18n.js:19` · `modules/app-theme.js:1` |
+| **M7** | **Frontal: 27 `innerHTML` con datos de usuario sin escape visible** (la CSP impide ejecutar script, pero permite inyectar marcado) y **17 métodos llamados que no existen** (vivos: `approveUser`, `updateWizardSummary`, `saveEventFull`, `changeUserRole`; el resto, código muerto). | `app.js` (lista en §3) |
+| **M8** | **Inyección de fórmulas en CSV.** 13 exportadores; solo `compliance.routes.js` neutraliza `= + - @`. Un invitado llamado `=HYPERLINK(…)` se ejecuta al abrir en Excel. (H12 de la auditoría anterior, sigue abierto.) | 13 archivos |
+| **M9** | **Registro de usuarios abierto sin captcha ni interruptor.** Cualquiera crea cuentas PENDING (5/min por IP). | `auth.routes.js:228` |
+| **M10** | **Autenticación, endurecimiento pendiente:** mensajes distintos delatan cuentas existentes; sin bloqueo por cuenta; el código de 2FA sirve dos veces en sus 30 s; se registra `Password match: true/false`; el cierre de sesión se audita como `LOGIN`. | `auth.routes.js:128-180,198-206` |
+| **M11** | **Límite de la API por clave rota rotando la cabecera.** `keyGenerator: req.headers['x-api-key'] \|\| req.ip`. | `rate-limiter.js:146` |
+| **M12** | **Puerto publicado `3000:3000` en la plantilla de stack.** Quien golfee el puerto directo evita Cloudflare y, con `trust proxy = 1`, falsifica la IP con `X-Forwarded-For`. Verificar cómo está publicado en producción. | `portainer-stack.yml:9` · `server.js:273` |
+| **M13** | **Clonar evento a medias.** Copia configuración e invitados, pero no categorías, agenda ni encuestas (el ROADMAP F1-03 prometía "configuración, agenda, categorías, encuestas"); los invitados copiados conservan `category_id` de categorías inexistentes. | `events.routes.js:871-950` |
+| **M14** | **`repairEventDatabase` apaga FK dentro de una transacción** (en SQLite esa orden no hace efecto ahí). Ruta latente. | `database-manager.js:993-995` |
+
+### 🔵 Higiene
+
+| ID | Hallazgo |
+|----|----------|
+| **B1** | **Documentación atrasada:** ROADMAP dice v838 (van 853); `AUDIT_REPORT.md` y `ACTION_PLAN.md` sin tocar desde 2026-09-28; README 2026-09-05; `ARQUITECTURA_SISTEMA.md` 2026-09-06 (anterior a BD por evento, CSP y contenedor sin root); cabecera de `server.js` "v12.44.775". |
+| **B2** | **Residuos versionados:** `.agent/`, `.cqa/`, `.gemini/` (herramientas de IA), `tests/test_browser.js`, `tests/test_login.js`, `toolbar_v16.html` (página huérfana), "auto-reparación" vacía que solo imprime mensajes (`database.js:1150`), `ESTOY_VIVO.txt` en el volumen de datos. |
+| **B3** | `GET /:eventName/registro` → 404: apunta a `rootDir/registro.html`, que no existe (`src/routes/index.js:135`). |
+| **B4** | Rutas `/` y `/uploads` registradas por duplicado (`server.js` y `src/routes/index.js`). |
+| **B5** | 253 avisos de lint: 86 `no-await-in-loop` (esperas en serie dentro de bucles), 62 expresiones sin efecto. |
+| **B6** | Tres plantillas de despliegue con recetas distintas (una corre como root e instala con `npm install` sin lockfile en cada arranque). Confusión sobre cómo se despliega de verdad. |
+| **B7** | Suite verde pero con huecos: sin pruebas de escritura de correo, deshacer, borrado de evento, registro con pago; los tests de humo solo comprueban "no hay 500". |
+
+### 🆕 Hallazgos que aparecieron al ejecutar (28/12, durante la Fase 0)
+
+Ninguno estaba en la lista original. Salieron de cruzar el trabajo de varios agentes, del barrido
+general de rutas con los datos reales de este equipo y de **usar la versión con un navegador de
+verdad** antes de publicarla. Los dos primeros no los habría revelado ninguna lectura de código.
+
+| ID | Sev | Hallazgo | Cómo apareció | Estado |
+|----|-----|----------|---------------|--------|
+| **C5** | **Crítico funcional** | **El registro público no se puede completar en eventos sin edad mínima.** El campo "edad" está oculto, pero el formulario lo exige igual: al enviar sale "Debes declarar tu edad para registrarte en este evento" y no llega ninguna petición al servidor. Existe desde la v12.44.820. | Prueba con navegador: se miraba el estilo *en línea* del campo, pero el campo se oculta por *clase*. **Reproducido en producción** en el evento real (campo no visible, diálogo, 0 llamadas al servidor). | ✅ v12.44.854 |
+| **A15** | Alto | **La búsqueda del kiosco responde 500 si la base de datos del evento no abre.** Asignaba el módulo entero de base de datos donde iba la conexión (el mismo fallo que la v12.44.846 corrigió en otra ruta). | Navegador: la clave nueva daba 500. | ✅ v12.44.854 |
+| **A16** | Alto | **Las bases de datos de evento creadas antes de la v12.44.852 no recibieron 7 columnas** de la tabla de invitados (`unsubscribed`, `unsubscribe_token`, `otp_code`, `bio`, `interests`, `social_linkedin`, `photo_url`): la adición quedó dentro de otra condición y solo corría al crear la base. Con el correo leyendo por fin la base del evento, **la baja por enlace y el envío de campañas habrían fallado en producción** desde el primer minuto. | Barrido general de rutas (500 en el enlace de baja) y lectura del esquema real: 128 de 137 bases de este equipo sin columnas; **la base del evento de producción tampoco las tenía** (978 invitados). | ✅ v12.44.854: al abrir una base se completan las columnas que falten; la búsqueda de la baja salta una base dañada en vez de caerse |
+| **A17** | Alto | **El editor del quiz abierto por enlace borraba las respuestas correctas** al guardar: cargaba por la ruta pública, que dejó de entregarlas en la v12.44.848. | Cruce entre el agente del servidor y el del panel (cada uno correcto por su lado). | ✅ v12.44.854 |
+| **M15** | Medio | **Tras renovar la clave del kiosco, el detalle del evento seguía entregando la anterior hasta 5 minutos** (caché sin invalidar). | Prueba propia de la tarjeta de Kiosco. | ✅ v12.44.854 |
+| **M16** | Medio | **La opción "base de datos independiente" del formulario de nuevo evento no tiene efecto**: el campo no llega al esquema de validación y todo evento creado desde el panel nace con base propia. | Prueba del token de kiosco (todos los eventos nacían con base). | Pendiente → Fase 4 (decidir: respetar la opción o retirarla del formulario) |
+| **M17** | Medio | Un juego **no publicado** abierto por enlace avisaba "falta la clave de edición" en vez de "no está publicado". | Cruce de los agentes de enlaces. | ✅ v12.44.854 |
+| — | Proceso | **Error propio, atrapado antes de publicar:** al cerrar el hueco de estadísticas añadí una importación duplicada y `stats.routes.js` dejó de compilar (el servidor no habría arrancado). Lo detectó un sub-agente que no podía correr sus pruebas. | Compuerta nueva: sintaxis de cada archivo tocado + carga de los 53 routers antes de cada publicación. | ✅ Corregido; compuerta incorporada al despliegue |
+| — | Corrección | **A5 estaba mal descrito:** sí hay botón en la interfaz ("🗑 Borrar DB" en la cabecera del evento), y borra todos los invitados del evento con la base. | Captura de pantalla de la instancia local. | → Fase 1 con más razón |
+
+---
+
+## 3. Cosas inconclusas o a medias (inventario explícito)
+
+| # | Pieza | Estado real | Dónde |
+|---|-------|-------------|-------|
+| 1 | Pre-inscripciones (aprobación de registros) | Carcasa vacía, fin a fin | A3 |
+| 2 | Deshacer/rehacer cambios de evento | Roto | A1 |
+| 3 | Aprobar usuario individual | Botón sin método | A4 |
+| 4 | **Branding por evento (BL-16, marcado ✅)** | El editor guarda `custom_css`, `brand_header_html`, `brand_footer_html`, `brand_logo_url` y **ninguna página los pinta** (solo se lee `brand_primary_color` en el kiosco) | `app.js:12828-12843` |
+| 5 | Optimizador de imágenes | `optimizeUploadedImage` definido, "sin montar aún" | `src/routes/index.js:97` |
+| 6 | Conmutador de BD propia (`/database`) | Existe y destruye datos; sin interfaz | A5 |
+| 7 | Clonar evento | Parcial respecto a lo prometido | M13 |
+| 8 | SDK (`sdk/`) y Swagger | Desactualizados (I12 de la auditoría anterior) | `sdk/`, `src/docs/` |
+| 9 | Editor 3D de recintos | La CSP y los stacks mencionan `check-3d-planner`, que vive en otro proyecto | `server.js:219`, `portainer-stack*.yml` |
+| 10 | Operador (solo manual, ya anotado en ROADMAP): plantillas legales con abogado + RNBD, cuenta `e2e-prod@test.local` ADMIN preexistente en producción (recomendar baja), `KIOSK_TOKEN_MODE=strict`, flujo de CI congelado por orden del dueño. | Pendiente | ROADMAP · memoria |
+
+Métodos llamados y no existentes en `app.js` (17): `approveUser`, `changeUserRole`, `closeMailView`,
+`closeTemplateEditor`, `loadJsPDF`, `loadSystemUsers`, `loadUsers`, `navigate`→ existe (falso
+positivo), `processGuestCheckin`, `saveEventFull`, `saveEventWithTemplate`,
+`showEventSelectorForCompany`, `showGroupSelector`, `showLegalModal`, `switchTemplateEditorTab`,
+`updateMailingSummaryUI`, `updateWizardSummary`, `_formatFileSize`.
+
+---
+
+## 4. Causas raíz (los patrones que producen los bugs)
+
+1. **"¿Dónde viven los invitados?" tiene dos respuestas** (maestra o BD del evento, más un
+   espejo parcial en la maestra). Cada módulo debe acordarse de usar la conexión correcta; los
+   que se olvidan fallan en silencio en producción. → C-A12, M1, A3, calendario, A2.
+2. **Reglas de negocio en el cliente.** El servidor confía en que la interfaz ya validó. → C1, A11.
+3. **Arreglos sin prueba que los fije.** Varios "fix" de auditorías anteriores (undo P9, 2FA,
+   public-config) se cerraron por lectura y hoy están rotos o son un riesgo. → A1, A3, A4.
+4. **Autorización por "¿tiene sesión?" y no por "¿tiene sesión *y* permiso sobre este recurso?".**
+   → A6, A8, A9, C2.
+5. **Fallos tragados en silencio** (`catch {}` por todas partes, índices antes de tablas). → M3, B2.
+6. **Sin rutina de mantenimiento** (dependencias, documentación, residuos). → C4, B1, B2.
+
+---
+
+## 5. Lo que está bien (no tocar)
+
+- Autenticación y sesión: JWT con lista de revocación, revocación por cambio de clave, 2FA con
+  confirmación de contraseña, códigos de recuperación cifrados y con contador, wizard de primer
+  arranque atómico, política de contraseñas.
+- CSP estricta sin `unsafe-inline`; 0 manejadores `onclick` en HTML; delegación de eventos
+  centralizada; los 497 destinos `data-call` del frontal resuelven a métodos existentes.
+- Los 527 tests pasan en serie y la suite no ensucia el repo.
+- Contenedor sin root, `.env` nunca versionado, sin credenciales reales en el historial del
+  repo público (verificado: solo textos de relleno).
+- Respaldo cifrado (gzip + AES-256-GCM) con verificación de restauración.
+- Control de acceso por evento (S11) en 113 rutas; SSRF con lista de redes permitidas.
+
+---
+
+## 6. Dependencias — detalle
+
+`npm audit` (2026-12-28): 38 · `npm outdated`: 27 paquetes.
+
+| Cadena | Paquete vulnerable | Se arregla con |
+|--------|--------------------|----------------|
+| Socket en vivo | `engine.io` ≤6.6.12, `ws` ≤8.22.2, `socket.io-adapter` | `socket.io@4.8.4` (en rango) o `overrides` |
+| Buzón IMAP | `mailparser` ≤3.15.10 (+ `html-to-text`, `htmlparser2`, `domutils`) | `mailparser@3.15.16` (en rango) |
+| PDF | `dompurify` ≤3.4.18 vía `jspdf@4.2.1` | `overrides: { dompurify: "≥3.4.19" }` |
+| Importación | `exceljs` (todas) + `unzipper` ≤0.12.4 | evaluar `overrides` de `unzipper`; si no, sustituir lector |
+| Twilio | `axios` ≤1.21.1 | `twilio@6.4.1` (en rango) o `overrides` |
+| Swagger | `cross-spawn` crítica, `glob`, `minimatch`, `semver` vía `swagger-jsdoc@6.3.0` | servir el JSON ya generado (`src/docs/openapi-generated.json`) y retirar `swagger-jsdoc` de producción |
+| Tests | `jest-environment-jsdom` + `jsdom` + `parse5` | actualizar (solo desarrollo; fuera de la imagen con `--omit=dev`) |
+
+---
+
+## 7. Límites de este análisis (lo que NO se revisó a fondo)
+
+- `app.js` (21.460 líneas) se revisó por inventarios automáticos y lectura dirigida, no línea a línea.
+- `email.routes.js` (1.890), `import.routes.js` (1.484), `schema.js` (2.380), `guests.routes.js`
+  y los 5 juegos: revisados por clases (acceso, SQL, datos de evento), no íntegros.
+- No se ejecutó la interfaz en un navegador: los hallazgos del frontal son estáticos.
+- No se tocó producción: los estados "en producción" (puerto publicado, `BACKUP_ENCRYPTION_KEY`,
+  kiosco estricto, cuenta de prueba ADMIN) hay que confirmarlos en la validación en vivo.
+- Stripe, Google, Twilio, web-push: revisión por lectura; nada se probó contra servicios reales.
+
+---
+
+## 8. Plan de arreglo propuesto (aprobado por el dueño el 28/12)
+
+Cada fase: arreglo + test de regresión → bump del último dígito → commit + tag + push →
+despliegue → **validación en vivo en producción** con datos de prueba y limpieza verificada.
+Nada se cierra sin esa validación.
+
+### 8.0 Decisiones del dueño (28/12)
+
+1. **Premios por enlace (C3):** enlace de edición con clave en promociones y en el quiz; **la ruleta queda como estaba**.
+2. **Pre-inscripciones (A3):** aprobación real, como ajuste por evento, **apagado por defecto**.
+3. **Kiosco (C2b):** **clave de kiosco a todo evento nuevo** + aviso en el panel para los eventos antiguos que no la tienen.
+4. **Conmutador de BD (A5):** **desmontar los endpoints `…/database`** (retirarlos).
+5. **Respaldo externo (A10):** destino = **MacBook del laboratorio** (`casasmart`).
+6. **Flujo autorizado por fase:** bump + commit + tag + push + despliegue + validación en vivo con datos de prueba y limpieza. Los datos de producción de Check son de prueba.
+7. **Trabajo repartido en agentes** (GLM-5.3-Flash) con archivos dueños sin solapes; el agente principal integra, pasa la suite completa en serie y valida.
+
+### 8.1 Estado de ejecución
+
+| Fase | Versión | Estado | Evidencia |
+|------|---------|--------|-----------|
+| **0 · Dinero y privacidad** | v12.44.854 | Código integrado; suite 39/39 (619 ✓); navegador local 19/20 → en curso: publicación y validación en vivo | `_tests` nuevos: `hardening-*`, `kiosk-token-*` (de 527 a 619 pruebas) |
+| 1 · Integridad de datos | v12.44.855 | Pendiente | — |
+| 2 · Correo y cuentas | v12.44.856 | Pendiente (parte de correo ya adelantada en la Fase 0) | — |
+| 3 · Dependencias e infraestructura | v12.44.857 | Pendiente | — |
+| 4 · Esquema, bitácora y frontal | v12.44.858 | Pendiente (+ M16, A15/A16 del esquema) | — |
+| 5 · Respaldo fuera del servidor | v12.44.859 | Pendiente | — |
+| 6 · Documentación y cierre | v12.44.860 | Pendiente | — |
+
+**Qué cierra la Fase 0 (v12.44.854):**
+
+| Hallazgo | Arreglo |
+|---|---|
+| C1 evasión de pago | El servidor rechaza el registro directo en eventos de pago y en categorías con precio; el formulario avisa antes de enviar |
+| C2 asistentes sin sesión | Ranking y pantallas exigen credencial de pantalla (clave de kiosco, token de portal o sesión); `/health/full` y `/health/redis` solo dan detalle a ADMIN; kiosco con clave propia por evento y tarjeta en Ajustes |
+| C3 premios reescribibles | Enlace de edición con clave (`🔑` en el panel) en fortuna, raspa, tragamonedas, trivia y quiz; el enlace de juego solo sirve para jugar |
+| C5 registro bloqueado por edad | Corregido (hallazgo nuevo, véase §2) |
+| A6 sockets | Solo entra a la sala quien tiene acceso a ese evento, con usuario y rol leídos de la tabla real; límite por conexión |
+| A7 IP falseable | Auditoría y consentimiento usan la IP del proxy (`req.ip`), no la cabecera del cliente |
+| A8 álbum | Subida y aprobación exigen acceso al evento; fotos de asistentes pendientes en carpeta no servida; cuota |
+| A9/A12 correo e invitados | Campañas leen destinatarios de la base del evento; 15 rutas de invitados con control de acceso; rutas públicas buscan en la base correcta |
+| A10 (parcial) | — |
+| A11 registro sin validación | Esquema de validación, email normalizado, categorías existentes, eventos cerrados no registran |
+| A13 baja por GET | Página de confirmación; la baja ocurre solo por POST |
+| R1 importación | Exportación filtrada por empresa del productor; PDF respeta el tipo; parser CSV correcto; CSV aceptado en la importación |
+| R1 correo | Listados y altas con dueño; variables de plantilla escapadas; pie legal con `APP_URL`; pausa/reanudar; `PUT /accounts` arreglado; CSV de registros neutralizado |
+| R2 estadísticas | `GET /stats/:eventId` exige acceso al evento |
+| Nuevos A15–A17, M15, M17 | Cerrados en esta misma versión |
+
+**Pendiente que la Fase 0 deja anotado:** M16 (opción de base independiente ignorada), la cabecera de
+Configuración que muestra "Cargando…" al entrar rápido (comprobar en producción), `photos-pending`
+dentro de los respaldos (Fase 4/5), y el resto según la tabla de fases.
+
+### 8.2 Plan original por fases
+
+| Fase | Versión | Contenido |
+|------|---------|-----------|
+| **0 · Dinero y privacidad** | v12.44.854 | C1 pago · C2 ranking/kiosco/salud · C3 premios (según decisión) · A12 rutas públicas que solo miran la maestra · A13 baja con confirmación · A7 IP · A8 álbum · A6 sockets |
+| **1 · Integridad de datos** | v12.44.855 | A1 deshacer · A2 borrado limpio y transaccional · A5 conmutador de BD (según decisión) · A3 pre-inscripciones (según decisión) · A4 aprobar usuario · A11 validación del registro · calendario · clonar |
+| **2 · Correo y cuentas** | v12.44.856 | A9 acceso por dueño en cuentas/campañas/buzón · M9 registro de usuarios · M10 endurecimiento de login · M11 |
+| **3 · Dependencias e infraestructura** | v12.44.857 | C4 dependencias · M5 imagen sin herramientas de desarrollo · M4 auto-puerto · M6 `?v=` y CDN · M12 puerto · B6 una sola plantilla |
+| **4 · Esquema, bitácora y frontal** | v12.44.858 | M2 ruido · M3 esquema (índices, errores tragados) · M7 escapes y métodos fantasma · M8 CSV · branding · B3/B4/B5 · residuos B2 |
+| **5 · Respaldo fuera del servidor** | v12.44.859 | A10 retención por conteo/tamaño + copia cifrada externa + verificación periódica |
+| **6 · Documentación y cierre** | v12.44.860 | ROADMAP, AUDIT_REPORT, ACTION_PLAN, ARQUITECTURA_SISTEMA, README, guías de usuario, STATUS_HISTORY |
+
+### Preguntas originales (respondidas el 28/12 en el apartado 8.0)
+
+1. **Premios por enlace (C3):** ¿separar enlace de juego y enlace de edición con clave en
+   promociones (y también en sorteos)?
+2. **Pre-inscripciones (A3):** ¿implementar aprobación real de registros (ajuste por evento) o retirar la pestaña?
+3. **Kiosco (C2b):** ¿modo estricto por defecto? (afecta a kioscos hoy sin token)
+4. **Conmutador de BD (A5):** ¿migración segura con confirmación, o retirar los endpoints al no tener interfaz?
+5. **Respaldo externo (A10):** destino (MacBook del laboratorio u almacenamiento de Contabo).
+6. **Autorización del flujo completo** por fase (bump + commit + tag + push + despliegue + prueba en vivo en producción).

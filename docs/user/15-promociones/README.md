@@ -77,8 +77,15 @@ idiomas, comprobante PDF, compartir y jugar de nuevo.
 ### 3. Publicar y compartir
 1. **💾 Guardar** y **🚀 Publicar** — se abre la página de juego lista
 2. Comparte el **enlace de juego** (o su QR desde el editor: vista previa → Compartir)
-3. El enlace del **editor** también funciona sin clave para promociones publicadas
-   (misma política que la ruleta)
+3. Para editar desde otro equipo usa el **enlace de edición**: en la lista de la
+   promoción, botón **🔑** copia un enlace con clave (`…?k=…`). Compártelo solo con
+   quien deba editar la promoción.
+
+> **v12.44.854 — los premios ya no se pueden reescribir por cualquiera con el enlace.**
+> Antes el enlace de juego servía también para cambiar premios, valores y probabilidades.
+> Hoy el enlace de juego solo sirve para jugar; quien lo abra como editor verá los
+> datos pero no podrá guardar, y verá el aviso *"Este enlace no permite editar"*. La
+> **ruleta** sigue con su enlace compartido editable, sin cambios.
 
 ### 4. Ver los leads
 - Lista de la promoción → botón 📥 → **CSV** con email, nombre, premio y fecha

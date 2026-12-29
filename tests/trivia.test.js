@@ -244,7 +244,12 @@ describe('Trivia juego público', () => {
 
     test('public-editor SÍ expone correct_index (para el editor por enlace)', async () => {
         if (!triviaId) return;
-        const res = await request(createTestApp()).get('/api/trivias/' + triviaId + '/public-editor');
+        // v12.44.854 (auditoría 2026-12-28, C3): el editor por enlace pide ahora la clave de edición
+        const link = await request(createTestApp())
+            .get('/api/trivias/' + triviaId + '/edit-link')
+            .set('Authorization', 'Bearer ' + adminToken);
+        expect(link.status).toBe(200);
+        const res = await request(createTestApp()).get('/api/trivias/' + triviaId + '/public-editor?k=' + link.body.editKey);
         expect(res.status).toBe(200);
         expect(res.body.questions.length).toBe(4);
         res.body.questions.forEach(function(q) {
@@ -369,8 +374,13 @@ describe('Trivia juego público', () => {
 
     test('public-config desde el enlace guarda config y preguntas (auditado)', async () => {
         if (!triviaId) return;
+        // v12.44.854 (auditoría 2026-12-28, C3): el guardado por enlace pide la clave (?k=)
+        const link = await request(createTestApp())
+            .get('/api/trivias/' + triviaId + '/edit-link')
+            .set('Authorization', 'Bearer ' + adminToken);
+        expect(link.status).toBe(200);
         const res = await request(createTestApp())
-            .put('/api/trivias/' + triviaId + '/public-config')
+            .put('/api/trivias/' + triviaId + '/public-config?k=' + link.body.editKey)
             .send({
                 config: { texts: { welcome_title: 'Editada desde el enlace' } },
                 questions: [
@@ -381,9 +391,9 @@ describe('Trivia juego público', () => {
         const pub = await request(createTestApp()).get('/api/trivias/' + triviaId + '/public');
         expect(pub.body.questions.length).toBe(1);
         expect(pub.body.questions[0].question).toBe('¿Pregunta editada?');
-        // rechaza preguntas inválidas desde el enlace
+        // rechaza preguntas inválidas desde el enlace (con la clave, el 400 es de validación)
         const bad = await request(createTestApp())
-            .put('/api/trivias/' + triviaId + '/public-config')
+            .put('/api/trivias/' + triviaId + '/public-config?k=' + link.body.editKey)
             .send({ questions: [{ question: '¿?', answers: ['una'], correct_index: 0 }] });
         expect(bad.status).toBe(400);
     });

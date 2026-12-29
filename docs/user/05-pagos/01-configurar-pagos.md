@@ -32,6 +32,17 @@ Ve a la pestaña **"Categorías"** del evento y asigna un precio a cada categor�
 6. Al pagar exitosamente, el sistema lo registra automáticamente como invitado
 7. Recibe un email de confirmación con su código QR
 
+> **v12.44.854 — el pago se exige desde el servidor.** Si el evento tiene activado
+> "Requerir pago para registrarse", un registro que llegue sin haber pagado se rechaza:
+> en el formulario aparece *"Este evento requiere pago: elige al menos una entrada"*.
+> Antes ese control estaba solo en el formulario y se lo saltaba quien llamara a la
+> dirección de registro directamente.
+
+Ojo con las cortesías: en un evento de pago el formulario público **solo muestra las
+categorías con precio**. A los staff, invitados especiales o niños (categoría a $0)
+añádelos desde la app (invitados → agregar) o por importación; ellos no pasan por el
+formulario de venta. Para regalar una entrada de pago usa un **cupón**.
+
 ## Webhook de Stripe
 Para que el pago automático funcione:
 1. En tu panel de Stripe, ve a **Developers > Webhooks**

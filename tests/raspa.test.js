@@ -133,7 +133,12 @@ describe('Raspa CRUD', () => {
                     { type: 'sin_premio', label: '¡Sigue intentando!', value: '', chance: 0 }
                 ]
             });
-        const res = await request(createTestApp()).get('/api/raspas/' + raspaId + '/public-editor');
+        // v12.44.854 (auditoría 2026-12-28, C3): el editor por enlace pide ahora la clave de edición
+        const link = await request(createTestApp())
+            .get('/api/raspas/' + raspaId + '/edit-link')
+            .set('Authorization', 'Bearer ' + adminToken);
+        expect(link.status).toBe(200);
+        const res = await request(createTestApp()).get('/api/raspas/' + raspaId + '/public-editor?k=' + link.body.editKey);
         expect(res.status).toBe(200);
         const cupon = res.body.prizes.find(p => p.type === 'cupon');
         expect(cupon).toBeTruthy();
@@ -293,8 +298,13 @@ describe('Juego público y seguridad', () => {
 
     test('public-config desde enlace guarda premios (auditado)', async () => {
         if (!raspaId) return;
+        // v12.44.854 (auditoría 2026-12-28, C3): el guardado por enlace pide la clave (?k=)
+        const link = await request(createTestApp())
+            .get('/api/raspas/' + raspaId + '/edit-link')
+            .set('Authorization', 'Bearer ' + adminToken);
+        expect(link.status).toBe(200);
         const res = await request(createTestApp())
-            .put('/api/raspas/' + raspaId + '/public-config')
+            .put('/api/raspas/' + raspaId + '/public-config?k=' + link.body.editKey)
             .send({
                 config: { texts: { title: 'Editada desde el enlace' } },
                 prizes: [

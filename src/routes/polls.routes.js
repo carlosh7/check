@@ -214,7 +214,13 @@ router.post('/public/:pollId/vote', (req, res) => {
         });
         insertAll();
         // Emitir evento en tiempo real
-        try { const io = require('../../src/socket').getIO(); if (io) { io.to(poll.event_id).emit('poll_updated', { pollId: poll.id, pollTitle: poll.title }); } } catch(e) {}
+        // v12.44.854 (auditoría 2026-12-28, A6): el aviso de voto lo emite ahora el SERVIDOR
+        // (emitToRoom al canal del evento, con timestamp) tras guardar el voto; así el evento de
+        // socket poll_vote que emitía el cliente (y que cualquiera podía falsificar sin sesión,
+        // hoy restringido en src/socket) deja de ser necesario. Sustituye al emit antiguo
+        // getIO().to(poll.event_id), que quedaba fuera del helper central emitToRoom y sin String().
+        // Si el motor de sockets no está inicializado (getIO() null), emitToRoom no hace nada.
+        try { require('../socket').emitToRoom(String(poll.event_id), 'poll_updated', { pollId: poll.id, pollTitle: poll.title, timestamp: new Date().toISOString() }); } catch(e) {}
         // Sumar puntos al leaderboard
         if (poll.points > 0) {
             const existing = db.prepare("SELECT id FROM leaderboard WHERE event_id = ? AND guest_id = ?").get(guest.event_id, guest.id);

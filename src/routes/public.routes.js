@@ -63,6 +63,13 @@ const { castId } = require('../utils/helpers');
 const { triggerWebhooks, WEBHOOK_EVENTS } = require('../utils/webhooks');
 const { authMiddleware } = require('../middleware/auth');
 const { maskEmail, sha256Hex } = require('../utils/privacy');
+// v12.44.854 (auditoría 2026-12-28, A7): única fuente de IP real. Express ya resuelve req.ip con
+// 'trust proxy'; leer a mano X-Forwarded-For (que escribe el cliente) permite falsear la evidencia.
+const { clientIp } = require('../utils/client-ip');
+// v12.44.854 (auditoría 2026-12-28, A11/A12): esquema Zod del registro público y búsquedas que
+// recorren también las BDs de evento (los invitados de altas manuales/importaciones/Stripe viven ahí).
+const { schemas, validate } = require('../security/validation');
+const { findGuestByQrToken, findGuestAnywhere, findGuestByUnsubscribeToken, getEventDb } = require('../utils/event-db');
 
 function escapeHtml(str) {
     if (!str) return '';
@@ -133,8 +140,13 @@ router.get('/portal/:guestId', (req, res) => {
         // (la credencial del check-in).
         const { verifyPortalToken, portalTokenFor } = require('../security/portal-token');
         if (!verifyPortalToken(req.query.t, gId)) return res.status(403).json({ error: 'Token de portal inválido' });
-        const guest = db.prepare("SELECT g.*, e.name as event_name, e.date as event_date, e.location as event_location, e.description as event_description FROM guests g JOIN events e ON g.event_id = e.id WHERE g.id = ?").get(gId);
+        // v12.44.854 (auditoría 2026-12-28, A12): antes el portal solo miraba la maestra y daba 404 para
+        // invitados que viven SOLO en la BD de su evento (altas manuales, importaciones, Stripe).
+        // findGuestAnywhere lo encuentra esté donde esté; los datos del evento siguen en la maestra.
+        const foundPortal = findGuestAnywhere(gId);
+        const guest = foundPortal ? foundPortal.guest : null;
         if (!guest) return res.status(404).json({ error: 'Invitado no encontrado' });
+        const ev = db.prepare('SELECT name as event_name, date as event_date, location as event_location, description as event_description FROM events WHERE id = ?').get(guest.event_id) || {};
 
         // Sessions from event DB
         let sessions = [];
@@ -148,7 +160,7 @@ router.get('/portal/:guestId', (req, res) => {
 
         res.json({
             guest: { id: guest.id, name: guest.name, email: guest.email, checked_in: guest.checked_in, qr_token: guest.qr_token, category_id: guest.category_id, portal_token: portalTokenFor(guest.id) },
-            event: { id: guest.event_id, name: guest.event_name, date: guest.event_date, location: guest.event_location, description: guest.event_description },
+            event: { id: guest.event_id, name: ev.event_name, date: ev.event_date, location: ev.event_location, description: ev.event_description }, // v12.44.854 (A12): datos del evento leídos de la maestra (el invitado puede venir de la BD del evento)
             sessions: sessions
         });
     } catch(err) { res.status(500).json({ error: err.message }); }
@@ -194,7 +206,12 @@ function kioskTokenOk(eventId, req) {
 }
 
 // Buscar invitados por nombre (para kiosko)
-router.get('/kiosk/:eventId/search', (req, res) => {
+// v12.44.854 (auditoría 2026-12-28, hallazgo de la validación con navegador): versión ANTERIOR de esta
+// ruta, conservada SIN montar. Asignaba el MÓDULO require('../../database') donde va la conexión: si la
+// base de datos del evento no abría, la búsqueda respondía 500 "targetDb.prepare is not a function"
+// (el mismo fallo que la v12.44.846 corrigió en la ruta de invitados de abajo).
+// eslint-disable-next-line no-unused-vars
+function kioskSearchLegacyHandler(req, res) {
     try {
         const q = req.query.q || '';
         if (!q || q.length < 2) return res.json([]);
@@ -211,6 +228,24 @@ router.get('/kiosk/:eventId/search', (req, res) => {
         // L-2.2 (v12.44.818): minimización — el kiosco no necesita emails completos
         res.json(guests.map(function(g) { return Object.assign({}, g, { email: maskEmail(g.email) }); }));
     } catch(err) { res.status(500).json({ error: err.message }); }
+}
+
+// v12.44.854: misma búsqueda, con la conexión que corresponde al evento (su base si existe y abre, y si
+// no, la maestra) a través del helper compartido getEventDb.
+router.get('/kiosk/:eventId/search', (req, res) => {
+    try {
+        const q = req.query.q || '';
+        if (!q || q.length < 2) return res.json([]);
+        const eId = require('../utils/helpers').castId('events', req.params.eventId);
+        if (!eId) return res.status(400).json({ error: 'Evento inválido' });
+        if (!kioskTokenOk(eId, req)) return res.status(403).json({ error: 'Kiosco no autorizado para este evento' });
+        const event = db.prepare("SELECT id, has_own_db FROM events WHERE id = ?").get(eId);
+        if (!event) return res.status(404).json({ error: 'Evento no encontrado' });
+        const targetDb = require('../utils/event-db').getEventDb(eId);
+        const guests = targetDb.prepare("SELECT id, name, email, organization, checked_in FROM guests WHERE event_id = ? AND (name LIKE ? OR email LIKE ? OR organization LIKE ?) LIMIT 20").all(eId, '%' + q + '%', '%' + q + '%', '%' + q + '%');
+        // L-2.2 (v12.44.818): minimización — el kiosco no necesita emails completos
+        res.json(guests.map(function(g) { return Object.assign({}, g, { email: maskEmail(g.email) }); }));
+    } catch(err) { res.status(500).json({ error: err.message }); }
 });
 
 // Auto-check-in público (vía QR token)
@@ -218,15 +253,18 @@ router.post('/kiosk/checkin', (req, res) => {
     try {
         const { guest_token } = req.body;
         if (!guest_token) return res.status(400).json({ error: 'Token requerido' });
-        const guest = db.prepare("SELECT * FROM guests WHERE qr_token = ?").get(guest_token);
+        // v12.44.854 (auditoría 2026-12-28, A12): antes solo se miraba la maestra y el check-in daba 404
+        // para invitados que viven SOLO en la BD de su evento. findGuestByQrToken recorre maestra y BDs
+        // de evento y devuelve la conexión donde hay que escribir el check-in.
+        const found = findGuestByQrToken(guest_token);
+        const guest = found ? found.guest : null;
         if (!guest) return res.status(404).json({ error: 'Invitado no encontrado' });
         if (!kioskTokenOk(guest.event_id, req)) return res.status(403).json({ error: 'Kiosco no autorizado para este evento' });
         if (guest.checked_in) return res.json({ success: true, alreadyCheckedIn: true, guest: { name: guest.name } });
-        let targetDb = require('../../database');
-        const eventData = db.prepare("SELECT id, has_own_db FROM events WHERE id = ?").get(guest.event_id);
-        if (eventData && eventData.has_own_db) {
-            try { targetDb = require('../utils/database-manager').getEventConnection(guest.event_id) || targetDb; } catch(e) {}
-        }
+        // v12.44.854 (auditoría 2026-12-28, A12): la conexión correcta la entrega findGuestByQrToken
+        // (BD del evento si el invitado vive ahí, maestra si no); antes se elegía por has_own_db y la
+        // lectura del invitado siempre era de la maestra.
+        const targetDb = found.conn;
         targetDb.prepare("UPDATE guests SET checked_in = 1, checkin_time = ?, status = 'attended' WHERE id = ?").run(new Date().toISOString(), guest.id);
         // Trigger webhook
         try {
@@ -329,7 +367,10 @@ router.get('/event/:id/qr', (req, res) => {
 // QR del invitado individual (para portal/ticket)
 router.get('/guests/qr/:guestId', (req, res) => {
     try {
-        const guest = db.prepare("SELECT id, qr_token FROM guests WHERE id = ?").get(req.params.guestId);
+        // v12.44.854 (auditoría 2026-12-28, A12): el QR puede pertenecer a un invitado que vive SOLO en
+        // la BD de su evento; findGuestAnywhere lo encuentra esté donde esté (antes solo la maestra).
+        const foundQr = findGuestAnywhere(req.params.guestId);
+        const guest = foundQr ? foundQr.guest : null;
         if (!guest) return res.status(404).json({ error: 'Invitado no encontrado' });
         const QRCode = require('qrcode');
         const url = (req.headers['x-forwarded-proto'] || 'http') + '://' + req.get('host') + '/api/guests/by-id/' + guest.id;
@@ -344,7 +385,9 @@ router.get('/guests/qr/:guestId', (req, res) => {
 // Token QR del invitado (para kiosko)
 router.get('/guests/qr/:guestId/token', (req, res) => {
     try {
-        const guest = db.prepare("SELECT id, qr_token, event_id FROM guests WHERE id = ?").get(req.params.guestId);
+        // v12.44.854 (auditoría 2026-12-28, A12): misma búsqueda que el QR anterior, también en la BD del evento.
+        const foundTok = findGuestAnywhere(req.params.guestId);
+        const guest = foundTok ? foundTok.guest : null;
         if (!guest) return res.status(404).json({ error: 'Invitado no encontrado' });
         // L-2.2 (v12.44.818): este endpoint entrega el token de check-in; exige autorización
         // de kiosco cuando el evento la tiene configurada (evita GuestId -> qr_token público).
@@ -373,20 +416,49 @@ router.post('/captcha/verify', (req, res) => {
     res.json({ valid });
 });
 
+// v12.44.854 (auditoría 2026-12-28, A13): la baja ya NO ocurre al abrir el enlace: los escáneres de
+// seguridad del correo (Outlook SafeLinks…) lo abren solos y daban de baja sin querer. El GET muestra
+// una página de CONFIRMACIÓN (HTML sencillo, sin atributos style ni scripts inline: la CSP del sitio
+// los bloquea) y el POST de abajo es quien ejecuta la baja. El token se valida por formato antes de
+// pintarlo en el HTML.
+const UNSUBSCRIBE_TOKEN_RE = /^[A-Za-z0-9_-]{1,80}$/;
+
 router.get('/unsubscribe/:token', (req, res) => {
     const token = req.params.token;
-    const guest = db.prepare("SELECT id, name FROM guests WHERE unsubscribe_token = ?").get(token);
+    // v12.44.854 (auditoría 2026-12-28, A12): findGuestByUnsubscribeToken recorre maestra y BDs de
+    // evento; antes solo se miraba la maestra y la baja no encontraba a invitados de eventos con BD propia.
+    const guest = UNSUBSCRIBE_TOKEN_RE.test(token) ? findGuestByUnsubscribeToken(token) : null;
 
     if (!guest) {
-        return res.send('<h1>Enlace no válido</h1><p>No pudimos encontrar tu suscripción.</p>');
+        return res.status(404).send('<h1>Enlace no válido</h1><p>No pudimos encontrar tu suscripción.</p>');
     }
 
-    db.prepare("UPDATE guests SET unsubscribed = 1 WHERE id = ?").run(guest.id);
+    res.send(`
+        <h1>Confirmar baja</h1>
+        <p>Hola ${escapeHtml(guest.guest.name)}, ¿confirmas que deseas dejar de recibir correos automáticos?</p>
+        <form method="POST" action="/api/unsubscribe/${escapeHtml(token)}">
+            <button type="submit">Confirmar baja</button>
+        </form>
+        <p><a href="/">Ir al inicio</a></p>
+    `);
+});
+
+// v12.44.854 (auditoría 2026-12-28, A13): baja CONFIRMADA. Escribe en la conexión donde viva el
+// invitado (maestra o BD de su evento); antes siempre escribía en la maestra.
+router.post('/unsubscribe/:token', (req, res) => {
+    const token = req.params.token;
+    const guest = UNSUBSCRIBE_TOKEN_RE.test(token) ? findGuestByUnsubscribeToken(token) : null;
+
+    if (!guest) {
+        return res.status(404).send('<h1>Enlace no válido</h1><p>No pudimos encontrar tu suscripción.</p>');
+    }
+
+    guest.conn.prepare("UPDATE guests SET unsubscribed = 1 WHERE id = ?").run(guest.guest.id);
 
     res.send(`
         <div style="font-family: sans-serif; text-align: center; padding: 50px;">
             <h1>Desuscripción Exitosa</h1>
-            <p>Hola ${escapeHtml(guest.name)}, hemos procesado tu solicitud. No recibirás más correos automáticos.</p>
+            <p>Hola ${escapeHtml(guest.guest.name)}, hemos procesado tu solicitud. No recibirás más correos automáticos.</p>
             <p><small>Si fue un error, contacta con soporte.</small></p>
         </div>
     `);
@@ -394,7 +466,17 @@ router.get('/unsubscribe/:token', (req, res) => {
 
 // Registro público de invitados
 router.post('/public-register', (req, res) => {
-    const { event_id, name, email, phone, organization, position, gender, dietary_notes } = req.body;
+    const { event_id, name, phone, organization, position, gender, dietary_notes } = req.body;
+
+    // v12.44.854 (auditoría 2026-12-28, A11): la entrada se valida con Zod (antes name/email podían
+    // llegar hasta de 10 MB y category_id inexistente se aceptaba). El email sale NORMALIZADO
+    // (trim + minúsculas) del esquema y se usa en TODAS las comparaciones de esta ruta:
+    // deduplicado, whitelist y blacklist (antes A@Dominio.com se saltaba ambas por la mayúscula).
+    const regValidation = validate(schemas.publicRegister, req.body);
+    if (!regValidation.valid) {
+        return res.status(400).json({ success: false, error: 'Datos inválidos', errors: regValidation.errors });
+    }
+    const email = regValidation.data.email;
 
     if (!event_id || !name || !email) {
         return res.status(400).json({ success: false, error: 'Datos requeridos: event_id, name, email' });
@@ -424,6 +506,34 @@ router.post('/public-register', (req, res) => {
         const event = db.prepare("SELECT * FROM events WHERE id = ?").get(eId);
         if (!event) {
             return res.status(404).json({ success: false, error: 'Evento no encontrado' });
+        }
+
+        // v12.44.854 (auditoría 2026-12-28, C1): el pago se valida EN EL SERVIDOR. Antes la regla vivía
+        // solo en el cliente y bastaba llamar a la API para crear un invitado sin pagar en un evento
+        // de pago (los invitados de eventos de pago los crea el webhook de Stripe, que no se toca).
+        if (event.payment_required) {
+            return res.status(400).json({ success: false, payment_required: true, error: 'Este evento requiere pago. Completa el pago desde el formulario de registro.' });
+        }
+
+        // v12.44.854 (auditoría 2026-12-28, C1): categoría inexistente → 400; categoría de pago
+        // (price > 0) → mismo bloqueo que el evento de pago. La categoría se busca en la conexión
+        // correcta del evento (su BD propia si tiene, maestra si no).
+        if (req.body.category_id) {
+            const catConn = getEventDb(eId) || db;
+            const paidCat = catConn.prepare('SELECT id, price FROM guest_categories WHERE id = ? AND event_id = ?').get(req.body.category_id, eId);
+            if (!paidCat) {
+                return res.status(400).json({ success: false, error: 'La categoría seleccionada no existe en este evento' });
+            }
+            if (Number(paidCat.price) > 0) {
+                return res.status(400).json({ success: false, payment_required: true, error: 'Este evento requiere pago. Completa el pago desde el formulario de registro.' });
+            }
+        }
+
+        // v12.44.854 (auditoría 2026-12-28, A11): no se registra en eventos cerrados (BORRADOR,
+        // INACTIVO, TERMINADO, CANCELADO). status null/undefined se permite (instalaciones antiguas).
+        const closedStatuses = ['DRAFT', 'INACTIVE', 'COMPLETED', 'CANCELLED'];
+        if (event.status && closedStatuses.includes(String(event.status).toUpperCase())) {
+            return res.status(400).json({ success: false, error: 'El registro para este evento no está abierto' });
         }
 
         if (event.reg_require_agreement !== 0 && !agreementGiven) {
@@ -522,7 +632,10 @@ router.post('/public-register', (req, res) => {
         const policyText = (event.reg_policy && String(event.reg_policy).trim())
             || 'Al registrarse, acepta que sus datos sean utilizados únicamente para la gestión del evento.';
         const policyHash = sha256Hex(policyText);
-        const consentIp = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.ip || '';
+        // v12.44.854 (auditoría 2026-12-28, A7): antes se guardaba el primer X-Forwarded-For, que lo
+        // escribe el CLIENTE (IP falseable en la evidencia del consentimiento, Ley 1581). Ahora la IP
+        // real de la conexión vía clientIp(req) — Express ya la resuelve con 'trust proxy'.
+        const consentIp = clientIp(req);
         const consentUa = req.get('User-Agent') || null;
         try {
             db.prepare(`INSERT INTO consent_logs (id, guest_id, event_id, consent_type, consent_given, consent_text, ip_address, user_agent)

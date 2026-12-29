@@ -35,28 +35,50 @@ Cuando importas tu base de invitados (Excel/CSV/Sheets), la plataforma te pide m
 - Este registro es tu defensa (y la de Check Pro) ante una queja de un titular o la SIC:
   demuestra que la plataforma exigió la garantía en cada importación.
 
-## 4. Token de kiosco (nuevo, opcional pero recomendado)
+## 4. Kiosco de auto-registro y su clave (v12.44.854)
 
-Por defecto los kioscos de auto-check-in siguen funcionando como siempre, **pero los
-emails ya no se muestran completos** (aparecen `j***@dominio`) para impedir que alguien
-descargue la lista de invitados desde el buscador público.
+El **kiosco** es la tablet en la puerta: el asistente se busca por nombre o escanea su
+código QR y queda registrado su ingreso. Como esa tablet se usa sin iniciar sesión, el
+kiosco va protegido con una **clave propia de cada evento** que viaja dentro del enlace.
 
-Para blindar un kiosco:
+**Cómo se usa (desde la v12.44.854 hay una tarjeta para eso):**
 
-1. Genera el token: `POST /api/events/<ID_EVENTO>/kiosk-token` (con sesión de admin/productor).
-2. Abre el kiosco con `?kt=<TOKEN>` en la URL (o pégalo una vez; el navegador lo recuerda).
-3. Mientras el evento tenga token, las búsquedas y check-ins sin token devuelven 403.
-4. Para revocar: `DELETE /api/events/<ID_EVENTO>/kiosk-token`.
+1. Abre el evento → **Configuración del Evento** → pestaña **Ajustes**.
+2. Bajo el enlace de registro está la tarjeta **"Kiosco de auto-registro"**, con el
+   enlace ya preparado: `…/kiosk.html?event=<ID>&kt=<CLAVE>`.
+3. Pulsa el botón de **copiar** y pégalo en el navegador de la tablet. La tablet
+   recuerda la clave; no hace falta volver a pegarla.
+4. El botón de **abrir** levanta el kiosco en otra pestaña para probarlo.
 
-Los administradores pueden activar el modo estricto (kioscos sin token = bloqueados)
-con la variable de entorno `KIOSK_TOKEN_MODE=strict`.
+**Renovar la clave** (botón ↻): genera una clave nueva. Úsalo si el enlace se filtró o
+al prestárselo a alguien que ya no debe entrar. Las tablets que quedaron con el enlace
+anterior dejan de funcionar y hay que abrirles el enlace nuevo.
+
+**Eventos creados antes de esta versión.** Nacen sin clave: su kiosco está abierto a
+cualquiera que conozca el id del evento (que viaja en los enlaces y QR). La tarjeta lo
+avisa con un recuadro ámbar — pulsa **renovar clave** para cerrarlo. Los eventos nuevos
+y las copias ya traen su propia clave.
+
+Mientras el evento tenga clave, las búsquedas y los registros de entrada sin ella se
+rechazan. Los correos nunca se muestran completos en el kiosco (aparecen `j***@dominio`).
+
+Los administradores pueden activar el modo estricto (kioscos sin clave = bloqueados,
+incluidos los eventos antiguos) con la variable de entorno `KIOSK_TOKEN_MODE=strict`.
 
 ## 5. Emails masivos con fuente de datos y baja (Ley 1335)
 
-Toda campaña de email ahora incluye, si la plantilla no trae su propio enlace de baja,
+Toda campaña de email incluye, si la plantilla no trae su propio enlace de baja,
 un pie legal: **por qué recibes este mensaje** (fuente de los datos), derecho de ARCO y
 enlace **"No quiero recibir más mensajes"**. Los destinatarios dados de baja siguen
 excluidos de los envíos.
+
+Desde la v12.44.854 el enlace de baja **pide confirmación**: al abrirlo aparece una
+página con el botón "Confirmar baja" y el asistente sale de las listas solo si lo pulsa.
+Antes bastaba con abrir el enlace, y los revisores de seguridad del correo (Outlook
+SafeLinks y similares) lo abren solos: la gente quedaba dada de baja sin querer.
+
+Las campañas ahora sacan sus destinatarios de la base de datos del evento, también
+cuando el evento tiene una base propia (antes en ese caso salían a cero personas).
 
 ## 6. Documentos legales públicos
 

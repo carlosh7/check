@@ -23,6 +23,16 @@ Registrar la asistencia de los invitados al evento, ya sea manualmente o mediant
 3. El sistema detecta automáticamente al invitado y marca su asistencia
 4. Verás un mensaje verde de confirmación
 
+## Kiosco de auto-registro (tablet en la puerta)
+Un asistente también puede registrarse él mismo desde una tablet:
+1. Abre el evento → **Configuración del Evento** → **Ajustes** → tarjeta **"Kiosco de auto-registro"**
+2. Pulsa **copiar** y pega ese enlace en el navegador de la tablet (lleva la clave del evento dentro)
+3. En el kiosco, el asistente se busca por nombre o escanea su código QR y queda marcado como presente
+
+El enlace solo funciona para ese evento. Si se filtra, pulsa **renovar clave** (↻) en la
+misma tarjeta: las tablets con el enlace anterior dejarán de funcionar. Detalle completo en
+[Kiosco y su clave](../13-cumplimiento-legal/README.md).
+
 ## Historial de check-in
 La tabla de invitados muestra:
 - ✅ **Check-in realizado** — con fecha y hora exacta

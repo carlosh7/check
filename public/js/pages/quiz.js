@@ -38,14 +38,56 @@ function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').repla
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._t); t._t = setTimeout(function() { t.classList.remove('show'); }, 2600); }
 function getToken() { try { return localStorage.getItem('token') || null; } catch (e) { return null; } }
 
+// v12.44.854 (auditoría 2026-12-28, C3): sustituida por la api de abajo (misma firma y mismo
+// flujo Bearer); la original se conserva sin montar para poder restaurarla si hiciera falta.
+// function api(path, opts) {
+//   opts = opts || {};
+//   const headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
+//   const tk = getToken();
+//   if (tk) headers['Authorization'] = 'Bearer ' + tk;
+//   return fetch(API + path, { method: opts.method || 'GET', headers: headers, body: opts.body }).then(function(r) {
+//     return r.json().then(function(j) { if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status)); return j; });
+//   });
+// }
+// v12.44.854 (auditoría 2026-12-28, C3): (1) si la página se abrió desde un enlace de edición
+// (?k=<editKey>), las rutas públicas del editor (/public del quiz, /public-editor, /public-config)
+// llevan además la cabecera x-edit-key (por si el ?k= se pierde al reconstruir la URL); (2) el
+// Error lleva .status para distinguir el 403 "se necesita la clave de edición". El flujo con
+// sesión (Bearer) no cambia; las rutas de PARTIDA (quizzes/public/session/…) no llevan clave.
 function api(path, opts) {
   opts = opts || {};
   const headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
   const tk = getToken();
   if (tk) headers['Authorization'] = 'Bearer ' + tk;
+  if (EDIT_KEY && /(\/public(-editor|-config)?)$/.test(path)) headers['x-edit-key'] = EDIT_KEY;
   return fetch(API + path, { method: opts.method || 'GET', headers: headers, body: opts.body }).then(function(r) {
-    return r.json().then(function(j) { if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status)); return j; });
+    return r.json().then(function(j) {
+      if (!r.ok) { const err = new Error(j.error || ('HTTP ' + r.status)); err.status = r.status; throw err; }
+      return j;
+    });
   });
+}
+
+// v12.44.854 (auditoría 2026-12-28, C3): clave de edición del enlace compartido (?k=<editKey>).
+// El backend exige esa clave en la carga/guardado públicos del editor cuando no hay sesión con
+// acceso al evento; el flujo autenticado (Bearer) sigue funcionando igual.
+function getEditKey() { try { return new URLSearchParams(window.location.search).get('k') || ''; } catch (e) { return ''; } }
+const EDIT_KEY = getEditKey();
+
+// v12.44.854 (auditoría 2026-12-28, C3): ¿el error es de clave de edición rechazada? (403)
+function isEditKeyError(e) { return !!(e && (/clave de edición/i.test(String(e.message || '')))); }
+
+// v12.44.854 (auditoría 2026-12-28, C3): aviso visible + edición deshabilitada sin borrar
+// lo ya cargado en pantalla (los valores quedan a la vista pero no se pueden tocar/guardar).
+function lockEditor() {
+  if (window.__editKeyLocked) return;
+  window.__editKeyLocked = true;
+  const bar = document.createElement('div');
+  bar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9999;background:#b91c1c;color:#fff;padding:10px 16px;font:600 13.5px Inter,sans-serif;text-align:center';
+  bar.textContent = '🔒 Este enlace no permite editar: pide el enlace de edición al organizador';
+  document.body.insertBefore(bar, document.body.firstChild);
+  document.querySelectorAll('input,select,textarea').forEach(function(el) { try { el.disabled = true; } catch (e) {} });
+  ['btn-save', 'btn-play'].forEach(function(id) { const b = $(id); if (b) { try { b.disabled = true; } catch (e) {} } });
 }
 
 // ===== SONIDOS (WebAudio sintetizado, sin archivos ni CDN) =====
@@ -126,7 +168,7 @@ function initHost() {
   // carga por JWT (SPA) o por enlace público (quiz publicado)
   const p = getToken()
     ? api('/quizzes/' + quizId)
-    : api('/quizzes/' + quizId + '/public');
+    : api('/quizzes/' + quizId + '/public-editor');
   p.then(function(q) {
     quiz = { id: q.id, name: q.name, description: q.description, config: q.config || {}, eventId: q.event_id };
     questions = (q.questions || []).map(function(x) {
@@ -141,6 +183,9 @@ function initHost() {
     renderQList();
     previewStage();
   }).catch(function(e) {
+    // v12.44.854 (auditoría 2026-12-28, C3): 403 = enlace compartido sin clave de edición
+    // válida — aviso en claro en vez del error genérico del servidor
+    if (isEditKeyError(e)) { showError('Este enlace no permite editar: pide el enlace de edición al organizador'); return; }
     if (/publicados/i.test(e.message)) showError('Este quiz no está publicado. Ábrelo desde la app (Configuración del evento → Quiz) y pulsa Comenzar, o publícalo para usar el enlace compartido.');
     else showError(e.message || 'Error al cargar el quiz');
   });
@@ -417,6 +462,8 @@ function quizPayload(status) {
 }
 
 function saveQuiz(publish) {
+  // v12.44.854 (auditoría 2026-12-28, C3): con la edición bloqueada (403 de clave) no se guarda nada
+  if (window.__editKeyLocked) { toast('🔒 Este enlace no permite editar: pide el enlace de edición al organizador'); return Promise.reject(new Error('bloqueado')); }
   if (!$('quiz-name').value.trim()) { toast('Ponle un nombre al quiz'); return Promise.reject(new Error('nombre')); }
   const bad = questions.findIndex(function(q) { return !q.title.trim() || !q.answers.some(function(a) { return a.correct; }) || q.answers.some(function(a) { return !a.text.trim(); }); });
   if (bad >= 0) { curQ = bad; renderQList(); renderQForm(); toast('La pregunta ' + (bad + 1) + ' está incompleta'); return Promise.reject(new Error('incompleta')); }
@@ -431,6 +478,12 @@ function saveQuiz(publish) {
     dirty = false;
     if (publish) quiz.status = 'published';
     toast('💾 Quiz guardado');
+  }).catch(function(e) {
+    // v12.44.854 (auditoría 2026-12-28, C3): clave de edición rechazada (403) — aviso
+    // en claro y bloqueo de la edición sin borrar lo ya cargado; el rechazo sigue
+    // propagándose ('bloqueado') para que startGame no abra partida sin haber guardado
+    if (isEditKeyError(e)) { lockEditor(); toast('🔒 Este enlace no permite editar: pide el enlace de edición al organizador'); return Promise.reject(new Error('bloqueado')); }
+    throw e;
   });
 }
 
@@ -447,7 +500,9 @@ function startGame() {
     }).catch(function(e) { toast(e.message || 'No se pudo abrir la partida'); });
   };
   // guardar siempre antes de abrir (auto-publica como Kahoot al lanzar)
-  saveQuiz(true).then(finish).catch(function(e) { if (e && (e.message === 'nombre' || e.message === 'incompleta')) return; finish(); });
+  // v12.44.854 (auditoría 2026-12-28, C3): si el guardado fue rechazado por clave de
+  // edición ('bloqueado'), NO se abre la partida
+  saveQuiz(true).then(finish).catch(function(e) { if (e && (e.message === 'nombre' || e.message === 'incompleta' || e.message === 'bloqueado')) return; finish(); });
 }
 
 function enterLive(sessionId, pin) {

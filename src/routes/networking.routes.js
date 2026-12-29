@@ -18,11 +18,31 @@ function guestConn(eventId) {
 }
 // v12.44.848 (auditoría 2026-11-25, S11): control de acceso al evento en las rutas con :eventId
 const { requireEventAccess } = require('../middleware/event-access');
+// v12.44.854 (auditoría 2026-12-28, C2b): para atar el token de portal a un invitado DE ese evento
+const { findGuestAnywhere } = require('../utils/event-db');
+
+// v12.44.854 (auditoría 2026-12-28, C2b): sustituida por portalSelfOk de abajo (además exige que el
+// token pertenezca a un invitado DE ese evento); se conserva sin montar.
+function portalSelfOkLegacy(req, res) {
+    if (!verifyPortalToken(req.query.t, req.params.guestId)) {
+        res.status(403).json({ error: 'Token de portal inválido' });
+        return false;
+    }
+    return true;
+}
 
 // v12.44.846 (auditoría 2026-11-25, S12): las rutas del portal ya no usan qr_token (la credencial
 // del check-in) como identidad. Exigen el token de portal del propio asistente.
+// v12.44.854 (auditoría 2026-12-28, C2b): además, el token debe pertenecer a un invitado DE ese
+// evento (antes valía un token válido de cualquier evento para ver datos de este).
 function portalSelfOk(req, res) {
-    if (!verifyPortalToken(req.query.t, req.params.guestId)) {
+    const guestId = verifyPortalToken(req.query.t, req.params.guestId);
+    if (!guestId) {
+        res.status(403).json({ error: 'Token de portal inválido' });
+        return false;
+    }
+    const found = findGuestAnywhere(guestId);
+    if (!found || String(found.guest.event_id) !== String(req.params.eventId)) {
         res.status(403).json({ error: 'Token de portal inválido' });
         return false;
     }
@@ -54,6 +74,9 @@ const connectSchema = z.object({
 });
 
 // ─── Registrar conexión (escaneo de QR) ───
+// v12.44.854 (auditoría 2026-12-28, C2b): revisado — ya exige tokens de portal válidos
+// (guestByPortalToken usa verifyPortalToken) y de invitados DE ese evento (WHERE event_id = ?);
+// from_guest_token es la credencial del que escanea. No hace falta ?t= adicional.
 router.post('/connect', (req, res) => {
     try {
         const parsed = connectSchema.safeParse(req.body);
@@ -195,7 +218,14 @@ router.get('/profile/:guestId', (req, res) => {
     try {
         // v12.44.846 (auditoría 2026-11-25, S12): hace falta un token de portal válido; y la respuesta
         // ya no entrega el email ni el qr_token (credencial de check-in) de otro asistente.
-        if (!verifyPortalToken(req.query.t)) { return res.status(403).json({ error: 'Token de portal inválido' }); }
+        // v12.44.854 (auditoría 2026-12-28, C2b): el token debe ser además de un invitado DE ese
+        // evento (antes aceptaba un token de portal de cualquier evento). Sin event_id no se puede
+        // atar el token al evento y se deniega; el portal del asistente siempre lo envía.
+        const tGuestId = verifyPortalToken(req.query.t);
+        const tGuest = tGuestId ? findGuestAnywhere(tGuestId) : null;
+        if (!tGuestId || !tGuest || !req.query.event_id || String(tGuest.guest.event_id) !== String(req.query.event_id)) {
+            return res.status(403).json({ error: 'Token de portal inválido' });
+        }
         // // v12.44.850 (auditoría 2026-11-25, D6): el invitado vive en la BD de su evento (cae a la maestra si no tiene)
         let guest = null;
         try { guest = guestConn(req.query.event_id).prepare("SELECT id, name, organization, position FROM guests WHERE id = ?").get(req.params.guestId) || null; } catch (e) {}

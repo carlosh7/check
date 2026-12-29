@@ -2,6 +2,11 @@
         let eventData = null;
         let categories = [];
         const cart = {};
+        // v12.44.854 (auditoría 2026-12-28, hallazgo de la validación con navegador): la edad solo es
+        // obligatoria cuando el evento define una edad mínima. Antes se miraba el style inline del campo,
+        // pero el campo se oculta por CLASE: en eventos sin mínimo la condición daba verdadera y el
+        // registro se rechazaba pidiendo una edad que no se veía en ninguna parte.
+        let edadRequerida = false;
 
         // N-5 (v12.44.819): captcha anti-bots de un solo uso para el registro público.
         let _captchaToken = null;
@@ -167,6 +172,7 @@
                 const minAge = parseInt(eventData.reg_min_age, 10) || 0;
                 const ageField = document.getElementById('field-age');
                 if (minAge > 0) {
+                    edadRequerida = true; // v12.44.854: véase el uso en el envío del formulario
                     ageField.classList.remove('hidden');
                     ageField.style.display = 'block';
                     document.getElementById('age-label').innerText = 'Edad (evento para mayores de ' + minAge + ' a\u00f1os)';
@@ -339,8 +345,10 @@
             body.agreement = !!(document.getElementById('reg-agreement') || {}).checked;
 
             // C-11 (v12.44.820): edad declarada (obligatoria si el evento define mínima)
+            // v12.44.854: condición anterior (conservada como referencia, era la que rechazaba en eventos sin mínimo):
+            //   ageInput.closest('#field-age').style.display !== 'none'
             const ageInput = document.getElementById('reg-age');
-            if (ageInput && ageInput.closest('#field-age') && ageInput.closest('#field-age').style.display !== 'none') {
+            if (ageInput && edadRequerida) {
                 const ageVal = parseInt(ageInput.value, 10);
                 if (!ageVal || ageVal < 1 || ageVal > 120) {
                     alert('Debes declarar tu edad para registrarte en este evento.');
@@ -377,6 +385,18 @@
                 const qty = cart[c.id] || 0;
                 if (qty > 0) cartItems.push({ category_id: c.id, quantity: qty });
             });
+            // v12.44.854 (auditoría 2026-12-28, C1): el servidor ya no acepta el registro directo en un
+            // evento de pago (hasta aquí entraba gratis quien no añadiera entradas al carrito). Se avisa
+            // en el formulario, en claro, antes de llamar a la API.
+            if (eventData.payment_required && cartItems.length === 0) {
+                const hayEntradas = (categories || []).some(function(c) { return c.price > 0; });
+                alert(hayEntradas
+                    ? 'Este evento requiere pago: elige al menos una entrada para continuar.'
+                    : 'Este evento requiere pago, pero todavía no tiene entradas a la venta. Avísale al organizador.');
+                btn.innerText = orig;
+                btn.disabled = false;
+                return;
+            }
             if (eventData.payment_required && cartItems.length > 0) {
                 try {
                     const checkoutBody = { name: body.name, email: body.email, items: cartItems };

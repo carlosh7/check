@@ -8,14 +8,17 @@ const { db, createEventDatabase } = require('../../database'); // // v12.44.849 
 const { getValidId, castId, getProducerGroups, hasEventAccess } = require('../utils/helpers');
 const { authMiddleware } = require('../middleware/auth');
 const ExcelJS = require('exceljs');
+// v12.44.854 (auditoría 2026-12-28, I2): getEventDb para leer los invitados del evento en su BD
+// (antes /validate usaba getEventConnection directo, que devuelve null sin BD propia) y parseCsv
+// conforme a RFC 4180 para los archivos CSV que /validate admitía pero /execute rechazaba con 500.
+const { getEventDb } = require('../utils/event-db');
+const { parseCsv } = require('../utils/csv');
 
-// Importación condicional de jspdf (puede no estar disponible)
-let jsPDF = null;
-let autoTable = null;
-try {
-} catch (e) {
-    logger.warn('⚠️ jspdf/jspdf-autotable no disponible. Export PDF deshabilitado.');
-}
+// v12.44.854 (auditoría 2026-12-28, I4): bloque muerto retirado — el try/catch "de importación
+// condicional de jspdf" estaba VACÍO (no importaba nada) y su catch además usaba `logger` antes de
+// que este se definiera más abajo (habría reventado de entrar). El PDF real importa jspdf y
+// jspdf-autotable dentro del manejador de exportación (require en la rama PDF de GET /:type).
+// No había función que conservar: solo las declaraciones let jsPDF/autoTable sin ningún uso.
 
 const logger = require("../utils/logger");
 const router = express.Router();
@@ -190,6 +193,19 @@ router.post('/validate', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res
     logger.info('[IMPORT] file received, length:', file?.length, 'filename:', filename);
     if (!file) {
         return res.status(400).json({ success: false, message: 'No se envió archivo' });
+    }
+
+    // v12.44.854 (auditoría 2026-12-28, I1): la validación de asistencia leía los invitados del
+    // evento (para detectar duplicados) sin comprobar permiso sobre ESE evento: cualquier PRODUCTOR
+    // sondeaba la lista de invitados de eventos ajenos enviando su archivo. El router solo traía el
+    // rol vía authMiddleware (no hay requireEventAccess montado), así que se comprueba aquí, ANTES
+    // de tocar el archivo, con el mismo criterio canUseEvent (hasEventAccess) que /execute.
+    const attendanceEventId = type === 'attendance' ? castId('events', req.body.eventId) : null;
+    if (type === 'attendance') {
+        if (!attendanceEventId) return res.status(400).json({ success: false, message: 'Se requiere un eventId válido' });
+        if (!hasEventAccess(req.userId, attendanceEventId, req.userRole)) {
+            return res.status(403).json({ success: false, message: 'No tienes acceso a este evento' });
+        }
     }
 
     try {
@@ -480,7 +496,9 @@ router.post('/validate', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res
             let allRows = [];
             let totalRows = 0;
             const detectedFields = {};
-            const eventId = castId('events', req.body.eventId);
+            // v12.44.854 (auditoría 2026-12-28, I1): el eventId y su permiso ya se validaron al
+            // inicio del manejador (antes del parseo del archivo)
+            const eventId = attendanceEventId;
 
             // Smart field detection keywords
             const fieldKeywords = {
@@ -536,15 +554,17 @@ router.post('/validate', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res
                     sheet = workbook.getWorksheet('Asistentes') || workbook.getWorksheet(1) || workbook.getWorksheet('asistentes');
                 } catch (e) {
                     // CSV fallback: try loading as CSV
+                    // v12.44.854 (auditoría 2026-12-28, I3): el troceo manual `l.split(',')` rompía
+                    // campos con comas/saltos entre comillas (RFC 4180); ahora usa parseCsv de
+                    // src/utils/csv.js, que también autodetecta el delimitador ',' vs ';'.
                     try {
                         const csvBuffer = buffer.toString('utf-8');
-                        const csvLines = csvBuffer.split('\n').filter(Boolean);
-                        if (csvLines.length > 0) {
+                        const csvRows = parseCsv(csvBuffer);
+                        if (csvRows.length > 0) {
                             // Create a temp worksheet manually
                             const wb2 = new ExcelJS.Workbook();
                             sheet = wb2.addWorksheet('Asistentes');
-                            csvLines.forEach(function(l, i) {
-                                const cells = l.split(',').map(function(c) { return c.trim().replace(/^"|"$/g,''); });
+                            csvRows.forEach(function(cells, i) {
                                 sheet.getRow(i+1).values = cells;
                             });
                         }
@@ -587,8 +607,11 @@ router.post('/validate', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res
                 let existingGuests = [];
                 if (eventId) {
                     try {
-                        const { getEventConnection: gec2 } = require('../../database');
-                        const tdb2 = gec2(eventId);
+                        // v12.44.854 (auditoría 2026-12-28, I2): getEventConnection directo devolvía
+                        // null si la BD del evento aún no existía (los duplicados nunca se detectaban
+                        // en la primera importación); getEventDb cae a la maestra, donde también
+                        // viven los invitados de eventos sin BD propia.
+                        const tdb2 = getEventDb(eventId);
                         if (tdb2) existingGuests = tdb2.prepare("SELECT id, name, email, phone FROM guests WHERE event_id = ?").all(eventId);
                     } catch (_) {}
                 }
@@ -1086,10 +1109,31 @@ router.post('/execute', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res)
             if (req.body.mapping && req.body.file) {
                 const buffer = Buffer.from(req.body.file, 'base64');
                 const workbook = new ExcelJS.Workbook();
-                await workbook.xlsx.load(buffer);
-                const sheet = workbook.getWorksheet('Asistentes') || workbook.getWorksheet(1) || workbook.getWorksheet('asistentes');
-                
-                const m = req.body.mapping; 
+                // v12.44.854 (auditoría 2026-12-28, I3): /execute de asistencia solo aceptaba .xlsx
+                // (workbook.xlsx.load revienta con un CSV y caía al catch global → 500) mientras
+                // /validate sí admitía CSV. Ahora: si el nombre termina en .csv se parsea directo;
+                // si el Excel falla, se intenta como CSV con parseCsv (RFC 4180).
+                let looksCsv = String(req.body.filename || req.body.file_name || '').toLowerCase().endsWith('.csv');
+                let sheet = null;
+                if (!looksCsv) {
+                    try {
+                        await workbook.xlsx.load(buffer);
+                        sheet = workbook.getWorksheet('Asistentes') || workbook.getWorksheet(1) || workbook.getWorksheet('asistentes');
+                    } catch (xlsxErr) {
+                        looksCsv = true;
+                    }
+                }
+                if (!sheet && looksCsv) {
+                    const csvRows = parseCsv(buffer.toString('utf-8'));
+                    if (csvRows.length > 0) {
+                        const wb2 = new ExcelJS.Workbook();
+                        sheet = wb2.addWorksheet('Asistentes');
+                        csvRows.forEach(function(cells, i) { sheet.getRow(i + 1).values = cells; });
+                    }
+                }
+                if (!sheet) throw new Error('No se pudo leer el archivo como Excel ni como CSV');
+
+                const m = req.body.mapping;
                 
                 sheet.eachRow({ skip: 1 }, (row) => {
                     const getVal = (idx) => {
@@ -1246,6 +1290,15 @@ router.get('/:type', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res) =>
     const { type } = req.params;
     const format = req.query.format || 'excel';
 
+    // v12.44.854 (auditoría 2026-12-28, I1): hasta hoy cualquier PRODUCTOR exportaba TODAS las
+    // empresas, eventos, usuarios y clientes del sistema. Quien no es ADMIN solo ve los de sus
+    // grupos (getProducerGroups), con el mismo criterio que /execute: canUseGroup para empresas/
+    // usuarios/clientes y canUseEvent (hasEventAccess) para eventos.
+    const exporterIsAdmin = req.userRole === 'ADMIN';
+    const exporterGroups = exporterIsAdmin ? [] : getProducerGroups(req.userId);
+    const canUseGroup = (groupId) => exporterIsAdmin || (groupId != null && exporterGroups.includes(groupId));
+    const canUseEvent = (eventId) => exporterIsAdmin || hasEventAccess(req.userId, eventId, req.userRole);
+
     try {
         const workbook = new ExcelJS.Workbook();
         workbook.creator = 'Check Pro';
@@ -1262,8 +1315,10 @@ router.get('/:type', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res) =>
                 { header: 'Descripción', key: 'description', width: 40 }
             ];
 
-            const groups = db.prepare("SELECT name, email, phone, status, description FROM groups ORDER BY created_at DESC").all();
-            groupsSheet.addRows(groups);
+            // v12.44.854 (auditoría 2026-12-28, I1): solo las empresas del propio PRODUCTOR
+            const groups = db.prepare("SELECT id, name, email, phone, status, description FROM groups ORDER BY created_at DESC").all()
+                .filter(function(g) { return canUseGroup(g.id); });
+            groupsSheet.addRows(groups.map(function(g) { return { name: g.name, email: g.email, phone: g.phone, status: g.status, description: g.description }; }));
 
             groupsSheet.getRow(1).font = { bold: true };
             groupsSheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF7c3aed' } };
@@ -1282,13 +1337,15 @@ router.get('/:type', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res) =>
             ];
 
             // Obtener eventos con nombre de empresa
+            // v12.44.854 (auditoría 2026-12-28, I1): solo los eventos propios o de sus grupos
+            // (canUseEvent = hasEventAccess, igual que /execute)
             const events = db.prepare(`
-                SELECT e.name, e.date, e.location, e.description, g.name as company_name 
-                FROM events e 
-                LEFT JOIN groups g ON e.group_id = g.id 
+                SELECT e.id, e.name, e.date, e.location, e.description, g.name as company_name
+                FROM events e
+                LEFT JOIN groups g ON e.group_id = g.id
                 ORDER BY e.created_at DESC
-            `).all();
-            eventsSheet.addRows(events);
+            `).all().filter(function(ev) { return canUseEvent(ev.id); });
+            eventsSheet.addRows(events.map(function(ev) { return { name: ev.name, date: ev.date, location: ev.location, description: ev.description, company_name: ev.company_name }; }));
 
             eventsSheet.getRow(1).font = { bold: true };
             eventsSheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF3b82f6' } };
@@ -1309,19 +1366,21 @@ router.get('/:type', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res) =>
             ];
 
             // Obtener usuarios con nombre de empresa y eventos asociados
+            // v12.44.854 (auditoría 2026-12-28, I1): solo los usuarios pertenecientes a grupos del
+            // PRODUCTOR (mismo criterio canUseGroup que usa /execute al tocar usuarios)
             const users = db.prepare(`
-                SELECT u.display_name, u.username, u.role, u.phone, 
+                SELECT u.id, u.group_id, u.display_name, u.username, u.role, u.phone,
                        g.name as company_name,
                        GROUP_CONCAT(e.name, ', ') as event_name
-                FROM users u 
-                LEFT JOIN groups g ON u.group_id = g.id 
+                FROM users u
+                LEFT JOIN groups g ON u.group_id = g.id
                 LEFT JOIN user_events ue ON u.id = ue.user_id
                 LEFT JOIN events e ON ue.event_id = e.id
                 GROUP BY u.id
                 ORDER BY u.created_at DESC
-            `).all();
+            `).all().filter(function(u) { return canUseGroup(u.group_id); });
             // Add password column as empty (security - don't export passwords)
-            usersSheet.addRows(users.map(u => ({ ...u, password: '' })));
+            usersSheet.addRows(users.map(u => ({ display_name: u.display_name, username: u.username, role: u.role, phone: u.phone, company_name: u.company_name, event_name: u.event_name, password: '' })));
 
             usersSheet.getRow(1).font = { bold: true };
             usersSheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF8b5cf6' } };
@@ -1340,13 +1399,14 @@ router.get('/:type', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res) =>
             ];
 
             // Obtener clientes con nombre de empresa
+            // v12.44.854 (auditoría 2026-12-28, I1): solo los clientes de grupos del PRODUCTOR
             const clients = db.prepare(`
-                SELECT c.name, c.email, c.phone, c.status, g.name as company_name 
-                FROM clients c 
-                LEFT JOIN groups g ON c.group_id = g.id 
+                SELECT c.id, c.group_id, c.name, c.email, c.phone, c.status, g.name as company_name
+                FROM clients c
+                LEFT JOIN groups g ON c.group_id = g.id
                 ORDER BY c.created_at DESC
-            `).all();
-            clientsSheet.addRows(clients);
+            `).all().filter(function(c) { return canUseGroup(c.group_id); });
+            clientsSheet.addRows(clients.map(function(c) { return { name: c.name, email: c.email, phone: c.phone, status: c.status, company_name: c.company_name }; }));
 
             clientsSheet.getRow(1).font = { bold: true };
             clientsSheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF10b981' } };
@@ -1370,9 +1430,17 @@ router.get('/:type', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res) =>
                 const autoTable = require('jspdf-autotable').default;
                 
                 const doc = new jsPDF();
-                const groups = db.prepare("SELECT * FROM groups ORDER BY created_at DESC").all();
-                const events = db.prepare("SELECT * FROM events ORDER BY created_at DESC").all();
-                const users = db.prepare("SELECT id, username, display_name, role, group_id, status, created_at FROM users ORDER BY created_at DESC").all();
+                // v12.44.854 (auditoría 2026-12-28, I1): el PDF ignoraba el parámetro :type y volcaba
+                // SIEMPRE empresas + eventos + staff + clientes (además sin filtros de grupo). Ahora
+                // respeta type igual que la rama de Excel y aplica los mismos filtros
+                // canUseGroup/canUseEvent definidos al inicio del manejador.
+                const wantGroups = (type === 'groups' || type === 'all');
+                const wantEvents = (type === 'events' || type === 'all');
+                const wantUsers = (type === 'staff' || type === 'users' || type === 'all');
+                const wantClients = (type === 'clients' || type === 'all');
+                const groups = wantGroups ? db.prepare("SELECT id, name, email, phone, status FROM groups ORDER BY created_at DESC").all().filter(function(g) { return canUseGroup(g.id); }) : [];
+                const events = wantEvents ? db.prepare("SELECT id, name, date, location, status FROM events ORDER BY created_at DESC").all().filter(function(ev) { return canUseEvent(ev.id); }) : [];
+                const users = wantUsers ? db.prepare("SELECT id, username, display_name, role, group_id, status, created_at FROM users ORDER BY created_at DESC").all().filter(function(u) { return canUseGroup(u.group_id); }) : [];
 
                 // Título
                 doc.setFontSize(20);
@@ -1384,87 +1452,96 @@ router.get('/:type', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res) =>
 
                 // Empresas
                 let currentY = 40;
-                doc.setFontSize(14);
-                doc.setTextColor(0);
-                doc.text('Empresas', 14, currentY);
-                currentY += 10;
-                
-                if (groups.length > 0) {
-                    autoTable(doc, {
-                        startY: currentY,
-                        head: [['Nombre', 'Email', 'Telefono', 'Estado']],
-                        body: groups.map(g => [g.name || '-', g.email || '-', g.phone || '-', g.status || '-']),
-                        theme: 'grid',
-                        headStyles: { fillColor: [124, 58, 237] }
-                    });
-                    currentY = doc.lastAutoTable.finalY + 15;
-                } else {
-                    doc.setFontSize(10);
-                    doc.text('No hay empresas registradas', 14, currentY);
-                    currentY += 15;
+                if (wantGroups) {
+                    doc.setFontSize(14);
+                    doc.setTextColor(0);
+                    doc.text('Empresas', 14, currentY);
+                    currentY += 10;
+
+                    if (groups.length > 0) {
+                        autoTable(doc, {
+                            startY: currentY,
+                            head: [['Nombre', 'Email', 'Telefono', 'Estado']],
+                            body: groups.map(g => [g.name || '-', g.email || '-', g.phone || '-', g.status || '-']),
+                            theme: 'grid',
+                            headStyles: { fillColor: [124, 58, 237] }
+                        });
+                        currentY = doc.lastAutoTable.finalY + 15;
+                    } else {
+                        doc.setFontSize(10);
+                        doc.text('No hay empresas registradas', 14, currentY);
+                        currentY += 15;
+                    }
                 }
 
                 // Eventos - nueva pagina si es necesario
-                if (currentY > 200) { doc.addPage(); currentY = 20; }
-                doc.setFontSize(14);
-                doc.text('Eventos', 14, currentY);
-                currentY += 10;
-                
-                if (events.length > 0) {
-                    autoTable(doc, {
-                        startY: currentY,
-                        head: [['Nombre', 'Fecha', 'Ubicacion', 'Estado']],
-                        body: events.map(e => [e.name || '-', e.date || '-', e.location || '-', e.status || '-']),
-                        theme: 'grid',
-                        headStyles: { fillColor: [59, 130, 246] }
-                    });
-                    currentY = doc.lastAutoTable.finalY + 15;
-                } else {
-                    doc.setFontSize(10);
-                    doc.text('No hay eventos registrados', 14, currentY);
-                    currentY += 15;
+                if (wantEvents) {
+                    if (currentY > 200) { doc.addPage(); currentY = 20; }
+                    doc.setFontSize(14);
+                    doc.text('Eventos', 14, currentY);
+                    currentY += 10;
+
+                    if (events.length > 0) {
+                        autoTable(doc, {
+                            startY: currentY,
+                            head: [['Nombre', 'Fecha', 'Ubicacion', 'Estado']],
+                            body: events.map(e => [e.name || '-', e.date || '-', e.location || '-', e.status || '-']),
+                            theme: 'grid',
+                            headStyles: { fillColor: [59, 130, 246] }
+                        });
+                        currentY = doc.lastAutoTable.finalY + 15;
+                    } else {
+                        doc.setFontSize(10);
+                        doc.text('No hay eventos registrados', 14, currentY);
+                        currentY += 15;
+                    }
                 }
 
                 // Staff - nueva pagina si es necesario
-                if (currentY > 200) { doc.addPage(); currentY = 20; }
-                doc.setFontSize(14);
-                doc.text('Staff', 14, currentY);
-                currentY += 10;
-                
-                if (users.length > 0) {
-                    autoTable(doc, {
-                        startY: currentY,
-                        head: [['Nombre', 'Email', 'Rol', 'Estado']],
-                        body: users.map(u => [u.display_name || '-', u.username || '-', u.role || '-', u.status || '-']),
-                        theme: 'grid',
-                        headStyles: { fillColor: [139, 92, 246] }
-                    });
-                    currentY = doc.lastAutoTable.finalY + 15;
-                } else {
-                    doc.setFontSize(10);
-                    doc.text('No hay staff registrado', 14, currentY);
-                    currentY += 15;
+                if (wantUsers) {
+                    if (currentY > 200) { doc.addPage(); currentY = 20; }
+                    doc.setFontSize(14);
+                    doc.text('Staff', 14, currentY);
+                    currentY += 10;
+
+                    if (users.length > 0) {
+                        autoTable(doc, {
+                            startY: currentY,
+                            head: [['Nombre', 'Email', 'Rol', 'Estado']],
+                            body: users.map(u => [u.display_name || '-', u.username || '-', u.role || '-', u.status || '-']),
+                            theme: 'grid',
+                            headStyles: { fillColor: [139, 92, 246] }
+                        });
+                        currentY = doc.lastAutoTable.finalY + 15;
+                    } else {
+                        doc.setFontSize(10);
+                        doc.text('No hay staff registrado', 14, currentY);
+                        currentY += 15;
+                    }
                 }
-                
+
                 // Clientes - nueva pagina si es necesario
-                if (currentY > 200) { doc.addPage(); currentY = 20; }
-                doc.setFontSize(14);
-                doc.text('Clientes', 14, currentY);
-                currentY += 10;
-                
-                const clients = db.prepare("SELECT c.name, c.email, c.phone, c.status, g.name as company_name FROM clients c LEFT JOIN groups g ON c.group_id = g.id ORDER BY c.created_at DESC").all();
-                
-                if (clients.length > 0) {
-                    autoTable(doc, {
-                        startY: currentY,
-                        head: [['Nombre', 'Email', 'Teléfono', 'Empresa', 'Estado']],
-                        body: clients.map(c => [c.name || '-', c.email || '-', c.phone || '-', c.company_name || '-', c.status || '-']),
-                        theme: 'grid',
-                        headStyles: { fillColor: [16, 185, 129] }
-                    });
-                } else {
-                    doc.setFontSize(10);
-                    doc.text('No hay clientes registrados', 14, currentY);
+                if (wantClients) {
+                    if (currentY > 200) { doc.addPage(); currentY = 20; }
+                    doc.setFontSize(14);
+                    doc.text('Clientes', 14, currentY);
+                    currentY += 10;
+
+                    const clients = db.prepare("SELECT c.id, c.group_id, c.name, c.email, c.phone, c.status, g.name as company_name FROM clients c LEFT JOIN groups g ON c.group_id = g.id ORDER BY c.created_at DESC").all()
+                        .filter(function(c) { return canUseGroup(c.group_id); });
+
+                    if (clients.length > 0) {
+                        autoTable(doc, {
+                            startY: currentY,
+                            head: [['Nombre', 'Email', 'Teléfono', 'Empresa', 'Estado']],
+                            body: clients.map(c => [c.name || '-', c.email || '-', c.phone || '-', c.company_name || '-', c.status || '-']),
+                            theme: 'grid',
+                            headStyles: { fillColor: [16, 185, 129] }
+                        });
+                    } else {
+                        doc.setFontSize(10);
+                        doc.text('No hay clientes registrados', 14, currentY);
+                    }
                 }
 
                 res.setHeader('Content-Type', 'application/pdf');
@@ -1480,5 +1557,252 @@ router.get('/:type', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res) =>
         res.status(500).json({ success: false, message: 'Error generando exportación' });
     }
 });
+
+// v12.44.854 (auditoría 2026-12-28, I1): versión ANTERIOR de la exportación por tipo, conservada SIN
+// MONTAR (regla del proyecto: no borrar funciones hasta que la nueva esté verificada en producción).
+// Exportaba TODAS las empresas, eventos, usuarios y clientes a cualquier PRODUCTOR y el PDF ignoraba
+// el tipo pedido; la ruta usa ahora el handler de arriba, con filtro por grupos. Para restaurarla haría
+// falta redeclarar arriba jsPDF/autoTable (requieres con try/catch) que esta versión daba por hechos.
+// eslint-disable-next-line no-unused-vars
+async function exportTypeLegacyHandler(req, res) {
+    router.get('/:type', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res) => {
+        const { type } = req.params;
+        const format = req.query.format || 'excel';
+    
+        try {
+            const workbook = new ExcelJS.Workbook();
+            workbook.creator = 'Check Pro';
+            workbook.created = new Date();
+    
+            if (type === 'groups' || type === 'all') {
+                // ─── EXPORTAR GRUPOS/EMPRESAS (matching import template) ───
+                const groupsSheet = workbook.addWorksheet('Empresas');
+                groupsSheet.columns = [
+                    { header: 'Nombre', key: 'name', width: 30 },
+                    { header: 'Email', key: 'email', width: 30 },
+                    { header: 'Teléfono', key: 'phone', width: 20 },
+                    { header: 'Estado', key: 'status', width: 15 },
+                    { header: 'Descripción', key: 'description', width: 40 }
+                ];
+    
+                const groups = db.prepare("SELECT name, email, phone, status, description FROM groups ORDER BY created_at DESC").all();
+                groupsSheet.addRows(groups);
+    
+                groupsSheet.getRow(1).font = { bold: true };
+                groupsSheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF7c3aed' } };
+                groupsSheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+            }
+            
+            if (type === 'events' || type === 'all') {
+                // ─── EXPORTAR EVENTOS (matching import template) ───
+                const eventsSheet = workbook.addWorksheet('Eventos');
+                eventsSheet.columns = [
+                    { header: 'Nombre', key: 'name', width: 30 },
+                    { header: 'Fecha', key: 'date', width: 20 },
+                    { header: 'Ubicación', key: 'location', width: 30 },
+                    { header: 'Descripción', key: 'description', width: 40 },
+                    { header: 'Empresa', key: 'company_name', width: 25 }
+                ];
+    
+                // Obtener eventos con nombre de empresa
+                const events = db.prepare(`
+                    SELECT e.name, e.date, e.location, e.description, g.name as company_name 
+                    FROM events e 
+                    LEFT JOIN groups g ON e.group_id = g.id 
+                    ORDER BY e.created_at DESC
+                `).all();
+                eventsSheet.addRows(events);
+    
+                eventsSheet.getRow(1).font = { bold: true };
+                eventsSheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF3b82f6' } };
+                eventsSheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+            }
+            
+            if (type === 'staff' || type === 'users' || type === 'all') {
+                // ─── EXPORTAR USUARIOS (matching import template) ───
+                const usersSheet = workbook.addWorksheet('Staff');
+                usersSheet.columns = [
+                    { header: 'Nombre', key: 'display_name', width: 25 },
+                    { header: 'Email', key: 'username', width: 35 },
+                    { header: 'Password', key: 'password', width: 15 },
+                    { header: 'Rol', key: 'role', width: 15 },
+                    { header: 'Telefono', key: 'phone', width: 20 },
+                    { header: 'Empresa', key: 'company_name', width: 25 },
+                    { header: 'Evento', key: 'event_name', width: 25 }
+                ];
+    
+                // Obtener usuarios con nombre de empresa y eventos asociados
+                const users = db.prepare(`
+                    SELECT u.display_name, u.username, u.role, u.phone, 
+                           g.name as company_name,
+                           GROUP_CONCAT(e.name, ', ') as event_name
+                    FROM users u 
+                    LEFT JOIN groups g ON u.group_id = g.id 
+                    LEFT JOIN user_events ue ON u.id = ue.user_id
+                    LEFT JOIN events e ON ue.event_id = e.id
+                    GROUP BY u.id
+                    ORDER BY u.created_at DESC
+                `).all();
+                // Add password column as empty (security - don't export passwords)
+                usersSheet.addRows(users.map(u => ({ ...u, password: '' })));
+    
+                usersSheet.getRow(1).font = { bold: true };
+                usersSheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF8b5cf6' } };
+                usersSheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+            }
+            
+            if (type === 'clients' || type === 'all') {
+                // ─── EXPORTAR CLIENTES (matching import template) ───
+                const clientsSheet = workbook.addWorksheet('Clientes');
+                clientsSheet.columns = [
+                    { header: 'Nombre', key: 'name', width: 25 },
+                    { header: 'Email', key: 'email', width: 30 },
+                    { header: 'Teléfono', key: 'phone', width: 20 },
+                    { header: 'Empresa', key: 'company_name', width: 25 },
+                    { header: 'Estado', key: 'status', width: 15 }
+                ];
+    
+                // Obtener clientes con nombre de empresa
+                const clients = db.prepare(`
+                    SELECT c.name, c.email, c.phone, c.status, g.name as company_name 
+                    FROM clients c 
+                    LEFT JOIN groups g ON c.group_id = g.id 
+                    ORDER BY c.created_at DESC
+                `).all();
+                clientsSheet.addRows(clients);
+    
+                clientsSheet.getRow(1).font = { bold: true };
+                clientsSheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF10b981' } };
+                clientsSheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+            }
+            
+            if (workbook.worksheets.length === 0) {
+                return res.status(400).json({ error: 'Tipo de exportación no válido. Use: groups, events, staff, users, o all' });
+            }
+    
+            // Generar archivo según formato
+            if (format === 'excel') {
+                const buffer = await workbook.xlsx.writeBuffer();
+                res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+                res.setHeader('Content-Disposition', `attachment; filename=export_${type}_${new Date().toISOString().split('T')[0]}.xlsx`);
+                res.send(buffer);
+            } else {
+                // PDF - Crear manualmente con jsPDF v4
+                try {
+                    const { jsPDF } = require('jspdf');
+                    const autoTable = require('jspdf-autotable').default;
+                    
+                    const doc = new jsPDF();
+                    const groups = db.prepare("SELECT * FROM groups ORDER BY created_at DESC").all();
+                    const events = db.prepare("SELECT * FROM events ORDER BY created_at DESC").all();
+                    const users = db.prepare("SELECT id, username, display_name, role, group_id, status, created_at FROM users ORDER BY created_at DESC").all();
+    
+                    // Título
+                    doc.setFontSize(20);
+                    doc.setTextColor(124, 58, 237);
+                    doc.text('Reporte de Exportacion', 14, 20);
+                    doc.setFontSize(10);
+                    doc.setTextColor(100);
+                    doc.text(`Generado: ${new Date().toLocaleString()}`, 14, 28);
+    
+                    // Empresas
+                    let currentY = 40;
+                    doc.setFontSize(14);
+                    doc.setTextColor(0);
+                    doc.text('Empresas', 14, currentY);
+                    currentY += 10;
+                    
+                    if (groups.length > 0) {
+                        autoTable(doc, {
+                            startY: currentY,
+                            head: [['Nombre', 'Email', 'Telefono', 'Estado']],
+                            body: groups.map(g => [g.name || '-', g.email || '-', g.phone || '-', g.status || '-']),
+                            theme: 'grid',
+                            headStyles: { fillColor: [124, 58, 237] }
+                        });
+                        currentY = doc.lastAutoTable.finalY + 15;
+                    } else {
+                        doc.setFontSize(10);
+                        doc.text('No hay empresas registradas', 14, currentY);
+                        currentY += 15;
+                    }
+    
+                    // Eventos - nueva pagina si es necesario
+                    if (currentY > 200) { doc.addPage(); currentY = 20; }
+                    doc.setFontSize(14);
+                    doc.text('Eventos', 14, currentY);
+                    currentY += 10;
+                    
+                    if (events.length > 0) {
+                        autoTable(doc, {
+                            startY: currentY,
+                            head: [['Nombre', 'Fecha', 'Ubicacion', 'Estado']],
+                            body: events.map(e => [e.name || '-', e.date || '-', e.location || '-', e.status || '-']),
+                            theme: 'grid',
+                            headStyles: { fillColor: [59, 130, 246] }
+                        });
+                        currentY = doc.lastAutoTable.finalY + 15;
+                    } else {
+                        doc.setFontSize(10);
+                        doc.text('No hay eventos registrados', 14, currentY);
+                        currentY += 15;
+                    }
+    
+                    // Staff - nueva pagina si es necesario
+                    if (currentY > 200) { doc.addPage(); currentY = 20; }
+                    doc.setFontSize(14);
+                    doc.text('Staff', 14, currentY);
+                    currentY += 10;
+                    
+                    if (users.length > 0) {
+                        autoTable(doc, {
+                            startY: currentY,
+                            head: [['Nombre', 'Email', 'Rol', 'Estado']],
+                            body: users.map(u => [u.display_name || '-', u.username || '-', u.role || '-', u.status || '-']),
+                            theme: 'grid',
+                            headStyles: { fillColor: [139, 92, 246] }
+                        });
+                        currentY = doc.lastAutoTable.finalY + 15;
+                    } else {
+                        doc.setFontSize(10);
+                        doc.text('No hay staff registrado', 14, currentY);
+                        currentY += 15;
+                    }
+                    
+                    // Clientes - nueva pagina si es necesario
+                    if (currentY > 200) { doc.addPage(); currentY = 20; }
+                    doc.setFontSize(14);
+                    doc.text('Clientes', 14, currentY);
+                    currentY += 10;
+                    
+                    const clients = db.prepare("SELECT c.name, c.email, c.phone, c.status, g.name as company_name FROM clients c LEFT JOIN groups g ON c.group_id = g.id ORDER BY c.created_at DESC").all();
+                    
+                    if (clients.length > 0) {
+                        autoTable(doc, {
+                            startY: currentY,
+                            head: [['Nombre', 'Email', 'Teléfono', 'Empresa', 'Estado']],
+                            body: clients.map(c => [c.name || '-', c.email || '-', c.phone || '-', c.company_name || '-', c.status || '-']),
+                            theme: 'grid',
+                            headStyles: { fillColor: [16, 185, 129] }
+                        });
+                    } else {
+                        doc.setFontSize(10);
+                        doc.text('No hay clientes registrados', 14, currentY);
+                    }
+    
+                    res.setHeader('Content-Type', 'application/pdf');
+                    res.setHeader('Content-Disposition', `attachment; filename=export_${type}_${new Date().toISOString().split('T')[0]}.pdf`);
+                    res.send(Buffer.from(doc.output('arraybuffer')));
+                } catch(pdfError) {
+                    logger.error('Error generando PDF:', pdfError);
+                    res.status(500).json({ success: false, message: 'Error generando PDF: ' + pdfError.message });
+                }
+            }
+        } catch(e) {
+            logger.error('Error exportando:', e);
+            res.status(500).json({ success: false, message: 'Error generando exportación' });
+        }
+    });
+}
 
 module.exports = router;

@@ -239,6 +239,13 @@ router.post('/', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res) => {
         reg_email_whitelist || '', reg_email_blacklist || '', hasOwnDb, venue_id || null
     );
 
+    // v12.44.854 (auditoría 2026-12-28, C2b — decisión del dueño): todo evento nuevo nace con token de kiosco.
+    // Antes el kiosco (búsqueda de asistentes y check-in por QR) quedaba abierto a cualquiera que conociera
+    // el id del evento, que viaja en enlaces y QR. El token se presenta en el header x-kiosk-token o como ?kt=
+    // (ver public.routes.js kioskTokenOk); se gestiona desde la tarjeta "Kiosco" de la configuración.
+    const kioskToken = uuidv4();
+    db.prepare("UPDATE events SET kiosk_token = ? WHERE id = ?").run(kioskToken, id);
+
     // Crear base de datos independiente si se solicita
     if (hasOwnDb) {
         try {
@@ -265,14 +272,16 @@ router.post('/', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res) => {
     try { triggerWebhooks(WEBHOOK_EVENTS.EVENT_CREATED, { eventId: id, name, date }, id).catch(() => {}); } catch(e) {}
 
     logger.info('[EVENT CREATE SERVER] ID generado:', id, 'tipo:', typeof id);
-    res.json({ success: true, eventId: id });
+    // v12.44.854 (auditoría 2026-12-28, C2b): la respuesta entrega el token de kiosco recién creado y el
+    // enlace listo para abrir el kiosco (antes ese dato solo existía llamando a POST /:id/kiosk-token).
+    res.json({ success: true, eventId: id, kioskToken: kioskToken, kioskUrlHint: '/kiosk.html?event=' + id + '&kt=' + kioskToken });
 });
 
 // ── L-2.1 (v12.44.818): token de kiosco por evento ──
 // Genera/rota el token que deben presentar los kioscos (header x-kiosk-token o ?kt=)
 // en /api/kiosk/*/search, /api/kiosk/checkin y /api/guests/qr/:id/token.
 // DELETE lo revoca (el kiosco vuelve al modo público/legacy salvo KIOSK_TOKEN_MODE=strict).
-router.post('/:id/kiosk-token', authMiddleware(['ADMIN', 'PRODUCTOR']), (req, res) => {
+router.post('/:id/kiosk-token', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res) => {
     // v12.44.846 (auditoría 2026-11-25, S11): control de acceso al evento
     if (!requireEventAccess(req, res)) return;
     try {
@@ -280,18 +289,23 @@ router.post('/:id/kiosk-token', authMiddleware(['ADMIN', 'PRODUCTOR']), (req, re
         if (!eventId) return res.status(400).json({ error: 'ID de evento inválido' });
         const token = uuidv4();
         db.prepare("UPDATE events SET kiosk_token = ? WHERE id = ?").run(token, eventId);
+        // v12.44.854 (auditoría 2026-12-28, C2b): el detalle del evento se sirve en caché 300 s — sin
+        // invalidarla, la tarjeta de Kiosco seguía leyendo la clave ANTERIOR hasta 5 minutos después de renovar.
+        await del(CACHE_KEYS.EVENT(eventId));
         logAction(req, AUDIT_ACTIONS.EVENT_UPDATED, { eventId, action: 'kiosk_token_generated' });
         res.json({ success: true, kioskToken: token, kioskUrlHint: '/kiosk.html?event=' + eventId + '&kt=' + token });
     } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-router.delete('/:id/kiosk-token', authMiddleware(['ADMIN', 'PRODUCTOR']), (req, res) => {
+router.delete('/:id/kiosk-token', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res) => {
     // v12.44.846 (auditoría 2026-11-25, S11): control de acceso al evento
     if (!requireEventAccess(req, res)) return;
     try {
         const eventId = castId('events', req.params.id);
         if (!eventId) return res.status(400).json({ error: 'ID de evento inválido' });
         db.prepare("UPDATE events SET kiosk_token = NULL WHERE id = ?").run(eventId);
+        // v12.44.854 (auditoría 2026-12-28, C2b): misma invalidación de caché que al renovar
+        await del(CACHE_KEYS.EVENT(eventId));
         logAction(req, AUDIT_ACTIONS.EVENT_UPDATED, { eventId, action: 'kiosk_token_revoked' });
         res.json({ success: true, message: 'Token de kiosco revocado' });
     } catch (err) { res.status(500).json({ error: err.message }); }
@@ -899,6 +913,10 @@ router.post('/:id/clone', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, re
             original.qr_color_dark, original.qr_color_light, original.qr_logo_url, original.ticket_bg_url, original.ticket_accent_color,
             original.reg_email_whitelist, original.reg_email_blacklist, original.has_own_db || 1, 0
         );
+
+        // v12.44.854 (auditoría 2026-12-28, C2b): la copia recibe su PROPIO token de kiosco (nunca se hereda el del original)
+        const cloneKioskToken = uuidv4();
+        db.prepare("UPDATE events SET kiosk_token = ? WHERE id = ?").run(cloneKioskToken, newId);
 
         if (original.has_own_db) {
             createEventDatabase(newId);
