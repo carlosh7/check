@@ -6,6 +6,82 @@ Historial detallado y fechado de sesiones. La entrada más reciente va arriba.
 
 ---
 
+## 2026-12-28 — Auditoría integral, Fase 1: integridad de datos (v12.44.856)
+
+Cuatro agentes con archivos dueños (deshacer/rehacer · borrado, conmutador, clonado y calendario ·
+pre-inscripciones · panel) e integración del agente principal, que cruzó cada paquete con la instalación real.
+
+### 1. Qué se cerró
+
+| Hallazgo | Arreglo | Prueba |
+|---|---|---|
+| A1 deshacer roto | restaura el dato real (evento en la maestra, invitados en su base), campo a campo; anota quién; 404/409/403; nunca toca dueño, empresa, base ni clave de kiosco; invalida la caché | `hardening-undo` 13 · API F1 4–4e |
+| A2 borrado a medias | una sola transacción: todo o nada; tablas descubiertas en la base real, hijas antes que padres, hijas con clave foránea, archivo de la base | `hardening-events` 21 · API F1 7, 7b |
+| A3 aprobación de registros (carcasa) | ajuste por evento "Revisión de registros" (apagado), registro pendiente sin QR, pestaña Pre-Reg con listar/aprobar/rechazar | `hardening-prereg` 27 · API F1 6–6k · navegador 4–7e |
+| A4 "Aprobar acceso" sin efecto | método con una sola confirmación y franja "Solicitudes de acceso pendientes" por fin visible en Sistema → Equipo | `app-methods` 14 · navegador 2a–2h |
+| A5 conmutador de base | rutas retiradas (410) y botón "Borrar DB" eliminado del panel | `hardening-events` · API F1 2 · navegador 8 |
+| Botones sin método (≈25) | rol, check-in manual, selector de grupo, PDF, legal, resumen de campaña, cabecera de Configuración… | `app-methods` 14 · page-functions 495/495 |
+| M13 clon a medias | categorías, sesiones, agenda y encuestas con ids nuevos; hereda la configuración; nace con base propia y kiosco propio | `hardening-events` · API F1 5–5e, 6z |
+| M1 calendario en cero | cuenta en la base de cada evento | API F1 3 |
+
+### 2. Hallazgos que aparecieron al ejecutar (no estaban en la auditoría)
+
+- **A19 — borrar un evento dejaba huérfanos sus consentimientos.** El arreglo del agente limpiaba una lista fija de
+  tablas; en producción existe `consent_logs` (registro legal, con datos personales) y no estaba. Encontrado con un
+  inventario de solo lectura del esquema de producción **antes** de publicar. El borrado ahora descubre las tablas.
+- **A20 — "deshacer" cambiaba la base y la pantalla seguía igual** (el detalle del evento sale de caché). Encontrado en la
+  primera ejecución del guion por API contra la instancia real. Las pruebas del agente miraban la base y daban verde.
+- **A21 — el administrador no tenía aviso de pendientes ni botón para aprobarlos**: la franja se pintaba en un contenedor
+  que no existe en ninguna pantalla y con clases que no están en el CSS. Encontrado con el navegador.
+- **M18 — duplicar un evento perdía casi 20 ajustes** (marca, página, gafetes, mapa, pre-inscripción…). Encontrado al
+  comparar las columnas reales con las que copiaba el clon.
+- **M19 — el flujo "plantilla de correo al crear evento" está inerte desde hace versiones** (selector inexistente) → Fase 2.
+- La guía "Usuarios y roles" estaba enlazada sin archivo → creada. Otras dos ("Espacios", "Google Sheets") → Fase 6.
+
+### 3. Evidencia
+
+```
+suite completa (serie, datos locales)   Test Suites: 43 passed, 43 total · Tests: 698 passed, 699 total (1 saltado)   (+77 desde la Fase 0)
+lint                                    0 errores · sintaxis de 23 archivos tocados OK · carga de routers GATE_OK routers=54
+navegador local   (Chrome real, v856)   26 bien · 0 mal    docs/auditoria-2026-12-28/evidencia-fase1/navegador-local-12.44.856.txt
+API local         (v856)                33 PASS · 0 FAIL   …/evidencia-fase1/api-local-12.44.856.txt
+navegador local, regresión Fase 0       20 PASS · 0 FAIL   …/evidencia-fase1/navegador-fase0-local-12.44.856.txt
+API producción, regresión Fase 0        34 PASS · 0 FAIL   …/evidencia-fase1/api-fase0-regresion-produccion-12.44.856.txt
+API producción    (v12.44.856)          33 PASS · 0 FAIL   …/evidencia-fase1/api-produccion-12.44.856.txt
+navegador producción, regresión Fase 0  20 PASS · 0 FAIL   …/evidencia-fase1/navegador-fase0-produccion-12.44.856.txt
+navegador producción (Chrome real)      26 bien · 0 mal    …/evidencia-fase1/navegador-produccion-12.44.856.txt
+borrado en producción con datos reales  2 eventos → 0 tablas con filas de 51 revisadas · consent_logs = 0
+despliegue v856                         ensayo OK (37 archivos) · GATE_OK routers=54 · huellas distintas: 0 · sano ~24 s · errores de arranque: 0
+respaldos en el servidor                ~/check-backups/v12.44.856-20261228-230459 + bases previas (system/backups/predeploy-v12.44.856*)
+producción al cerrar                     v12.44.856 · salud ok · 2 eventos y 3 usuarios (los de siempre) · 0 usuarios de prueba
+```
+
+Nota de transparencia — **error con efecto en producción, corregido y revertido**: en la primera pasada del guion de
+navegador, el clic en "Aprobar acceso" iba a *el primero* de la franja. En producción había dos pendientes (el usuario
+de prueba y la cuenta `e2e-prod@test.local`, administradora pendiente) y se aprobó esta última sin querer. Se detectó en
+el mismo instante, se comprobó el estado real y se devolvió a "pendiente" (1 fila). Esa cuenta no se usó para nada más.
+El guion localiza ahora el botón por id y comprueba que ningún otro usuario cambia de estado (paso 2h: 5 usuarios comparados).
+
+Otros dos errores propios atrapados antes de publicar: un "respaldo" que rompía el orden del borrado (lo atrapó la prueba
+nueva) y una prueba que daba verde sin reproducir el fallo de la caché (rehecha y verificada en rojo sin el arreglo).
+Y dos pruebas antiguas del historial daban por bueno un deshacer que no restauraba nada (invitado inventado): actualizadas.
+
+### 4. Pendiente que deja la Fase 1
+
+- **M16** opción "base de datos independiente" sin efecto → Fase 4. **M19** plantilla de correo al crear evento (inerte) → Fase 2.
+- `consent_logs` se crea fuera de `schema.js` (esquema en varios sitios, M3) → Fase 4.
+- jsPDF, autotable y SweetAlert2 se cargan desde CDN → Fase 3 (M6).
+- Aviso al dueño sin respuesta: la cuenta `e2e-prod@test.local` sigue como ADMIN **pendiente** (se tocó por error durante
+  2 minutos y se devolvió a su estado; decidir si se borra). Los dos eventos existentes siguen sin clave de kiosco.
+
+### 5. Cómo se publicó y validó
+
+Mismo flujo que la Fase 0 (`scripts/qa/README.md`): instancia local → suite y compuerta → navegador y API en local →
+ensayo → commit `5fb9fd4` + etiqueta `v12.44.856` → despliegue con respaldos → API y navegador en producción → limpieza.
+Herramientas nuevas: `validate-api-fase1.js`, `validate-browser-fase1.js`, `qa-state.js` (foto de solo lectura del estado).
+
+---
+
 ## 2026-12-28 — Auditoría integral, Fase 0: dinero, privacidad y acceso (v12.44.854 + v12.44.855)
 
 Plan de 7 fases aprobado por el dueño (informe: `AUDITORIA-2026-12-28.md`, decisiones en §8.0).

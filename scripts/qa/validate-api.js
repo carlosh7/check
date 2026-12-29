@@ -215,7 +215,7 @@ function waitFor(s, ev, ms) {
                 const chk = await req('GET', '/api/events/' + EVENT, { token: A });
                 chk.status === 404 ? ok('12. evento de prueba borrado', 'DELETE ' + d.status) : ko('12. el evento de prueba NO se borró', chk.status);
                 const { execFileSync } = require('child_process');
-                const o = ultimaJson(execFileSync('ssh', ['-o', 'BatchMode=yes', 'contabo', 'sudo -n docker exec -i -e MODE=list-orphans -e EVENT=' + EVENT + ' check-app node -'], { input: fs.readFileSync(path.join(QA_DIR, 'qa-guest.js')), encoding: 'utf8' })); const left = Object.entries(o).filter(([k, n]) => typeof n === 'number' && n > 0 && k !== 'consent_logs');
+                const o = ultimaJson(execFileSync('ssh', ['-o', 'BatchMode=yes', 'contabo', 'sudo -n docker exec -i -e MODE=list-orphans -e EVENT=' + EVENT + ' check-app node -'], { input: fs.readFileSync(path.join(QA_DIR, 'qa-guest.js')), encoding: 'utf8' })); const left = Object.entries(o).filter(([k, n]) => k[0] !== '_' && typeof n === 'number' && n > 0); // v12.44.856: consent_logs incluido (el borrado ya lo limpia); las claves _ son contadores del propio listado
                 left.length === 0 ? ok('12b. sin filas huérfanas del evento en la maestra') : ko('12b. filas huérfanas en la maestra', JSON.stringify(Object.fromEntries(left)));
             }
         } catch (e) { ko('12. limpieza', e.message); }

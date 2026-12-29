@@ -142,39 +142,50 @@ async function enviarRegistro(ctx, email) {
         ajusteInicial = valorAjuste(evento);
 
         // ── 2. aprobar un usuario pendiente desde Staff
+        // OJO (lección de la primera pasada en producción): en la franja puede haber OTROS pendientes que
+        // no son de esta prueba. El botón se localiza SIEMPRE por el id del usuario de prueba, nunca "el
+        // primero", y al final se comprueba que ningún otro usuario cambió de estado.
         const creado = await api('/users', { method: 'POST', body: JSON.stringify({ username: qaUser.email, password: qaUser.pass, display_name: 'QA F1 Pendiente', role: 'PRODUCTOR' }) });
         usuarioCreado = creado.body.userId || null;
+        if (!usuarioCreado) throw new Error('no se pudo crear el usuario de prueba: ' + JSON.stringify(creado.body).slice(0, 120));
         check(creado.ok && creado.body.status === 'PENDING', '2a. un usuario nuevo nace pendiente de aprobación', 'estado ' + creado.body.status);
+        const estadosDe = (res) => { const lista = Array.isArray(res.body) ? res.body : (res.body.data || []); return Object.fromEntries(lista.map(u => [String(u.id), u.status])); };
+        const estadosAntes = estadosDe(await api('/users'));
+        const otrosPendientesAntes = Object.entries(estadosAntes).filter(([id, st]) => st === 'PENDING' && id !== String(usuarioCreado)).length;
         await page.evaluate(() => { App.showView('system'); });
         await page.waitForTimeout(1500);
         await page.locator('#view-system [data-tab="users"]').first().click();
         const franjaVisible = await espera(() => { const s = document.getElementById('pending-requests-section'); return s && !s.classList.contains('hidden'); }, null, 20000);
-        const franja = await page.evaluate((mail) => {
+        const franja = await page.evaluate(([mail, uid]) => {
             const s = document.getElementById('pending-requests-section');
-            const b = s.querySelector('button[data-action="approveUser"]');
+            const b = s.querySelector('button[data-action="approveUser"][data-user-id="' + uid + '"]');
             const r = b ? b.getBoundingClientRect() : null;
-            return { texto: s.innerText, boton: b ? b.innerText.trim() : '', visible: !!(r && r.width > 40 && r.height > 20), hayUsuario: s.innerText.indexOf(mail) > -1 };
-        }, qaUser.email);
-        check(franjaVisible && franja.hayUsuario && /APROBAR ACCESO/i.test(franja.boton), '2b. Staff muestra la franja "Solicitudes de acceso pendientes" con el usuario y su botón', franja.boton + ' · sección visible=' + franjaVisible);
-        check(franja.visible, '2c. el botón "Aprobar acceso" se ve en pantalla', franja.boton);
+            return { texto: s.innerText, boton: b ? b.innerText.trim() : '', visible: !!(r && r.width > 40 && r.height > 20), hayUsuario: s.innerText.indexOf(mail) > -1, botones: s.querySelectorAll('button[data-action="approveUser"]').length };
+        }, [qaUser.email, String(usuarioCreado)]);
+        check(franjaVisible && franja.hayUsuario && /APROBAR ACCESO/i.test(franja.boton), '2b. Staff muestra la franja "Solicitudes de acceso pendientes" con el usuario de prueba y su botón', franja.boton.replace(/\s+/g, ' ') + ' · sección visible=' + franjaVisible + ' · pendientes en la franja: ' + franja.botones + (otrosPendientesAntes ? ' (' + otrosPendientesAntes + ' ya estaban antes de la prueba y no se tocan)' : ''));
+        check(franja.visible, '2c. el botón "Aprobar acceso" se ve en pantalla', franja.boton.replace(/\s+/g, ' '));
         await page.locator('#pending-requests-section').scrollIntoViewIfNeeded();
         await page.screenshot({ path: SHOTS + '/' + TAG + '-f1-staff-pendientes.png' });
         await espiarAvisos();
         const avisosAntes = (await page.evaluate(() => window.__qaSwal.length));
-        const respAprobar = page.waitForResponse(r => r.url().indexOf('/api/users/') > -1 && r.url().indexOf('/status') > -1, { timeout: 30000 });
-        await page.locator('#pending-requests-section button[data-action="approveUser"]').first().click();
+        const respAprobar = page.waitForResponse(r => r.url().indexOf('/api/users/' + usuarioCreado + '/status') > -1, { timeout: 30000 });
+        await page.locator('#pending-requests-section button[data-action="approveUser"][data-user-id="' + usuarioCreado + '"]').click();
         const tituloConf = await confirmarDialogo('confirmar-aprobar');
         const respStat = await respAprobar;
         await esperaSinPopups(8000);
         const avisos = await avisosDesde(avisosAntes);
         const confirmaciones = avisos.filter(a => a.confirmacion);
-        const franjaOculta = await espera(() => document.getElementById('pending-requests-section').classList.contains('hidden'), null, 20000);
+        // la franja se oculta si no quedaba nadie más pendiente; si sí quedaba, el usuario de prueba ya no debe aparecer
+        const franjaTras = await espera((uid) => { const s = document.getElementById('pending-requests-section'); return s.classList.contains('hidden') || !s.querySelector('button[data-action="approveUser"][data-user-id="' + uid + '"]'); }, String(usuarioCreado), 20000);
         const despues = await api('/users');
+        const estadosDespues = estadosDe(despues);
         const fila = (Array.isArray(despues.body) ? despues.body : (despues.body.data || [])).find(u => String(u.id) === String(usuarioCreado));
         check(/confirmar/i.test(tituloConf) && respStat.status() === 200, '2d. "Aprobar acceso" pide UNA confirmación y actualiza el estado', 'HTTP ' + respStat.status() + ' · diálogo "' + tituloConf + '"');
         check(confirmaciones.length === 1 && avisos.some(a => /listo/i.test(a.titulo)), '2e. en total se pide UNA sola confirmación y luego un aviso de cierre (sin segundas confirmaciones)', avisos.map(a => (a.confirmacion ? 'confirmación' : 'aviso') + ' "' + a.titulo + '"').join(' · '));
         check(fila && fila.status === 'APPROVED', '2f. el usuario quedó aprobado en el servidor', 'estado ' + (fila ? fila.status : 'no está en la lista'));
-        check(franjaOculta, '2g. la franja desaparece al no quedar pendientes', franjaOculta ? 'oculta' : 'sigue visible');
+        check(franjaTras, '2g. el usuario de prueba desaparece de la franja de pendientes', otrosPendientesAntes ? ('quedan ' + otrosPendientesAntes + ' pendientes que ya estaban; la franja sigue visible, como corresponde') : 'franja oculta');
+        const cambiaron = Object.keys(estadosAntes).filter(id => id !== String(usuarioCreado) && estadosDespues[id] !== estadosAntes[id]);
+        check(cambiaron.length === 0, '2h. ningún OTRO usuario cambió de estado durante la prueba', cambiaron.length ? ('cambiaron: ' + cambiaron.length) : (Object.keys(estadosAntes).length - 1) + ' usuarios comparados');
 
         // ── 3. cabecera de Configuración
         await page.evaluate(id => App.openEventConfig(id), seed.eventId);

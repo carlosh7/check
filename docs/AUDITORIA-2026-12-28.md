@@ -268,7 +268,7 @@ Nada se cierra sin esa validación.
 | Fase | Versión | Estado | Evidencia |
 |------|---------|--------|-----------|
 | **0 · Dinero y privacidad** | v12.44.854 + v12.44.855 | **CERRADA — validada en producción el 28/12** | API 34/34 · navegador producción 20/20 · suite 621 ✓ · acta en STATUS_HISTORY y en docs/auditoria-2026-12-28/evidencia-fase0/ | `_tests` nuevos: `hardening-*`, `kiosk-token-*` (de 527 a 619 pruebas) |
-| 1 · Integridad de datos | v12.44.856 | **PUBLICADA — validación en vivo:** ver el bloque "Fase 1" de abajo | suite 698 ✓ (43/43) · navegador local 25/25 · API local 33/33 · regresión navegador Fase 0 20/20 |
+| 1 · Integridad de datos | v12.44.856 | **CERRADA — validada en producción el 28/12** | API producción 33/33 · navegador producción 26/26 · regresión Fase 0: API 34/34 y navegador 20/20 · suite 698 ✓ · acta en STATUS_HISTORY y en docs/auditoria-2026-12-28/evidencia-fase1/ |
 | 2 · Correo y cuentas | v12.44.857 | Pendiente (parte de correo ya adelantada en la Fase 0) | — |
 | 3 · Dependencias e infraestructura | v12.44.858 | Pendiente | — |
 | 4 · Esquema, bitácora y frontal | v12.44.859 | Pendiente (+ M16, A15/A16 del esquema) | — |
@@ -318,6 +318,10 @@ respaldos previos, comparación de huellas; validación por API y con navegador 
 | Rutas públicas sin ajuste | `GET /event/:id` ya no entrega las listas de correos permitidos/bloqueados. |
 
 Evidencia en `docs/auditoria-2026-12-28/evidencia-fase1/` (README con el detalle y el resultado en producción).
+
+**Pendiente que la Fase 1 deja anotado:** M16 (opción de base independiente ignorada) y `consent_logs` creado fuera de
+`schema.js` (esquema en varios sitios) → Fase 4; M19 (plantilla de correo al crear evento, inerte) → Fase 2; librerías por
+CDN (jsPDF, autotable, SweetAlert2) → Fase 3; dos guías enlazadas sin archivo ("Espacios", "Google Sheets") → Fase 6.
 
 ### 8.2 Plan original por fases
 

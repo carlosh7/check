@@ -24,5 +24,5 @@ consola:
 [console] Applying inline style violates the following Content Security Policy directive 'style-src  @ https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5:5
 [console] Applying inline style violates the following Content Security Policy directive 'style-src  @ https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5:5
 [console] Applying inline style violates the following Content Security Policy directive 'style-src  @ https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5:5
-[console] Failed to load resource: the server responded with a status of 403 (Forbidden) @ /api/kiosk/0391c308-6766-4af3-b57a-14cdd5890d1c/search?q=ana&kt=67631233-c5e5-4a93-a61f-6e843a4e76f1:0
+[console] Failed to load resource: the server responded with a status of 403 (Forbidden) @ /api/kiosk/0391c308-6766-4af3-b57a-14cdd5890d1c/search?q=ana&kt=<clave-anterior-del-evento-de-prueba>:0
 [console] Failed to load resource: the server responded with a status of 404 (Not Found) @ /api/unsubscribe/00000000-0000-4000-8000-000000000000:0
