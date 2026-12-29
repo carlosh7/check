@@ -64,6 +64,9 @@ aux
 .Capturas/
 *.png
 !public/icon-*.png
+# v12.44.858 (auditoría 2026-12-28, A27): los iconos de los marcadores del mapa (leaflet) viajan con su hoja
+# de estilos, que los refiere por ruta relativa; sin ellos el mapa de la página pública sale con iconos rotos.
+!public/vendor/**/*.png
 *.jpg
 *.jpeg
 *.gif
