@@ -6,6 +6,70 @@ Historial detallado y fechado de sesiones. La entrada más reciente va arriba.
 
 ---
 
+## 2026-12-29 — Auditoría integral, Fase 2: correo y cuentas (v12.44.857)
+
+Cuatro agentes en paralelo con archivos dueños (acceso y registro · encuestas · clientes y Google · pagos) y el
+agente principal integrando, que cruzó cada paquete con la instalación real y **lo probó en navegador**. Commit
+`b8562e9`, etiqueta `v12.44.857`. Evidencia en `docs/auditoria-2026-12-28/evidencia-fase2/`.
+
+### 1. Qué se cerró
+
+| Hallazgo | Arreglo | Prueba |
+|---|---|---|
+| M9 registro sin protección | desafío anti-robots obligatorio (de un solo uso), tope propio de registro (10/h por dirección), interruptor `signup_enabled` con casilla «Permitir solicitar cuenta» en Equipo (solo ADMIN), estado público `GET /api/signup/status` | `hardening-auth` 11 · API F2 1–1h · navegador A1–B5 |
+| M10 acceso que delata | mismo mensaje con y sin cuenta; estado de la cuenta solo tras contraseña correcta; bloqueo por cuenta tras 8 fallos (15 min); código 2FA de un solo uso; cierre de sesión auditado como LOGOUT; recuperación con respuesta uniforme; fuera el log «Password match» | `hardening-auth` 11 · API F2 2, 2b, 10 |
+| M11 límite de la API por clave | el cubo es la dirección del cliente (rotar `x-api-key` no reinicia); techo configurable; el estado de los límites vuelve a mostrar los techos | `hardening-rate-limit` 5 · API F2 3, 3b |
+| R2 encuestas | quien no tiene acceso al evento recibe 403 en las 10 rutas por id; ids mal formados 400, inexistentes 404; la respuesta pública se escribe en la base del evento (antes 500) y las lecturas unen las dos bases | `hardening-surveys` 37 · API F2 5 |
+| R2 clientes | mismo filtro que el listado en todas las rutas por id (404 si no es visible) | `hardening-clients-google` 17 · API F2 6 |
+| R2 Google | cuentas de una empresa solo para sus miembros; un evento solo se vincula a cuenta propia o de sus empresas; arreglo del «Token expirado» (buscaba la cuenta con el id del evento) | `hardening-clients-google` 17 · API F2 7 |
+| R2 pagos | checkout anterior respeta el aforo; tope en checkout y en cupón; una sola transacción pendiente por comprador; aviso de Stripe todo o nada entre las dos bases; transacciones y recibos solo con acceso al evento | `hardening-payments` 19 · API F2 8 |
+
+### 2. Hallazgos que aparecieron al ejecutar (no estaban en la auditoría)
+
+| ID | Hallazgo | Arreglo |
+|---|---|---|
+| **A22 (crítico)** | **Lo público bajo `/api/events` pedía sesión en producción desde la v12.44.848 (25-nov)**: cupón del registro, formulario previo, inicio del pago con tarjeta, ver y responder encuestas, sugerencias. Dos routers montados antes pedían sesión para todo el prefijo | Guardia compartido `src/middleware/event-public-routes.js` (sesión para todo salvo 9 rutas públicas); `hardening-public-event-routes` 21 con el montaje real; confirmado en producción antes (401) y después (200) |
+| — | **«Solicitar acceso» no servía desde la pantalla**: identificador equivocado del formulario de acceso (dos tarjetas apiladas), `data-act="block"` anulaba casillas, selectores y enlaces (la de términos nunca se marcaba), y el servidor exige el nombre que el formulario no enviaba (400 siempre) | Corregido y visto en navegador (local 18/18; producción 17/18 en el listado, ver §3) |
+| — | Quien crea o importa un cliente no quedaba asignado y no lo veía | El creador queda asignado · `hardening-fase2-integracion` 4/4 |
+| — | Se podía crear un cliente dentro de una empresa ajena | 403 |
+| — | El sorteo «poblar desde encuesta» se quedaría sin respuestas nuevas | Lee las dos bases |
+| — | La casilla de registro disparaba tres avisos y tres guardados por clic | Enlazada a «change»; el patrón general queda para la Fase 4 |
+
+### 3. Evidencia
+
+- Local: suite **50/50 · 812 pruebas ✓** (+114); lint 0 errores; 54 routers; API F2 **38/38**; navegador F2 **18/18**;
+  regresión local API F1 33/33, navegador F0 20/20 y F1 26/26.
+- Producción (una pasada de cada guion por los topes): regresión API F0 **34/34**, API F1 **33/33**, navegador F0 **20/20**,
+  navegador F1 **26/26**; nuevos API F2 **38/38**, navegador F2 **17 bien · 1 mal en el listado** — el «mal» es el aviso de
+  consola por el 400 que la propia prueba provoca; una pasada aparte sin registros da **consola 7/7 con 0 errores propios**.
+- Limpieza: evento y dos usuarios de prueba borrados; 0 filas en 51 tablas; foto final idéntica a la previa; salud ok.
+- **NO VERIFICADO:** pago real con Stripe y cuentas reales de Google (simulados en pruebas).
+
+### 4. Pendiente que deja la Fase 2
+
+- M19 (plantilla de correo al crear evento, inerte): **decidido no tocar código**; se documenta y se retira o reconecta en la Fase 4.
+- Tope de acceso compartido: 5 por minuto y 50 por 15 minutos **entre entrar, registrarse y consultar el estado**, por
+  dirección; en una oficina con salida única puede molestar → valorar en la Fase 4.
+- La delegación de eventos del panel ejecuta una acción enlazada por cada tipo de evento (una casilla salta tres veces por clic) → Fase 4.
+- El conmutador «mostrar legales en el acceso» (`check-show-legal-login`) no existe en ninguna pantalla → Fase 4.
+- Aviso «Redis set error … got undefined» en la bitácora local → revisar en la Fase 4.
+- La API por clave (`/api/v1`) es de administrador: solo ADMIN crea claves; anotado en la guía.
+
+### 5. Cómo se publicó y validó
+
+`node scripts/bump-version.js` (856 → 857, 151 referencias) más `i18n.js` y `app-theme.js` a mano → suite completa →
+`git commit` + `tag v12.44.857` + push → `scripts/qa/deploy.sh 12.44.856 12.44.857 --dry-run` → real (39 archivos,
+huellas idénticas, contenedor sano a los 54 s, 0 errores de arranque) → guiones en producción en este orden: API F0,
+API F1, navegador F0, navegador F1, API F2, navegador F2 → limpieza → foto final.
+
+Errores propios de esta fase, todos sin efecto en datos: variables sin exportar y semilla incompleta al preparar la
+prueba en producción (dos guiones arrancaron con token vacío y se repitieron), clave de kiosco guardada con un trozo
+de JSON, y un patrón de borrado demasiado ancho que se llevó los listados de resultados del guion API F2 (la salida
+queda transcripta en la evidencia). Dos agentes usaron `git stash` para comparar «sin mi cambio» mientras los demás
+escribían en el mismo árbol: no dañó nada, pero queda prohibido en el README de `scripts/qa/`.
+
+---
+
 ## 2026-12-28 — Auditoría integral, Fase 1: integridad de datos (v12.44.856)
 
 Cuatro agentes con archivos dueños (deshacer/rehacer · borrado, conmutador, clonado y calendario ·

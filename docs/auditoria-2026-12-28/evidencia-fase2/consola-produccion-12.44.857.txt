@@ -1,0 +1,10 @@
+# Consola del navegador en producción SIN hacer registros — pasada corta tras el guion completo (v12.44.857)
+# Comando: node consola-prod.js   (guion aparte: pantalla de acceso, panel como administrador de prueba, Usuarios y las dos páginas públicas)
+✅ 1. la pantalla de acceso y el formulario de solicitud cargan (desafío incluido)
+✅ 2. acceso del administrador por el formulario
+✅ 3. el administrador ve la casilla «Permitir solicitar cuenta»
+✅ 4. registro público: formulario previo HTTP 200
+✅ 5. encuesta pública: preguntas HTTP 200
+✅ 6. ninguna petición pública recibió «Token requerido»
+✅ 7. consola sin errores de la aplicación (quedan fuera los avisos de estilo de sweetalert2 y el contador de Cloudflare) — (12 avisos en total, 0 propios)
+==== consola en producción: 7 bien, 0 mal ====

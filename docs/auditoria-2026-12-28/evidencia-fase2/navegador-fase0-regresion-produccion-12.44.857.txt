@@ -1,0 +1,20 @@
+✅ 1. acceso por el formulario; el panel muestra la versión — V12.44.857
+✅ 2. la tarjeta de Kiosco muestra el enlace con la clave del evento
+✅ 2b. sin aviso ámbar (el evento tiene clave)
+✅ 2c. la tarjeta se ve en la pantalla de Ajustes
+✅ 3. copiar deja el enlace del kiosco en el portapapeles
+✅ 4. renovar clave cambia el enlace en la tarjeta
+✅ 4b. el detalle del evento entrega la clave nueva al instante
+✅ 4c. la clave anterior ya no abre el kiosco y la nueva sí — 403 / 200
+✅ 5. el kiosco abre con el enlace nuevo y la búsqueda responde — 200
+✅ 6. Promociones: el botón 🔑 copia el enlace de edición con clave
+✅ 7. Quiz: el botón 🔑 copia el enlace de edición con clave
+✅ 8. el quiz abierto SIN clave muestra "este enlace no permite editar"
+✅ 9. el quiz abierto CON clave carga el editor — nombre="QA UI quiz"
+✅ 9b. el editor por enlace recibe cuál es la respuesta correcta — 4:true,5:false
+✅ 10. registro público COMPLETO en evento sin edad mínima (antes pedía una edad invisible) — diálogos: []
+✅ 10b. con edad mínima el campo aparece, es obligatorio y sin él no se registra — diálogos: []
+✅ 10c. con edad mínima, declarando la edad el registro pasa
+✅ 10d. evento de pago: el formulario avisa y no envía sin entradas — Este evento requiere pago, pero todavía no tiene entradas a la venta. Avísale al organizador.
+✅ 11. enlace de baja con token inválido → 404 (antes 500) — 404
+✅ 12. consola del navegador sin errores de la aplicación (quedan fuera los avisos de estilo de sweetalert2, el contador de Cloudflare y las dos peticiones rechazadas a propósito) — 10 avisos externos vistos

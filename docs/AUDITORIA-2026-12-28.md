@@ -247,6 +247,20 @@ positivo), `processGuestCheckin`, `saveEventFull`, `saveEventWithTemplate`,
 
 ---
 
+### 🆕 Hallazgos que aparecieron al ejecutar la Fase 2 (29/12)
+
+Todos salieron de **probar sin token**, con el **montaje real del servidor** y **en navegador**.
+
+| ID | Sev | Hallazgo | Cómo apareció | Estado |
+|----|-----|----------|---------------|--------|
+| **A22** | **Crítico** | **Lo público bajo `/api/events` respondía «Token requerido» en producción desde la v12.44.848 (25-nov):** cupón del registro público, formulario previo, inicio del pago con tarjeta, ver y responder encuestas, sugerencias. El router de eventos (v12.44.848) y el de pre-inscripciones (v12.44.856) se montan primero en ese prefijo y pedían sesión para todo lo que pasa por él; las rutas públicas de otros routers quedaban detrás | El guion de API pidió una ruta pública sin token: 401. Confirmado con `curl` en producción (6 rutas en 401) | ✅ Guardia compartido `src/middleware/event-public-routes.js`: sesión para todo salvo una lista explícita de 9 rutas. Prueba con el montaje real (21; sin el arreglo fallan las 9 públicas). En producción: 6/6 atienden al visitante |
+| — | Alto | **«Solicitar acceso» no servía desde la pantalla**, aunque sus pruebas por API pasaran: el formulario de acceso es `#form-login` y el código buscaba `#login-form` (nunca se ocultaba: dos tarjetas apiladas); `data-act="block"` cancelaba el clic en casillas, selectores y enlaces (la casilla de términos no se marcaba, y los enlaces a Términos no se abrían); el servidor exige `display_name` y el formulario no lo pedía ni enviaba (400 siempre) | Primera pasada en navegador real | ✅ Identificador corregido en 5 sitios; `block` deja pasar controles, etiquetas, enlaces y botones; campo «Nombre completo»; una sola tarjeta |
+| — | Medio | Quien crea o importa un cliente no quedaba asignado y no lo veía en su lista (y desde esta fase tampoco podría editarlo) | Cruzar clientes con el listado | ✅ Creador asignado; `hardening-fase2-integracion` 4/4 |
+| — | Medio | Se podía crear un cliente dentro de una empresa ajena | Informe del paquete de clientes | ✅ 403 |
+| — | Medio | El sorteo «poblar desde encuesta» se quedaría sin las respuestas nuevas al moverlas a la base del evento | Informe del paquete de encuestas | ✅ Lee las dos bases |
+| — | Bajo | La casilla de registro disparaba tres avisos y tres guardados por clic (la delegación ejecuta la acción por `click`, `input` y `change`) | Se vio en el navegador | ✅ Esa casilla, enlazada a «change». El patrón general → Fase 4 |
+| — | Bajo | `getRateLimitStatus()` devolvía los techos vacíos (express-rate-limit 7 ya no expone `.max`) | Al probar M11 | ✅ Corregido |
+
 ## 8. Plan de arreglo propuesto (aprobado por el dueño el 28/12)
 
 Cada fase: arreglo + test de regresión → bump del último dígito → commit + tag + push →
@@ -269,7 +283,7 @@ Nada se cierra sin esa validación.
 |------|---------|--------|-----------|
 | **0 · Dinero y privacidad** | v12.44.854 + v12.44.855 | **CERRADA — validada en producción el 28/12** | API 34/34 · navegador producción 20/20 · suite 621 ✓ · acta en STATUS_HISTORY y en docs/auditoria-2026-12-28/evidencia-fase0/ | `_tests` nuevos: `hardening-*`, `kiosk-token-*` (de 527 a 619 pruebas) |
 | 1 · Integridad de datos | v12.44.856 | **CERRADA — validada en producción el 28/12** | API producción 33/33 · navegador producción 26/26 · regresión Fase 0: API 34/34 y navegador 20/20 · suite 698 ✓ · acta en STATUS_HISTORY y en docs/auditoria-2026-12-28/evidencia-fase1/ |
-| 2 · Correo y cuentas | v12.44.857 | Pendiente (parte de correo ya adelantada en la Fase 0) | — |
+| 2 · Correo y cuentas | v12.44.857 | **CERRADA — validada en producción el 29/12** | Regresión en producción: API F0 34/34, API F1 33/33, navegador F0 20/20 y F1 26/26 · nuevos: API F2 38/38, navegador F2 17/18 en el listado (el «mal» es un aviso que la prueba provoca; pasada de consola 7/7) · rutas públicas sin sesión 6/6 · suite 812 ✓ · acta en STATUS_HISTORY y en docs/auditoria-2026-12-28/evidencia-fase2/ · Stripe y Google reales NO verificados | `_tests` nuevos: `hardening-{auth,surveys,clients-google,payments,rate-limit,fase2-integracion,public-event-routes}` (de 698 a 812) |
 | 3 · Dependencias e infraestructura | v12.44.858 | Pendiente | — |
 | 4 · Esquema, bitácora y frontal | v12.44.859 | Pendiente (+ M16, A15/A16 del esquema) | — |
 | 5 · Respaldo fuera del servidor | v12.44.860 | Pendiente | — |
@@ -322,6 +336,24 @@ Evidencia en `docs/auditoria-2026-12-28/evidencia-fase1/` (README con el detalle
 **Pendiente que la Fase 1 deja anotado:** M16 (opción de base independiente ignorada) y `consent_logs` creado fuera de
 `schema.js` (esquema en varios sitios) → Fase 4; M19 (plantilla de correo al crear evento, inerte) → Fase 2; librerías por
 CDN (jsPDF, autotable, SweetAlert2) → Fase 3; dos guías enlazadas sin archivo ("Espacios", "Google Sheets") → Fase 6.
+
+**Qué cierra la Fase 2 (v12.44.857) — correo y cuentas:**
+
+| Hallazgo | Arreglo |
+|---|---|
+| M9 registro sin protección | Desafío anti-robots obligatorio y de un solo uso; tope propio de registro; interruptor `signup_enabled` con casilla en Equipo (solo ADMIN); «Solicitar acceso» funciona de verdad desde la pantalla (campo Nombre, una sola tarjeta, clics en casillas y enlaces) |
+| M10 acceso que delata cuentas | Mismo mensaje con y sin cuenta; estado solo tras contraseña correcta; bloqueo por cuenta tras 8 fallos; código 2FA de un solo uso; cierre de sesión auditado; recuperación uniforme; sin log de contraseñas |
+| M11 límite de la API por clave | Cubo por dirección del cliente; techo configurable; estado de los límites arreglado |
+| R2 encuestas · clientes · Google · pagos | Quien no tiene acceso al evento o al cliente recibe 403/404 en todas las rutas por id; respuesta pública de encuesta en la base del evento; checkout anterior respeta el aforo; aviso de Stripe todo o nada; topes en checkout y cupón |
+| **A22 (nuevo, crítico)** | Lo público bajo `/api/events` pedía sesión en producción desde el 25-nov (cupón, formulario previo, pago con tarjeta, encuestas): guardia compartido `src/middleware/event-public-routes.js` |
+
+Evidencia en `docs/auditoria-2026-12-28/evidencia-fase2/` (README con el detalle y el resultado en producción).
+
+**Pendiente que la Fase 2 deja anotado:** M19 (decidido no tocar código; se retira o reconecta en la Fase 4); tope de acceso
+compartido entre entrar, registrarse y consultar el estado (5/min y 50/15 min por dirección) → valorar en la Fase 4; la
+delegación de eventos del panel dispara una acción por cada tipo de evento (casillas que saltan tres veces) → Fase 4; el
+conmutador «mostrar legales en el acceso» no existe en ninguna pantalla → Fase 4; **Stripe real y Google real no verificados**
+(pruebas con simuladores).
 
 ### 8.2 Plan original por fases
 

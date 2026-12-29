@@ -1,0 +1,33 @@
+PASS 0. versión servida — 12.44.856
+PASS 1. evento de prueba con 3 asistentes, 2 categorías, 2 sesiones y 1 encuesta
+PASS 2. crear/borrar la base del evento responde 410 (retirado)
+PASS 2b. los asistentes siguen intactos tras el intento
+PASS 3. el calendario cuenta los asistentes de la base del evento — guest_count=3
+PASS 4. renombrar el evento deja constancia en el historial — cambios=1
+PASS 4b. quien no es dueño no puede deshacer — 403
+PASS 4c. deshacer restaura el nombre anterior
+PASS 4d. no se puede deshacer dos veces lo mismo — 409
+PASS 4e. rehacer vuelve al nombre nuevo
+PASS 5. la copia trae sus 2 categorías con ids propios
+PASS 5b. los 3 asistentes copiados apuntan a categorías de la copia
+PASS 5c. la copia trae las 2 sesiones de la agenda
+PASS 5d. la copia trae la encuesta
+PASS 5e. la encuesta copiada trae sus 2 preguntas
+PASS 6. el ajuste de pre-inscripción viene apagado
+PASS 6b. apagado: el registro entra directo como hoy
+PASS 6c. encender el ajuste se guarda
+PASS 6d. encendido: el registro queda pendiente de aprobación — 201
+PASS 6e. el pendiente NO aparece como asistente
+PASS 6f. repetir el correo pendiente → 409
+PASS 6g. quien no es dueño no ve las pre-inscripciones — 403
+PASS 6h. listar pendientes — pendientes=1
+PASS 6i. aprobar crea el asistente con su código QR
+PASS 6j. aprobar dos veces → 409
+PASS 6k. rechazar deja la pre-inscripción en rechazadas
+PASS 6z. la copia hereda el ajuste de pre-inscripción y recibe clave de kiosco propia
+PASS 7. evento de prueba borrado — e633144a… DELETE 200
+PASS 7. evento de prueba borrado — 14e93476… DELETE 200
+PASS 7. evento de prueba borrado — 41ca1b1c… DELETE 200
+PASS 7b. sin filas del evento en ninguna de las tablas de la maestra — e633144a… 51 tablas revisadas
+PASS 7b. sin filas del evento en ninguna de las tablas de la maestra — 14e93476… 51 tablas revisadas
+PASS 7b. sin filas del evento en ninguna de las tablas de la maestra — 41ca1b1c… 51 tablas revisadas

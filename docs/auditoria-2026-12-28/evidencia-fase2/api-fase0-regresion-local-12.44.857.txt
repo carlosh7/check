@@ -1,0 +1,34 @@
+✅ 0. versión servida — 12.44.856
+✅ 0b. index.html carga ?v=12.44.856
+✅ 1. health/full anónimo sin detalle (503) — campos: status,timestamp
+✅ 2. health/full ADMIN con detalle — bd=connected cifrado=ok
+✅ 3. evento nuevo trae token de kiosco — 9058856e…
+✅ 3b. renovar clave → el detalle entrega la nueva al instante
+✅ 3c. la clave anterior ya no abre el kiosco — 403
+✅ 3d. usuario ajeno no renueva la clave — 403
+✅ 3e. kiosco sin clave rechazado — 403
+✅ 4. registro SIN pagar rechazado en evento de pago — 400 {"success":false,"payment_required":true,"error":"Este evento requiere pago. Completa el pago desde el formulario de registro."}
+✅ 4b. sin categoría tampoco entra
+✅ 5. email inválido rechazado — {"success":false,"error":"Datos inválidos","errors":["email: Email inválido"]}
+✅ 5b. evento INACTIVE no acepta registros — {"success":false,"error":"El registro para este evento no está abierto"}
+✅ 6. ranking anónimo rechazado (evento con token) — 401
+✅ 6b. ranking con token de kiosco → 200
+✅ 7. token QR de asistente solo en BD de evento — 200
+✅ 7b. check-in de kiosco sobre asistente de la BD del evento
+✅ 8. premios SIN clave rechazados — 403 {"error":"Se necesita la clave de edición de este enlace"}
+✅ 8b. enlace de edición para quien tiene sesión — http://127.0.0.1:3999/2535c78e-240d-4549-9359-711e89dfec7c/fortuna/9a8f5dec-a668-4b85-ba19-7a4b453943d0?k=…
+✅ 8c. con la clave sí se guardan los premios
+✅ 8d. PRODUCTOR ajeno al evento no edita — 403
+✅ 8e. PRODUCTOR ajeno no obtiene el enlace — 403
+✅ 8f. la ruta pública del quiz NO entrega la respuesta correcta
+✅ 8g. editor del quiz sin clave → 403 — 403
+✅ 8h. editor del quiz con clave (cabecera x-edit-key) carga la respuesta correcta
+✅ 8i. guardar desde el enlace con la clave conserva la respuesta correcta
+✅ 9. subir foto a evento ajeno rechazado — 403
+❌ validación interrumpida — fetch failed
+✅ 11. socket anónimo no entra a sala de evento — {"error":"Se requiere iniciar sesión"}
+✅ 11b. socket de usuario ajeno no entra a la sala — {"error":"No tienes acceso a este evento"}
+✅ 11c. ADMIN con acceso entra a la sala (sin emisión en vivo: ya estaba marcado)
+✅ 12. evento de prueba borrado — DELETE 200
+✅ 12b. sin filas huérfanas del evento en la maestra
+━━ RESULTADO: 32 PASS · 1 FAIL ━━

@@ -109,10 +109,16 @@ async function login(ctx, email, pass) {
     }
 }
 const api = (ruta, opciones) => page.evaluate(async ([p, o]) => { const r = await App.fetchAPI(p, o); return { ok: !(r && r.success === false), body: r }; }, [ruta, opciones || {}]);
+// Va a Sistema → Equipo. Se espera a que la pantalla se asiente y a que la pestaña sea visible; si el clic
+// no entra en 10 s (en producción la fila de pestañas entra con una animación), se llama a lo mismo que hace el botón.
 async function irAUsuarios() {
     await page.evaluate(() => { App.showView('system'); });
-    await page.waitForTimeout(1500);
-    await page.locator('#view-system [data-tab="users"]').first().click();
+    await page.waitForTimeout(2500);
+    const hay = await espera(() => { const b = document.querySelector('#view-system [data-tab="users"]'); const r = b && b.getBoundingClientRect(); return !!(r && r.width > 10 && r.height > 10); }, null, 20000);
+    if (!hay) throw new Error('la pestaña Equipo no aparece en Sistema');
+    try { await page.locator('#view-system [data-tab="users"]').first().click({ timeout: 10000 }); }
+    catch (_) { await page.evaluate(() => { App.switchSystemTab('users'); }); }
+    await espera(() => { const c = document.getElementById('sys-content-users'); return !!(c && !c.classList.contains('hidden')); }, null, 20000);
     await page.waitForTimeout(1500);
 }
 
@@ -223,7 +229,7 @@ async function irAUsuarios() {
         // Errores de consola. Quedan fuera los ajenos a esta versión (estilos en línea de sweetalert2 desde CDN y el
         // contador de Cloudflare): se resuelven en la Fase 3, al alojar la librería.
         // También queda fuera el 400 de /api/signup que el propio guion provoca en A5 (desafío mal resuelto a propósito).
-        const externos = /favicon|ERR_BLOCKED_BY_CLIENT|net::ERR_|sourcemap|Applying inline style violates|cloudflareinsights|Executing inline script violates|cdn-cgi|beacon|status of 400 \(Bad Request\) @ \/api\/signup:/i;
+        const externos = /favicon|ERR_BLOCKED_BY_CLIENT|net::ERR_|sourcemap|Applying inline style violates|cloudflareinsights|Executing inline script violates|cdn-cgi|beacon|status of 400 \([^)]*\) @ \/api\/signup:/i;
         const propios = errors.filter(x => !externos.test(x));
         check(propios.length === 0, 'D1. consola del navegador sin errores de la aplicación (quedan fuera los avisos de estilo de sweetalert2 y el contador de Cloudflare)', errors.length ? '(' + errors.length + ' avisos en total, ' + propios.length + ' propios)' : '');
         if (propios.length) console.log(propios.slice(0, 8).join('\n'));

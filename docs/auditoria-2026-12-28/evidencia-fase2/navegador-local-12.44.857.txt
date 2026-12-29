@@ -1,0 +1,19 @@
+PASS A1. la pantalla de acceso ofrece «¿No tienes cuenta? Solicitar acceso»
+PASS A2. el formulario de solicitud trae el desafío anti-robots — «3 × 7»
+PASS A3. al pedir una cuenta se muestra SOLO la tarjeta «Solicitar Cuenta» (antes quedaban las dos tarjetas apiladas) — títulos visibles: Solicitar Cuenta
+PASS A4. sin resolver el desafío el navegador no deja enviar (campo obligatorio) y el formulario sigue en pantalla — aviso del navegador: «Completa este campo»
+PASS A5. con el desafío mal resuelto: el servidor rechaza (400), avisa y el formulario sigue ahí — HTTP 400 {"success":false,"captcha_failed":true,"error":"Verificación anti-robots inválida o expira · avisos: Error
+PASS A6. tras el fallo la pregunta se renueva y el campo de respuesta se vacía — «3 × 7» → «8 × 10»
+PASS A7. con el desafío bien resuelto: «Solicitud enviada» y vuelve la tarjeta de acceso — HTTP 200 {"success":true,"message":"Solicitud enviada. Un administrador debe aprobar tu acceso."} · avisos: ✓ Solicitud enviada
+PASS B1. la solicitud creó un usuario pendiente de aprobación (y nace como productor, nunca administrador) — estado PENDING · rol PRODUCTOR · nombre QA Solicitante
+PASS B2. Usuarios muestra la casilla «Permitir solicitar cuenta», encendida por defecto — marcada=true
+PASS B3. al quitar la casilla el registro queda apagado y el panel lo avisa UNA vez — 1 aviso(s): Registro cerrado
+PASS B4. al marcarla de nuevo el registro vuelve a quedar abierto
+PASS B5. con el registro apagado, al pedir «Solicitar acceso» se oculta la opción y se explica por qué — Registro desactivado
+PASS C1. el registro público carga su formulario previo sin sesión (antes: «Token requerido») — HTTP 200
+PASS C2. la encuesta pública carga sus preguntas sin sesión — HTTP 200
+PASS C3. ninguna petición de las páginas públicas recibió «Token requerido»
+PASS B6. un productor no ve la casilla del registro — oculta=true
+PASS D1. consola del navegador sin errores de la aplicación (quedan fuera los avisos de estilo de sweetalert2 y el contador de Cloudflare) — (17 avisos en total, 0 propios)
+PASS E1. limpieza: usuario de prueba borrado y registro encendido — enabled=true · quedan=0
+==== RESULTADO navegador Fase 2 [local] 12.44.856: 18 bien, 0 mal ====

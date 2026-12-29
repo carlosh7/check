@@ -1,0 +1,47 @@
+# API, Fase 2 en PRODUCCIÓN — v12.44.857 (2026-12-29)
+# Comando: BASE=https://chek.smarteventos.co EXPECT=12.44.857 ADMIN_TOKEN=… PROD_TOKEN=… node scripts/qa/validate-api-fase2.js
+# (tokens de dos usuarios de prueba qa-f2-…@test.local, creados para la validación y borrados al final)
+#
+# NOTA DE HONESTIDAD: el listado completo con el texto de cada comprobación se perdió — al limpiar temporales se
+# borró con un patrón demasiado ancho el archivo scripts/qa/results-api-fase2-12.44.857-….txt. Lo que queda abajo es
+# la salida del terminal tal como se capturó en el momento (identificador de cada comprobación y resultado), más la
+# línea final que escribe el guion. El texto completo de cada comprobación, con el mismo guion y el mismo código, está
+# en api-local-12.44.857.txt. No se repitió en producción porque el tope de 10 registros por hora ya iba en 9 de 10.
+#
+# Salida del terminal (resumida: ✅/❌ + identificador):
+✅ 0 ✅ 1 ✅ 1b ✅ 1c ✅ 1d ✅ 1e ✅ 1f ✅ 1g ✅ 1h ✅ 2 ✅ 2b ✅ 3 ✅ 3b ✅ 3c ✅ 3z ✅ 4 ✅ 5 ✅ 5b ✅ 5c ✅ 5d ✅ 5e ✅ 5f ✅ 6 ✅ 6b ✅ 6c ✅ 6d ✅ 6e ✅ 7 ✅ 7b ✅ 7c ✅ 8 ✅ 8b ✅ 8c
+✅ 8d ✅ 9 ✅ 10 ✅ 10b ✅ 11    registro al terminar: {"enabled":true,"captcha_required":true}
+━━ RESULTADO FASE 2: 38 PASS · 0 FAIL ━━
+--- fallos de esta corrida ---
+(scripts/qa/results-api-fase2-12.44.857-1798575397248.txt)
+(ninguno)
+
+# La comprobación 2b (bloqueo por cuenta) se ejecutó con el umbral real de producción (8 fallos en dos tandas,
+# separadas por un minuto por el tope de 5 accesos por minuto) y con una cuenta inventada.
+
+# ── Rutas públicas sin sesión, antes y después del despliegue (curl, sin cabecera de autorización) ──
+# ANTES (v12.44.856, mismo día, minutos antes de desplegar) — las seis respondían «Token requerido»:
+#   GET  /api/events/<uuid>/public/registration-form   → HTTP 401 {"error":"Token requerido. Usa Authorization: Bearer <token>"}
+#   POST /api/events/<uuid>/checkout-session           → HTTP 401 {"error":"Token requerido. Usa Authorization: Bearer <token>"}
+#   GET  /api/events/<uuid>/surveys                    → HTTP 401 {"error":"Token requerido. Usa Authorization: Bearer <token>"}
+#   GET  /api/events/public/<uuid>                     → HTTP 401 {"error":"Token requerido. Usa Authorization: Bearer <token>"}
+#   POST /api/events/<uuid>/coupons/validate           → HTTP 401 {"error":"Token requerido. Usa Authorization: Bearer <token>"}
+#   POST /api/events/public/<uuid>/response            → HTTP 401 {"error":"Token requerido. Usa Authorization: Bearer <token>"}
+# DESPUÉS (v12.44.857, tras el despliegue):
+GET  /api/events/11111111-2222-4333-8444-555555555555/public/registration-form      → HTTP 200 {"fields":[],"plusOneQuota":0}
+POST /api/events/11111111-2222-4333-8444-555555555555/checkout-session              → HTTP 404 {"error":"Evento no encontrado"}
+GET  /api/events/11111111-2222-4333-8444-555555555555/surveys                       → HTTP 200 []
+GET  /api/events/public/11111111-2222-4333-8444-555555555555                        → HTTP 404 {"error":"Encuesta no encontrada"}
+POST /api/events/11111111-2222-4333-8444-555555555555/coupons/validate              → HTTP 200 {"valid":false,"error":"Código requerido"}
+GET  /api/events/11111111-2222-4333-8444-555555555555                               → HTTP 401 {"error":"Token requerido. Usa Authorization: Bearer <token>"}   (protegida: sigue exigiendo sesión)
+GET  /api/events                                                                    → HTTP 401 {"error":"Token requerido. Usa Authorization: Bearer <token>"}   (protegida: sigue exigiendo sesión)
+{"status":"ok","timestamp":"2026-12-29T20:03:03.479Z"}
+{"version":"12.44.857"}
+
+# ── Estado final (qa-state.js, solo lectura), tras borrar el evento y los dos usuarios de prueba ──
+{"version":"12.44.857","eventos":[{"id":"d77eb0e3","nombre":"Matrimonio de cami","estado":"ACTIVE","base_propia":1,"kiosco":false},{"id":"8545ec0a","nombre":"TEST-PROMOS-834","estado":"ACTIVE","base_propia":0,"kiosco":false}],"usuarios":["ADMIN:APPROVED=1","ADMIN:PENDING=1","PRODUCTOR:APPROVED=1"],"usuarios_pendientes":1,"usuarios_qa":[]}
+{"enabled":true,"captcha_required":true}
+{"status":"ok","timestamp":"2026-12-29T20:23:18.643Z"}
+{"version":"12.44.857"}
+# Evento de prueba borrado: DELETE HTTP 200, GET HTTP 404; filas suyas en la maestra: 0 en 51 tablas.
+# Usuarios de prueba borrados: {"deleted":1} y {"deleted":1}.
