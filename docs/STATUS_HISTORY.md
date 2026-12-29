@@ -6,6 +6,69 @@ Historial detallado y fechado de sesiones. La entrada más reciente va arriba.
 
 ---
 
+## 2026-12-28 — Auditoría integral, Fase 0: dinero, privacidad y acceso (v12.44.854 + v12.44.855)
+
+Plan de 7 fases aprobado por el dueño (informe: `AUDITORIA-2026-12-28.md`, decisiones en §8.0).
+Trabajo repartido en 7 agentes (archivos dueños sin solapes) e integrado por el agente principal.
+
+### 1. Qué se cerró
+
+| Hallazgo | Arreglo | Prueba |
+|---|---|---|
+| C1 evasión de pago | el servidor rechaza el registro sin pagar; el formulario avisa | API 4, 4b · navegador 10d |
+| C2 asistentes sin sesión | ranking y pantallas con credencial; salud con detalle solo para ADMIN; clave de kiosco por evento + tarjeta en Ajustes | API 1, 2, 3–3e, 6, 6b · navegador 2–5 |
+| C3 premios reescribibles por enlace | enlace de edición con clave (🔑) en las 4 promociones y el quiz; el enlace de juego solo juega | API 8–8i · navegador 6–9b |
+| **C5 (nuevo) registro bloqueado por edad invisible** | la edad solo se exige si el evento tiene mínima | navegador 10, 10b, 10c |
+| A6, A7, A8 | sockets por evento, IP real, álbum con acceso y cuota | `socket.integration` 9/9, `hardening-album`, `hardening-public` |
+| A9 / R1 correo | destinatarios de la base del evento, dueño en listados y altas, escape de variables, pie legal, pausa/reanudar | `hardening-email` 14 |
+| A11, A12, A13 | registro validado, búsqueda en la base correcta, baja con confirmación | API 5, 5b, 7, 7b, 10, 10b |
+| R1 invitados e importación | 15 rutas con acceso; exportación filtrada; CSV | `hardening-guests-access` 20 |
+| R2 `/stats/:eventId` | exige acceso al evento | suite |
+| A15, A16, A17, A18, M15, M17 (nuevos) | véase §2 del informe | `kiosk-token` 9, API 3b, 7, 7b, 11 |
+
+### 2. Hallazgos que aparecieron al ejecutar (no estaban en la auditoría)
+
+- **C5 — el registro público no se podía completar en eventos sin edad mínima** (desde la v12.44.820). Reproducido en producción
+  **antes** del arreglo: campo de edad no visible, diálogo "Debes declarar tu edad para registrarte en este evento", 0 llamadas al servidor.
+- **A16 — las bases de evento antiguas no tenían 7 columnas de invitados; la del evento real de producción tampoco (978 invitados).** Con el correo
+  leyendo por fin la base del evento, la baja y las campañas habrían fallado desde el primer minuto. Se completan ahora al abrir la base.
+- A15 búsqueda del kiosco 500 · A17 el editor del quiz por enlace borraba la respuesta correcta · A18 asistentes añadidos a mano sin QR.
+- Error propio, atrapado antes de publicar: importación duplicada en `stats.routes.js` (el servidor no habría arrancado). Lo detectó un sub-agente.
+  Respuesta: compuerta de sintaxis + carga de los 53 routers dentro del despliegue (`scripts/qa/deploy.sh`, paso 0).
+
+### 3. Evidencia
+
+```
+suite completa (serie, datos locales)   Test Suites: 39 passed, 39 total · Tests: 621 passed, 622 total (1 saltado)
+lint                                    0 errores (src, tests, server.js, páginas, app.js)
+navegador local  (Chrome real, v855)    20 PASS · 0 FAIL   docs/auditoria-2026-12-28/evidencia-fase0/navegador-local-12.44.855.txt
+API producción   (v12.44.855)           34 PASS · 0 FAIL   …/evidencia-fase0/api-produccion-12.44.855.txt
+navegador producción (Chrome real)      20 PASS · 0 FAIL   …/evidencia-fase0/navegador-produccion-12.44.855.txt
+despliegue v854                         huellas distintas: 0 · contenedor sano ~24 s · usuario 10001 · errores de arranque: 0
+despliegue v855                         compuerta GATE_OK routers=53 · huellas distintas: 0 · sano ~15 s · errores de arranque: 0
+respaldos en el servidor                ~/check-backups/v12.44.854-20261228-210139 (56 archivos) · ~/check-backups/v12.44.855-20261228-211238
+                                        + base maestra y base del evento antes de cada despliegue (system/backups/predeploy-v12.44.85*)
+producción al cerrar                     v12.44.855 · 2 eventos y 3 usuarios (los de siempre) · 0 usuarios de prueba · 0 restos
+```
+
+Avisos de consola en producción que **no** son de la aplicación: sweetalert2 (CDN) aplica estilos en línea que la CSP bloquea, y el contador
+de Cloudflare Insights (inyectado por Cloudflare, no está en el repo) también la viola. Existen desde antes de esta versión.
+
+### 4. Pendiente que deja la Fase 0
+
+- **M16** la opción "base de datos independiente" del formulario de nuevo evento no tiene efecto (todo evento nace con base propia) → Fase 4.
+- **Cabecera de Configuración en "Cargando…"** al entrar por el menú (esta fase no tocó esa parte) → Fase 4.
+- `photos-pending` fuera de los respaldos → Fase 4/5. Avisos de estilo de sweetalert2 y contador de Cloudflare → Fase 3.
+- Aviso al dueño sin respuesta: cuenta `e2e-prod@test.local` sigue como ADMIN **pendiente** en producción (no tocada).
+- Los dos eventos existentes no tienen clave de kiosco (son anteriores): el panel les muestra el aviso para renovarla.
+
+### 5. Cómo se publicó y validó
+
+Herramientas dentro del repo: `scripts/qa/` (despliegue con compuerta y respaldos, validación por API y con navegador, instancia local de prueba).
+Flujo documentado en `scripts/qa/README.md`.
+
+---
+
 ## 2026-09-28 (parte 2) — Redeploy de producción VPS Contabo validado (v12.44.820)
 
 Ejecutado por el agente con autorización explícita del operador (`ssh contabo`, usuario carlos,

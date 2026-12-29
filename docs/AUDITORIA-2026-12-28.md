@@ -251,7 +251,7 @@ Nada se cierra sin esa validación.
 
 | Fase | Versión | Estado | Evidencia |
 |------|---------|--------|-----------|
-| **0 · Dinero y privacidad** | v12.44.854 + v12.44.855 | Validación en vivo en curso (véase el cierre en STATUS_HISTORY) | `_tests` nuevos: `hardening-*`, `kiosk-token-*` (de 527 a 619 pruebas) |
+| **0 · Dinero y privacidad** | v12.44.854 + v12.44.855 | **CERRADA — validada en producción el 28/12** | API 34/34 · navegador producción 20/20 · suite 621 ✓ · acta en STATUS_HISTORY y en docs/auditoria-2026-12-28/evidencia-fase0/ | `_tests` nuevos: `hardening-*`, `kiosk-token-*` (de 527 a 619 pruebas) |
 | 1 · Integridad de datos | v12.44.855 | Pendiente | — |
 | 2 · Correo y cuentas | v12.44.856 | Pendiente (parte de correo ya adelantada en la Fase 0) | — |
 | 3 · Dependencias e infraestructura | v12.44.857 | Pendiente | — |
@@ -280,8 +280,12 @@ Nada se cierra sin esa validación.
 | Nuevos A15–A17, M15, M17 | Cerrados en esta misma versión |
 
 **Pendiente que la Fase 0 deja anotado:** M16 (opción de base independiente ignorada), la cabecera de
-Configuración que muestra "Cargando…" al entrar rápido (comprobar en producción), `photos-pending`
-dentro de los respaldos (Fase 4/5), y el resto según la tabla de fases.
+Configuración que se queda en "Cargando…" al entrar por el menú (confirmado en producción; esta fase no tocó esa
+parte), `photos-pending` dentro de los respaldos (Fase 4/5), avisos de consola ajenos a la aplicación (estilos en
+línea de sweetalert2 y el contador que inyecta Cloudflare, Fase 3), y el resto según la tabla de fases.
+
+Herramientas de publicación y validación: `scripts/qa/` (despliegue con compuerta de sintaxis y carga de routers,
+respaldos previos, comparación de huellas; validación por API y con navegador real).
 
 ### 8.2 Plan original por fases
 

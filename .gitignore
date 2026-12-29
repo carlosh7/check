@@ -88,3 +88,9 @@ dist/
 build/
 data/
 *.pdf
+
+# artefactos de las herramientas de validación (scripts/qa)
+scripts/qa/.seed.json
+scripts/qa/shots/
+scripts/qa/results-*.txt
+scripts/qa/_gate.mjs
