@@ -155,3 +155,47 @@ describe('C2b — la búsqueda del kiosco no revienta si la base del evento no a
         expect(res.body.length).toBe(0);
     });
 });
+
+describe('Asistente añadido a mano desde el panel: nace con QR y el kiosco lo registra', () => {
+    test('8. POST /events/:id/attendance devuelve qrToken; /guests/qr/:id/token lo entrega; el kiosco hace check-in', async () => {
+        const id = eventIds[0];
+        const H = { Authorization: 'Bearer ' + tokens.dueno };
+        const tokenEvento = (await request(app).get('/api/events/' + id).set(H)).body.kiosk_token || 'qa-kt-recuperado-' + tag;
+        const g = await request(app).post('/api/events/' + id + '/attendance').set(H).send({ name: 'A mano ' + tag, organization: 'QA' });
+        expect(g.status).toBe(200);
+        expect(g.body.qrToken).toMatch(UUID_RE);
+        const K = { 'x-kiosk-token': tokenEvento };
+        const t = await request(app).get('/api/guests/qr/' + g.body.id + '/token').set(K);
+        expect(t.status).toBe(200);
+        expect(t.body.token).toBe(g.body.qrToken);
+        const c = await request(app).post('/api/kiosk/checkin').set(K).send({ guest_token: t.body.token });
+        expect(c.status).toBe(200);
+        expect(c.body.success).toBe(true);
+    });
+
+    test('9. un invitado anterior SIN qr_token recibe el suyo la primera vez que se pide (con autorización de kiosco)', async () => {
+        const nuevo = await nuevoEvento(tokens.dueno);          // evento CON clave de kiosco (nace con ella)
+        const id = nuevo.body.eventId;
+        eventIds.push(id);
+        const tokenEvento = nuevo.body.kioskToken;
+        const { getEventConnection } = require('../database');
+        const conn = getEventConnection(id) || db;
+        const gid = uuidv4();
+        conn.prepare("INSERT INTO guests (id, event_id, name, created_at) VALUES (?, ?, ?, ?)").run(gid, id, 'Sin QR ' + tag, new Date().toISOString());
+        try {
+            const sinClave = await request(app).get('/api/guests/qr/' + gid + '/token');
+            expect(sinClave.status).toBe(403); // sin autorización de kiosco no se entrega ni se genera
+            expect(conn.prepare('SELECT qr_token FROM guests WHERE id = ?').get(gid).qr_token).toBeNull();
+            const K = { 'x-kiosk-token': tokenEvento };
+            const t1 = await request(app).get('/api/guests/qr/' + gid + '/token').set(K);
+            expect(t1.status).toBe(200);
+            expect(t1.body.token).toMatch(UUID_RE);
+            const guardado = conn.prepare('SELECT qr_token FROM guests WHERE id = ?').get(gid).qr_token;
+            expect(guardado).toBe(t1.body.token); // queda guardado: la segunda vez devuelve el mismo
+            const t2 = await request(app).get('/api/guests/qr/' + gid + '/token').set(K);
+            expect(t2.body.token).toBe(t1.body.token);
+        } finally {
+            try { conn.prepare('DELETE FROM guests WHERE id = ?').run(gid); } catch (e) {}
+        }
+    });
+});

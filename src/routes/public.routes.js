@@ -382,6 +382,23 @@ router.get('/guests/qr/:guestId', (req, res) => {
     } catch(err) { res.status(500).json({ error: err.message }); }
 });
 
+// v12.44.854 (auditoría 2026-12-28, hallazgo de la validación en vivo): versión ANTERIOR del enlace de token,
+// conservada SIN montar. Devolvía {token:null} para los asistentes añadidos a mano desde el panel, que
+// nacían sin qr_token (la ruta de alta ya lo genera; este manejador nuevo completa a los antiguos).
+// eslint-disable-next-line no-unused-vars
+function guestQrTokenLegacyHandler(req, res) {
+    try {
+        // v12.44.854 (auditoría 2026-12-28, A12): misma búsqueda que el QR anterior, también en la BD del evento.
+        const foundTok = findGuestAnywhere(req.params.guestId);
+        const guest = foundTok ? foundTok.guest : null;
+        if (!guest) return res.status(404).json({ error: 'Invitado no encontrado' });
+        // L-2.2 (v12.44.818): este endpoint entrega el token de check-in; exige autorización
+        // de kiosco cuando el evento la tiene configurada (evita GuestId -> qr_token público).
+        if (!kioskTokenOk(guest.event_id, req)) return res.status(403).json({ error: 'Kiosco no autorizado para este evento' });
+        res.json({ token: guest.qr_token });
+    } catch(err) { res.status(500).json({ error: err.message }); }
+}
+
 // Token QR del invitado (para kiosko)
 router.get('/guests/qr/:guestId/token', (req, res) => {
     try {
@@ -392,7 +409,15 @@ router.get('/guests/qr/:guestId/token', (req, res) => {
         // L-2.2 (v12.44.818): este endpoint entrega el token de check-in; exige autorización
         // de kiosco cuando el evento la tiene configurada (evita GuestId -> qr_token público).
         if (!kioskTokenOk(guest.event_id, req)) return res.status(403).json({ error: 'Kiosco no autorizado para este evento' });
-        res.json({ token: guest.qr_token });
+        // v12.44.854: a un invitado anterior sin qr_token se le crea aquí el suyo (una sola vez), tras la
+        // autorización de kiosko; sin esto el kiosco nunca podía registrar su entrada.
+        let token = guest.qr_token;
+        if (!token && foundTok.conn) {
+            const { v4: uuidv4 } = require('uuid');
+            token = uuidv4();
+            foundTok.conn.prepare('UPDATE guests SET qr_token = ? WHERE id = ?').run(token, guest.id);
+        }
+        res.json({ token: token });
     } catch(err) { res.status(500).json({ error: err.message }); }
 });
 

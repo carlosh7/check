@@ -762,12 +762,17 @@ router.post('/:id/attendance', authMiddleware(['ADMIN', 'PRODUCTOR', 'ORGANIZER'
             }
         }
         
+        // v12.44.854 (auditoría 2026-12-28, hallazgo de la validación en vivo): el asistente añadido a mano
+        // nacía SIN qr_token — no tenía código para su ticket y el kiosco no podía registrar su entrada
+        // (el enlace de su token devolvía {token:null}). Todo invitado nace ahora con su QR, como en el
+        // registro público y en la importación.
+        const qrToken = uuidv4();
         targetDb.prepare(`
             INSERT INTO guests (
                 id, event_id, name, email, phone, organization, position, cargo, 
-                vegano, dietary_notes, restricciones, category_id, status, waitlist_position, waitlisted_at, created_at
+                vegano, dietary_notes, restricciones, category_id, status, waitlist_position, waitlisted_at, qr_token, created_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(
             id, eventId, name, email || null, phone || null, organization || null, 
             cargo || null, cargo || null, vegano || 'NO', 
@@ -775,10 +780,11 @@ router.post('/:id/attendance', authMiddleware(['ADMIN', 'PRODUCTOR', 'ORGANIZER'
             isWaitlisted ? 'waitlisted' : null,
             isWaitlisted ? waitlistPosition : null,
             isWaitlisted ? now : null,
+            qrToken,
             now
         );
         
-        res.json({ success: true, id, waitlisted: isWaitlisted, waitlistPosition });
+        res.json({ success: true, id, qrToken: qrToken, waitlisted: isWaitlisted, waitlistPosition });
     } catch (e) {
         if (e.message.includes('UNIQUE constraint failed')) {
             return res.status(400).json({ error: 'El email ya está registrado para este evento' });
