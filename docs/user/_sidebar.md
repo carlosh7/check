@@ -3,13 +3,14 @@
 - **Eventos**
   - [Crear evento](01-eventos/01-crear-evento.md)
   - [Configurar evento](01-eventos/02-configurar-evento.md)
-  - [Clonar evento](01-eventos/03-clonar-evento.md)
+  - [Clonar y borrar eventos](01-eventos/03-clonar-evento.md)
   - [Sesiones](01-eventos/04-sesiones.md)
 - **Invitados**
   - [Importar](02-invitados/01-importar.md)
   - [Check-in](02-invitados/02-checkin.md)
   - [Categorías](02-invitados/03-categorias.md)
   - [Exportar](02-invitados/04-exportar.md)
+  - [Revisión de registros](02-invitados/05-revision-de-registros.md)
 - **Ruleta**
   - [Crear sorteo](03-ruleta/01-crear-sorteo.md)
   - [Participantes](03-ruleta/02-participantes.md)

@@ -952,7 +952,21 @@ describe('Encryption Status Endpoint', () => {
 
 describe('Change Log / Undo-Redo', () => {
     const { logChange, getChanges, undoChange, redoChange } = require('../src/utils/change-log');
+    const { getEventDb } = require('../src/utils/event-db');
     let changeId;
+    // v12.44.856 (auditoría 2026-12-28, A1): el deshacer ya no solo mueve un indicador — restaura el dato
+    // de verdad, así que el cambio tiene que ser de un invitado REAL. Antes esta prueba deshacía el
+    // check-in de un id inventado y pasaba porque el deshacer antiguo no tocaba nada.
+    const ctx = { eventId: null, guestId: null };
+
+    afterAll(() => {
+        const clean = (sql, ...p) => { try { db.prepare(sql).run(...p); } catch (e) {} };
+        if (changeId) clean("DELETE FROM change_log WHERE id = ?", changeId);
+        if (ctx.eventId && ctx.guestId) {
+            clean("DELETE FROM change_log WHERE event_id = ? AND entity_id = ?", ctx.eventId, ctx.guestId); // las entradas undo/redo
+            try { getEventDb(ctx.eventId).prepare("DELETE FROM guests WHERE id = ?").run(ctx.guestId); } catch (e) {}
+        }
+    });
 
     test('change_log table exists', () => {
         const t = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='change_log'").get();
@@ -962,7 +976,12 @@ describe('Change Log / Undo-Redo', () => {
     test('logChange creates a change entry', () => {
         const event = db.prepare("SELECT id FROM events LIMIT 1").get();
         if (!event) return;
-        changeId = logChange(event.id, 'guest', 'test-guest-id', 'checked_in', 'checked_in', '0', '1', 'test-user');
+        const conn = getEventDb(event.id);
+        ctx.eventId = event.id;
+        ctx.guestId = require('uuid').v4();
+        conn.prepare("INSERT INTO guests (id, event_id, name, qr_token, checked_in, created_at) VALUES (?, ?, 'QA undo backend', ?, 1, ?)")
+            .run(ctx.guestId, event.id, 'qr-' + ctx.guestId, new Date().toISOString());
+        changeId = logChange(event.id, 'guest', ctx.guestId, 'checked_in', 'checked_in', '0', '1', 'test-user');
         expect(changeId).toBeDefined();
         const saved = db.prepare("SELECT * FROM change_log WHERE id = ?").get(changeId);
         expect(saved).toBeDefined();
@@ -984,6 +1003,8 @@ describe('Change Log / Undo-Redo', () => {
         expect(result.success).toBe(true);
         const saved = db.prepare("SELECT * FROM change_log WHERE id = ?").get(changeId);
         expect(saved.undone).toBe(1);
+        // y la entrada del invitado quedó deshecha de verdad
+        expect(getEventDb(ctx.eventId).prepare("SELECT checked_in FROM guests WHERE id = ?").get(ctx.guestId).checked_in).toBe(0);
     });
 
     test('redoChange restores undone status', () => {
@@ -992,6 +1013,21 @@ describe('Change Log / Undo-Redo', () => {
         expect(result.success).toBe(true);
         const saved = db.prepare("SELECT * FROM change_log WHERE id = ?").get(changeId);
         expect(saved.undone).toBe(0);
+        expect(getEventDb(ctx.eventId).prepare("SELECT checked_in FROM guests WHERE id = ?").get(ctx.guestId).checked_in).toBe(1);
+    });
+
+    test('undoChange of a guest that no longer exists answers 404 (nothing to restore)', () => {
+        const event = db.prepare("SELECT id FROM events LIMIT 1").get();
+        if (!event) return;
+        const id = logChange(event.id, 'guest', 'test-guest-id', 'checked_in', 'checked_in', '0', '1', 'test-user');
+        try {
+            const result = undoChange(id);
+            expect(result.error).toBeDefined();
+            expect(result.status).toBe(404);
+            expect(db.prepare("SELECT undone FROM change_log WHERE id = ?").get(id).undone).toBe(0); // no se marca como deshecho
+        } finally {
+            try { db.prepare("DELETE FROM change_log WHERE id = ?", id); } catch (e) {}
+        }
     });
 
     test('undoChange returns error for non-existent change', () => {

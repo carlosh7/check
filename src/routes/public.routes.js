@@ -70,6 +70,9 @@ const { clientIp } = require('../utils/client-ip');
 // recorren también las BDs de evento (los invitados de altas manuales/importaciones/Stripe viven ahí).
 const { schemas, validate } = require('../security/validation');
 const { findGuestByQrToken, findGuestAnywhere, findGuestByUnsubscribeToken, getEventDb } = require('../utils/event-db');
+// v12.44.856 (auditoría 2026-12-28, A3): garantiza la tabla pre_registrations (con las columnas del
+// contrato de aprobación) en la base que corresponda al evento: maestra o BD propia del evento.
+const { ensureEventPreRegistrations } = require('../utils/schema');
 
 function escapeHtml(str) {
     if (!str) return '';
@@ -81,12 +84,17 @@ router.get('/event/:id', (req, res) => {
     const id = castId('events', req.params.id);
     if (!id) return res.status(400).json({ success: false, error: 'ID de evento no válido' });
 
+    // v12.44.856 (auditoría 2026-12-28, integración): dos ajustes en lo que esta ruta PÚBLICA entrega.
+    //  - Fuera reg_email_whitelist y reg_email_blacklist: son datos de terceros (la lista de correos
+    //    permitidos o bloqueados del organizador) y el formulario público no las usa — la validación se
+    //    hace en el servidor al registrar. Cualquiera con el id del evento podía leerlas.
+    //  - Entra pre_registration_enabled, para que el formulario avise de que el registro queda pendiente.
     const event = db.prepare(`SELECT id, name, date, end_date, location, description,
                                      reg_title, reg_welcome_text, reg_success_message, reg_show_phone,
                                      reg_show_org, reg_show_position, reg_show_vegan, reg_show_dietary,
                                      reg_show_gender, reg_require_agreement, reg_policy, reg_logo_url,
-                                     reg_email_whitelist, reg_email_blacklist, reg_min_age,
-                                     payment_required, currency,
+                                     reg_min_age,
+                                     payment_required, currency, pre_registration_enabled,
                                      latitude, longitude, map_zoom, music_url, video_conference_url
                               FROM events WHERE id = ?`).get(id);
 
@@ -490,7 +498,14 @@ router.post('/unsubscribe/:token', (req, res) => {
 });
 
 // Registro público de invitados
-router.post('/public-register', (req, res) => {
+// v12.44.856 (auditoría 2026-12-28, A3): versión ANTERIOR de POST /api/public-register, conservada
+// SIN montar (regla no-borrar, mismo patrón que kioskSearchLegacyHandler). Qué fallaba: el registro
+// aceptaba a todo el mundo sin filtro — la "aprobación de registros" era una carcasa vacía (nadie
+// escribía en pre_registrations y "aprobar" no creaba el invitado). La versión vigente (router.post
+// de abajo) añade el modo "pendiente de aprobación" cuando el evento tiene el ajuste
+// pre_registration_enabled ENCENDIDO; con el ajuste apagado (default) el comportamiento es idéntico.
+// eslint-disable-next-line no-unused-vars
+function publicRegisterLegacyHandler(req, res) {
     const { event_id, name, phone, organization, position, gender, dietary_notes } = req.body;
 
     // v12.44.854 (auditoría 2026-12-28, A11): la entrada se valida con Zod (antes name/email podían
@@ -770,6 +785,321 @@ router.post('/public-register', (req, res) => {
             } catch (_) {}
         }
         
+        try { triggerWebhooks(WEBHOOK_EVENTS.PRE_REGISTRATION_CREATED, { guestId, event_id: eId, name, email }, eId).catch(() => {}); } catch(_) {}
+        res.json({ success: true, message: isWaitlisted ? 'Registrado en lista de espera' : 'Registro exitoso', guestId, qrToken, waitlisted: isWaitlisted, waitlistPosition, plusOnesCreated });
+    } catch (err) {
+        logger.error('[public-register] CRITICAL ERROR:', err);
+        res.status(500).json({ success: false, error: 'Error al procesar registro: ' + err.message });
+    }
+}
+
+// v12.44.856 (auditoría 2026-12-28, A3): VERSIÓN VIGENTE del registro público. Qué fallaba: aceptaba
+// a todo el mundo — la aprobación de registros era una carcasa vacía (nadie escribía en
+// pre_registrations y "aprobar" no creaba invitado). Ahora, si el evento tiene el ajuste
+// pre_registration_enabled ENCENDIDO, la solicitud queda 'pending' (sin invitado ni QR) hasta que el
+// organizador la apruebe; con el ajuste APAGADO (default) el flujo es exactamente el de siempre.
+router.post('/public-register', (req, res) => {
+    const { event_id, name, phone, organization, position, gender, dietary_notes } = req.body;
+
+    // v12.44.854 (auditoría 2026-12-28, A11): la entrada se valida con Zod (antes name/email podían
+    // llegar hasta de 10 MB y category_id inexistente se aceptaba). El email sale NORMALIZADO
+    // (trim + minúsculas) del esquema y se usa en TODAS las comparaciones de esta ruta:
+    // deduplicado, whitelist y blacklist (antes A@Dominio.com se saltaba ambas por la mayúscula).
+    const regValidation = validate(schemas.publicRegister, req.body);
+    if (!regValidation.valid) {
+        return res.status(400).json({ success: false, error: 'Datos inválidos', errors: regValidation.errors });
+    }
+    const email = regValidation.data.email;
+
+    if (!event_id || !name || !email) {
+        return res.status(400).json({ success: false, error: 'Datos requeridos: event_id, name, email' });
+    }
+
+    // ── N-5 (v12.44.819): captcha anti-bots OBLIGATORIO en el registro público ──
+    // El desafío es de un solo uso y expira en 5 minutos (src/security/captcha.js).
+    const captchaCheck = verifyCaptcha(req.body.captcha_token, req.body.captcha_answer);
+    if (!captchaCheck.valid) {
+        return res.status(400).json({ success: false, captcha_failed: true, error: 'Verificación anti-robots inválida o expirada. Resuelve el desafío e inténtalo de nuevo.' });
+    }
+
+    // L-1A.1 (v12.44.818): enforcement server-side de la autorización de tratamiento
+    // (Ley 1581 arts. 8-9). El checkbox del cliente ya no es suficiente: si el evento
+    // exige acuerdo, el backend rechaza el registro sin `agreement=true`.
+    const agreementGiven = req.body.agreement === true || req.body.agreement === 'true' || req.body.agreement === 1;
+
+    try {
+        const { getValidId, castId } = require('../utils/helpers');
+        const { v4: uuidv4 } = require('uuid');
+
+        const eId = castId('events', event_id);
+        if (!eId) {
+            return res.status(400).json({ success: false, error: 'Evento no válido' });
+        }
+
+        const event = db.prepare("SELECT * FROM events WHERE id = ?").get(eId);
+        if (!event) {
+            return res.status(404).json({ success: false, error: 'Evento no encontrado' });
+        }
+
+        // v12.44.854 (auditoría 2026-12-28, C1): el pago se valida EN EL SERVIDOR. Antes la regla vivía
+        // solo en el cliente y bastaba llamar a la API para crear un invitado sin pagar en un evento
+        // de pago (los invitados de eventos de pago los crea el webhook de Stripe, que no se toca).
+        if (event.payment_required) {
+            return res.status(400).json({ success: false, payment_required: true, error: 'Este evento requiere pago. Completa el pago desde el formulario de registro.' });
+        }
+
+        // v12.44.854 (auditoría 2026-12-28, C1): categoría inexistente → 400; categoría de pago
+        // (price > 0) → mismo bloqueo que el evento de pago. La categoría se busca en la conexión
+        // correcta del evento (su BD propia si tiene, maestra si no).
+        if (req.body.category_id) {
+            const catConn = getEventDb(eId) || db;
+            const paidCat = catConn.prepare('SELECT id, price FROM guest_categories WHERE id = ? AND event_id = ?').get(req.body.category_id, eId);
+            if (!paidCat) {
+                return res.status(400).json({ success: false, error: 'La categoría seleccionada no existe en este evento' });
+            }
+            if (Number(paidCat.price) > 0) {
+                return res.status(400).json({ success: false, payment_required: true, error: 'Este evento requiere pago. Completa el pago desde el formulario de registro.' });
+            }
+        }
+
+        // v12.44.854 (auditoría 2026-12-28, A11): no se registra en eventos cerrados (BORRADOR,
+        // INACTIVO, TERMINADO, CANCELADO). status null/undefined se permite (instalaciones antiguas).
+        const closedStatuses = ['DRAFT', 'INACTIVE', 'COMPLETED', 'CANCELLED'];
+        if (event.status && closedStatuses.includes(String(event.status).toUpperCase())) {
+            return res.status(400).json({ success: false, error: 'El registro para este evento no está abierto' });
+        }
+
+        if (event.reg_require_agreement !== 0 && !agreementGiven) {
+            return res.status(400).json({ success: false, error: 'Debes aceptar la política de tratamiento de datos personales para registrarte' });
+        }
+
+        // ── C-11 (v12.44.820): edad mínima por evento (menores de edad, Ley 1581 art. 7) ──
+        // Si el evento define reg_min_age > 0, el formulario público muestra el campo de
+        // edad y el backend RECHAZA sin edad declarada o por debajo del mínimo.
+        const declaredAge = parseInt(req.body.age, 10);
+        if (event.reg_min_age > 0) {
+            if (!declaredAge || declaredAge < 1 || declaredAge > 120) {
+                return res.status(400).json({ success: false, age_required: true, min_age: event.reg_min_age, error: 'Debes declarar tu edad para registrarte en este evento' });
+            }
+            if (declaredAge < event.reg_min_age) {
+                return res.status(400).json({ success: false, under_age: true, min_age: event.reg_min_age, error: `Este evento es para mayores de ${event.reg_min_age} años. Si eres menor de edad, se requiere autorización del representante legal: contacta al organizador.` });
+            }
+        }
+
+        // Verificar whitelist/blacklist de emails
+        if (event.reg_email_whitelist) {
+            const whitelist = event.reg_email_whitelist.split(',').map(e => e.trim().toLowerCase());
+            if (!whitelist.some(domain => email.endsWith('@' + domain))) {
+                return res.status(400).json({ success: false, error: 'Email no permitido para este evento' });
+            }
+        }
+
+        if (event.reg_email_blacklist) {
+            const blacklist = event.reg_email_blacklist.split(',').map(e => e.trim().toLowerCase());
+            if (blacklist.some(domain => email.endsWith('@' + domain))) {
+                return res.status(400).json({ success: false, error: 'Email bloqueado para este evento' });
+            }
+        }
+
+        // Determinar qué base de datos usar (del evento o maestra)
+        const useEventDb = event.has_own_db === 1 && eventDatabaseExists(eId);
+        const targetDb = useEventDb ? getEventConnection(eId) : db;
+
+        // Verificar si ya existe el invitado (por correo o por teléfono si no es vacío)
+        const existing = targetDb.prepare(`
+            SELECT id FROM guests
+            WHERE event_id = ? AND (email = ? OR (phone != '' AND phone IS NOT NULL AND phone = ?))
+        `).get(eId, email, phone || '');
+        if (existing) {
+            return res.status(400).json({ success: false, error: 'Ya estás registrado en este evento' });
+        }
+
+        // v12.44.852 (P3): validar TODO antes de insertar. Antes el invitado se creaba primero y dos
+        // validaciones posteriores respondían 400: el reintento chocaba con 'Ya estás registrado'.
+        const cfEarly = req.body.custom_fields || {};
+        let missingEarly = [];
+        try {
+            const reqFieldsEarly = db.prepare('SELECT id, label FROM registration_fields WHERE event_id = ? AND required = 1').all(eId);
+            missingEarly = reqFieldsEarly.filter(f => !cfEarly[f.id] || String(cfEarly[f.id]).trim() === '');
+        } catch (_) {}
+        if (missingEarly.length > 0) {
+            return res.status(400).json({ success: false, error: `Campo obligatorio pendiente: ${missingEarly[0].label}` });
+        }
+        const plusOnesEarly = Array.isArray(req.body.plus_ones) ? req.body.plus_ones.filter(p => p && p.name && p.name.trim()) : [];
+        if (plusOnesEarly.length > 0) {
+            const declaredEarly = req.body.plusone_declaration === true || req.body.plusone_declaration === 'true';
+            if (!declaredEarly) {
+                return res.status(400).json({ success: false, error: 'Debes declarar que cuentas con la autorización de tus acompañantes para registrar sus datos' });
+            }
+        }
+
+        // ── A3 (v12.44.856, auditoría 2026-12-28): modo "pendiente de aprobación" ──
+        // Con el ajuste del evento ENCENDIDO el registro NO crea invitado ni código QR: queda como
+        // pre-inscripción 'pending' en la base que corresponda al evento (su BD propia si tiene,
+        // maestra si no) y el organizador la aprueba desde el panel
+        // (POST /api/events/:eventId/pre-registrations/:id/approve). Un email con pre-inscripción
+        // pendiente o aprobada en el mismo evento → 409. Con el ajuste APAGADO el flujo continúa
+        // idéntico abajo.
+        if (event.pre_registration_enabled) {
+            const preDb = getEventDb(eId);
+            ensureEventPreRegistrations(preDb);
+            const preDup = preDb.prepare("SELECT id FROM pre_registrations WHERE event_id = ? AND LOWER(email) = LOWER(?) AND LOWER(COALESCE(status,'pending')) IN ('pending','approved')").get(eId, email);
+            if (preDup) {
+                return res.status(409).json({ success: false, error: 'Ya tenemos un registro con ese correo' });
+            }
+            const preNow = new Date().toISOString();
+            preDb.prepare(`INSERT INTO pre_registrations (id, event_id, name, email, phone, organization, position, gender, dietary_notes, category_id, status, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`)
+              .run(uuidv4(), eId, name, email, phone || '', organization || '', position || '', gender || 'O', dietary_notes || '', req.body.category_id || null, preNow);
+            try { triggerWebhooks(WEBHOOK_EVENTS.PRE_REGISTRATION_CREATED, { pending: true, event_id: eId, name, email }, eId).catch(() => {}); } catch(_) {}
+            return res.status(201).json({ success: true, pending: true, message: 'Recibimos tu registro. El organizador debe aprobarlo.' });
+        }
+
+        const guestId = getValidId('guests');
+        const qrToken = uuidv4();
+        const now = new Date().toISOString();
+
+        // Verificar cupo por categoria para waitlist
+        let isWaitlisted = false;
+        let waitlistPosition = null;
+        const catId = req.body.category_id || null;
+        if (catId) {
+            try {
+                const cat = targetDb.prepare("SELECT capacity FROM guest_categories WHERE id = ? AND event_id = ?").get(catId, eId);
+                if (cat && cat.capacity > 0) {
+                    const activeCount = targetDb.prepare("SELECT COUNT(*) as c FROM guests WHERE event_id = ? AND category_id = ? AND (status IS NULL OR status != 'waitlisted')").get(eId, catId);
+                    if (activeCount.c >= cat.capacity) {
+                        isWaitlisted = true;
+                        const maxPos = targetDb.prepare("SELECT MAX(waitlist_position) as m FROM guests WHERE event_id = ? AND category_id = ? AND status = 'waitlisted'").get(eId, catId);
+                        waitlistPosition = (maxPos.m || 0) + 1;
+                    }
+                }
+            } catch(_) {}
+        }
+
+        targetDb.prepare(`INSERT INTO guests (id, event_id, name, email, phone, organization, position, gender, dietary_notes, qr_token, category_id, status, waitlist_position, waitlisted_at, is_new_registration, checked_in)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0)`)
+          .run(guestId, eId, name, email, phone || '', organization || '', position || '', gender || 'O', dietary_notes || '', qrToken, catId,
+               isWaitlisted ? 'waitlisted' : null, isWaitlisted ? waitlistPosition : null, isWaitlisted ? now : null);
+
+        // ── L-1A.1 (v12.44.818): prueba de la autorización (Ley 1581 arts. 8-9, Decreto 1377) ──
+        // Se conserva QUÉ texto aceptó (con hash de versión), CUÁNDO y DESDE DÓNDE.
+        const policyText = (event.reg_policy && String(event.reg_policy).trim())
+            || 'Al registrarse, acepta que sus datos sean utilizados únicamente para la gestión del evento.';
+        const policyHash = sha256Hex(policyText);
+        // v12.44.854 (auditoría 2026-12-28, A7): antes se guardaba el primer X-Forwarded-For, que lo
+        // escribe el CLIENTE (IP falseable en la evidencia del consentimiento, Ley 1581). Ahora la IP
+        // real de la conexión vía clientIp(req) — Express ya la resuelve con 'trust proxy'.
+        const consentIp = clientIp(req);
+        const consentUa = req.get('User-Agent') || null;
+        try {
+            db.prepare(`INSERT INTO consent_logs (id, guest_id, event_id, consent_type, consent_given, consent_text, ip_address, user_agent)
+                        VALUES (?, ?, ?, 'data_treatment', 1, ?, ?, ?)`)
+              .run(uuidv4(), guestId, eId, `[sha256:${policyHash}] ${policyText}`.slice(0, 4000), consentIp, consentUa);
+        } catch (cErr) {
+            logger.warn('[public-register] No se pudo registrar consentimiento:', cErr.message);
+        }
+
+        // ── C-4 (v12.44.820): consentimiento DIFERENCIADO para datos sensibles (Ley 1581 art. 6) ──
+        // Las alergias/restricciones alimentarias revelan condiciones de salud = dato sensible:
+        // requieren autorización específica e informada, separada del consentimiento general.
+        // Se registra SOLO cuando el titular llena el campo (opt-in, nunca bloquea el registro).
+        if (dietary_notes && String(dietary_notes).trim()) {
+            try {
+                const sensitiveText = `[sha256:${policyHash}] Autorización específica para datos sensibles: el titular declaró información de salud/alimentaria ("${String(dietary_notes).slice(0, 200)}") para la logística del evento. Base: autorización previa y expresa (Ley 1581 art. 6).`;
+                db.prepare(`INSERT INTO consent_logs (id, guest_id, event_id, consent_type, consent_given, consent_text, ip_address, user_agent)
+                            VALUES (?, ?, ?, 'sensitive_data', 1, ?, ?, ?)`)
+                  .run(uuidv4(), guestId, eId, sensitiveText.slice(0, 4000), consentIp, consentUa);
+            } catch (_) {}
+        }
+
+        // ── F4: campos personalizados del formulario (valores junto al invitado) ──
+        try {
+            const cf = req.body.custom_fields || {};
+            const fieldIds = Object.keys(cf);
+            const fieldsDb = useEventDb ? targetDb : db;
+            for (const fid of fieldIds) {
+                const val = typeof cf[fid] === 'boolean' ? (cf[fid] ? 'true' : String(cf[fid])) : String(cf[fid] ?? '');
+                if (!val) continue;
+                fieldsDb.prepare("INSERT INTO registration_field_values (id, event_id, guest_id, field_id, value) VALUES (?, ?, ?, ?, ?)")
+                  .run(uuidv4(), eId, guestId, fid, val);
+            }
+            // Validar required de los campos definidos
+            const reqFields = db.prepare("SELECT id, label FROM registration_fields WHERE event_id = ? AND required = 1").all(eId);
+            const missing = reqFields.filter(f => !cf[f.id] || String(cf[f.id]).trim() === '');
+            if (missing.length > 0) {
+                // v12.44.852 (P3): ya respondido antes del INSERT; aquí solo se registra la anomalía
+                logger.warn('[public-register] required pendiente tras insert (no debería ocurrir):', missing[0].label);
+            }
+        } catch (cfErr) {
+            logger.warn('[public-register] custom_fields:', cfErr.message);
+        }
+
+        // ── F4: plus-ones / acompañantes con cupo por evento ──
+        let plusOnesCreated = 0;
+        try {
+            const plusOnes = Array.isArray(req.body.plus_ones) ? req.body.plus_ones.filter(p => p && p.name && p.name.trim()) : [];
+            if (plusOnes.length > 0) {
+                // L-1A.2 (v12.44.818): el registrante debe declarar que cuenta con la
+                // autorización de sus acompañantes (los titulares no están presentes).
+                const plusOneDeclared = req.body.plusone_declaration === true || req.body.plusone_declaration === 'true';
+                if (!plusOneDeclared) {
+                    // v12.44.852 (P3): ya respondido antes del INSERT; no se crean acompañantes
+                    logger.warn('[public-register] declaración de acompañantes ausente tras insert (no debería ocurrir)');
+                }
+                let quota = null;
+                try { quota = db.prepare("SELECT plus_one_quota FROM events WHERE id = ?").get(eId)?.plus_one_quota; } catch (_) {}
+                const allowed = quota == null || quota < 0 ? plusOnes.length : Math.min(quota, plusOnes.length);
+                for (let i = 0; i < allowed; i++) {
+                    const po = plusOnes[i];
+                    const poEmail = (po.email || '').trim().toLowerCase();
+                    if (poEmail) {
+                        const dupPo = targetDb.prepare("SELECT id FROM guests WHERE event_id = ? AND email = ?").get(eId, poEmail);
+                        if (dupPo) continue;
+                    }
+                    const poId = uuidv4();
+                    targetDb.prepare(`INSERT INTO guests (id, event_id, name, email, phone, gender, qr_token, parent_guest_id, guest_type, checked_in)
+                                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'plus_one', 0)`)
+                        .run(poId, eId, po.name.trim(), poEmail, po.phone || '', gender || 'O', uuidv4(), guestId);
+                    plusOnesCreated++;
+
+                    // L-1A.2 (v12.44.818): evidencia de la declaración del registrante por cada acompañante
+                    try {
+                        db.prepare(`INSERT INTO consent_logs (id, guest_id, event_id, consent_type, consent_given, consent_text, ip_address, user_agent)
+                                    VALUES (?, ?, ?, 'plus_one_declaration', 1, ?, ?, ?)`)
+                          .run(uuidv4(), poId, eId,
+                               `[sha256:${policyHash}] Declaración de ${name} (${email}): cuenta con autorización para registrar los datos del acompañante "${po.name.trim()}"`
+                                   .slice(0, 4000), consentIp, consentUa);
+                    } catch (_) {}
+                    // Aviso al acompañante con canal de salida (best-effort; si no hay SMTP, la prueba queda en logs)
+                    if (poEmail) {
+                        try {
+                            if (global.emailService && typeof global.emailService.sendEmail === 'function') {
+                                const poHtml = '<div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;padding:20px;color:#1e293b">'
+                                    + '<h2 style="font-size:18px">Te registraron como acompañante</h2>'
+                                    + '<p style="font-size:14px">' + escapeHtml(name) + ' te registró como acompañante para el evento <b>' + escapeHtml(event.name || '') + '</b>.</p>'
+                                    + '<p style="font-size:13px;color:#475569">Si no autorizaste el registro de tus datos, responde a este correo para solicitar la eliminación de tu información.</p>'
+                                    + '<p style="font-size:11px;color:#94a3b8;margin-top:16px">Tratamiento de datos conforme a la Ley 1581 de 2012 (Colombia).</p></div>';
+                                global.emailService.sendEmail({ to: poEmail, subject: 'Te registraron como acompañante — ' + (event.name || 'Evento'), html: poHtml, eventId: null }).catch(function() {});
+                            }
+                        } catch (_) {}
+                    }
+                }
+            }
+        } catch (poErr) {
+            logger.warn('[public-register] plus_ones:', poErr.message);
+        }
+
+        // Si usa BD del evento, también registrar en BD maestra
+        if (useEventDb && targetDb !== db) {
+            try {
+                db.prepare(`INSERT OR IGNORE INTO guests (id, event_id, name, email, phone, organization, position, gender, dietary_notes, qr_token, category_id, status, waitlist_position, waitlisted_at, is_new_registration, checked_in)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0)`)
+                  .run(guestId, eId, name, email, phone || '', organization || '', position || '', gender || 'O', dietary_notes || '', qrToken, catId,
+                       isWaitlisted ? 'waitlisted' : null, isWaitlisted ? waitlistPosition : null, isWaitlisted ? now : null);
+            } catch (_) {}
+        }
+
         try { triggerWebhooks(WEBHOOK_EVENTS.PRE_REGISTRATION_CREATED, { guestId, event_id: eId, name, email }, eId).catch(() => {}); } catch(_) {}
         res.json({ success: true, message: isWaitlisted ? 'Registrado en lista de espera' : 'Registro exitoso', guestId, qrToken, waitlisted: isWaitlisted, waitlistPosition, plusOnesCreated });
     } catch (err) {

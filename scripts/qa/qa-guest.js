@@ -27,10 +27,17 @@ if (mode === 'set-unsub') {
     const g = findGuest(G);
     console.log(JSON.stringify(g ? { donde: g.donde, checked_in: g.row.checked_in, unsubscribed: g.row.unsubscribed } : { error: 'no encontrado' }));
 } else if (mode === 'list-orphans') {
-    const out = {};
-    for (const t of ['leaderboard', 'point_history', 'guest_badges', 'networking_connections', 'polls', 'poll_votes', 'fortunas', 'raspas', 'slots', 'trivias', 'quizzes', 'guest_tags', 'consent_logs', 'email_campaigns', 'email_accounts', 'webhooks']) {
-        try { out[t] = db.prepare('SELECT COUNT(*) c FROM ' + t + ' WHERE event_id = ?').get(E).c; } catch (e) { out[t] = 'n/a'; }
+    // v12.44.856: recorre TODAS las tablas de la maestra que tienen columna event_id, descubiertas aquí
+    // mismo (sin lista fija), para que esta comprobación sea independiente de la lista que use el borrado.
+    const out = { _tablas: 0 };
+    const tablas = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all().map(r => r.name);
+    for (const t of tablas) {
+        const cols = db.prepare('PRAGMA table_info("' + t + '")').all().map(c => c.name);
+        if (!cols.includes('event_id')) continue;
+        out._tablas++;
+        try { out[t] = db.prepare('SELECT COUNT(*) c FROM "' + t + '" WHERE event_id = ?').get(E).c; } catch (e) { out[t] = 'n/a'; }
     }
+    out._conFilas = Object.keys(out).filter(k => k[0] !== '_' && typeof out[k] === 'number' && out[k] > 0).length;
     console.log(JSON.stringify(out));
 }
 try { require('./src/utils/database-manager').closeAllConnections(); } catch (e) {}

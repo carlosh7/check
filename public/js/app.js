@@ -7,43 +7,43 @@ window.escapeHtml = function(str) {
 };
 
 
-import { CSSManagerInstance } from './modules/core/CSSManager.js?v=12.44.855';
-import { Config } from './modules/core/Config.js?v=12.44.855';
-import { ThemeManagerInstance } from './modules/core/Theme.js?v=12.44.855';
-import { AppStateManager } from './modules/core/State.js?v=12.44.855';
-import { Constants } from './modules/utils/Constants.js?v=12.44.855';
-import { RouterManager } from './modules/navigation/Router.js?v=12.44.855';
-import { PersistenceManager } from './modules/navigation/Persistence.js?v=12.44.855';
-import { ToastManager } from './modules/components/Toast.js?v=12.44.855';
-import { ModalManager, hideModal } from './modules/components/Modal.js?v=12.44.855';
-import { TableManager } from './modules/components/Table.js?v=12.44.855';
-import { SidebarManager } from './modules/components/Sidebar.js?v=12.44.855';
-import { FormManager } from './modules/components/Form.js?v=12.44.855';
-import { DropdownManager } from './modules/components/Dropdown.js?v=12.44.855';
-import { ViewManagerInstance } from './modules/views/ViewManager.js?v=12.44.855';
-import { MyEventsViewInstance } from './modules/views/MyEvents.js?v=12.44.855';
-import { AdminViewInstance } from './modules/views/Admin.js?v=12.44.855';
-import { EventConfigViewInstance } from './modules/views/EventConfig.js?v=12.44.855';
-import { SystemViewInstance } from './modules/views/System.js?v=12.44.855';
-import { ApiServiceInstance } from './modules/services/ApiService.js?v=12.44.855';
-import { AuthServiceInstance } from './modules/services/AuthService.js?v=12.44.855';
-import { EventServiceInstance } from './modules/services/EventService.js?v=12.44.855';
-import { GuestServiceInstance } from './modules/services/GuestService.js?v=12.44.855';
+import { CSSManagerInstance } from './modules/core/CSSManager.js?v=12.44.856';
+import { Config } from './modules/core/Config.js?v=12.44.856';
+import { ThemeManagerInstance } from './modules/core/Theme.js?v=12.44.856';
+import { AppStateManager } from './modules/core/State.js?v=12.44.856';
+import { Constants } from './modules/utils/Constants.js?v=12.44.856';
+import { RouterManager } from './modules/navigation/Router.js?v=12.44.856';
+import { PersistenceManager } from './modules/navigation/Persistence.js?v=12.44.856';
+import { ToastManager } from './modules/components/Toast.js?v=12.44.856';
+import { ModalManager, hideModal } from './modules/components/Modal.js?v=12.44.856';
+import { TableManager } from './modules/components/Table.js?v=12.44.856';
+import { SidebarManager } from './modules/components/Sidebar.js?v=12.44.856';
+import { FormManager } from './modules/components/Form.js?v=12.44.856';
+import { DropdownManager } from './modules/components/Dropdown.js?v=12.44.856';
+import { ViewManagerInstance } from './modules/views/ViewManager.js?v=12.44.856';
+import { MyEventsViewInstance } from './modules/views/MyEvents.js?v=12.44.856';
+import { AdminViewInstance } from './modules/views/Admin.js?v=12.44.856';
+import { EventConfigViewInstance } from './modules/views/EventConfig.js?v=12.44.856';
+import { SystemViewInstance } from './modules/views/System.js?v=12.44.856';
+import { ApiServiceInstance } from './modules/services/ApiService.js?v=12.44.856';
+import { AuthServiceInstance } from './modules/services/AuthService.js?v=12.44.856';
+import { EventServiceInstance } from './modules/services/EventService.js?v=12.44.856';
+import { GuestServiceInstance } from './modules/services/GuestService.js?v=12.44.856';
 
 // Módulos cableados en v12.44.804 (respaldo de v12.44.802, antes sin usar)
-import { SessionManagerInstance } from './modules/auth/SessionManager.js?v=12.44.855';
-import { EventManagerInstance } from './modules/views/EventManager.js?v=12.44.855';
-import { GuestManagerInstance } from './modules/views/GuestManager.js?v=12.44.855';
+import { SessionManagerInstance } from './modules/auth/SessionManager.js?v=12.44.856';
+import { EventManagerInstance } from './modules/views/EventManager.js?v=12.44.856';
+import { GuestManagerInstance } from './modules/views/GuestManager.js?v=12.44.856';
 
-import ImportExportModule from './modules/app-import.js?v=12.44.855';
-import PushModule from './modules/app-push.js?v=12.44.855';
-import ThemeModule from './modules/app-theme.js?v=12.44.855';
-import { AiSecurity } from './modules/features/ai-security.js?v=12.44.855';
-import './modules/core/DelegatedEvents.js?v=12.44.855';
+import ImportExportModule from './modules/app-import.js?v=12.44.856';
+import PushModule from './modules/app-push.js?v=12.44.856';
+import ThemeModule from './modules/app-theme.js?v=12.44.856';
+import { AiSecurity } from './modules/features/ai-security.js?v=12.44.856';
+import './modules/core/DelegatedEvents.js?v=12.44.856';
 
 window.LS = LS;
 window.lazyLoad = lazyLoad;
-const VERSION = '12.44.855';
+const VERSION = '12.44.856';
 
 if ('caches' in window) {
     const v = LS.get('check_app_version');
@@ -4245,10 +4245,12 @@ const selectedGroups = groups.filter(g => ids.map(String).includes(String(g.id))
         if (badge) badge.classList.toggle('hidden', pending.length === 0);
         if (pendingSection) pendingSection.classList.toggle('hidden', pending.length === 0);
         if (pendingList && pending.length > 0) {
+            // v12.44.856 (integración): las clases originales (glass-card, action-btn-pill, btn-success-soft,
+            // bg-amber-500/20…) no existen en el CSS del panel; se usan las que sí están definidas.
             pendingList.innerHTML = pending.map(u => `
-                <div class="flex items-center justify-between glass-card p-4 mb-3 border-amber-500/20 bg-amber-500/5">
+                <div class="flex items-center justify-between card mb-3 border-white-5">
                     <div class="flex items-center gap-3">
-                        <div class="w-10 h-10 rounded-xl bg-amber-500/20 flex items-center justify-center text-amber-500">
+                        <div class="w-10 h-10 rounded-xl bg-white-5 flex items-center justify-center text-amber-400">
                             <span class="material-symbols-outlined">person_add</span>
                         </div>
                         <div>
@@ -4257,7 +4259,7 @@ const selectedGroups = groups.filter(g => ids.map(String).includes(String(g.id))
                         </div>
                     </div>
                     <div class="flex gap-2">
-                        ${isAdmin ? `<button data-action="approveUser" data-user-id="${u.id}" data-status="APPROVED" class="action-btn-pill btn-success-soft">
+                        ${isAdmin ? `<button data-action="approveUser" data-user-id="${u.id}" data-status="APPROVED" class="btn-success btn-sm flex items-center gap-2">
                             <span class="material-symbols-outlined">check_circle</span>
                             APROBAR ACCESO
                         </button>` : `<span class="text-[10px] text-slate-500 italic">Pendiente de aprobación por un administrador</span>`}
@@ -6302,6 +6304,9 @@ const selectedGroups = groups.filter(g => ids.map(String).includes(String(g.id))
         if (count) count.innerHTML = `${filtered.length} / ${totalSelected} seleccionados`;
         
         // this.updateMailingSummaryUI(); // Temporarily disabled
+        // v12.44.856 (auditoría 2026-12-28): única referencia de updateMailingSummaryUI en el archivo
+        // y ya está comentada de antes → método muerto, no se implementa (la lista de destinatarios
+        // ya se refresca con mailing-count más arriba).
         
         if (filtered.length === 0) {
             list.innerHTML = `<div class="text-center py-6 text-slate-500">Sin resultados</div>`;
@@ -6759,6 +6764,17 @@ const selectedGroups = groups.filter(g => ids.map(String).includes(String(g.id))
         }
         this.updateSidebarVisibility();
 
+        // v12.44.856 (auditoría 2026-12-28, cabecera "Cargando…"): al entrar por el menú lateral a
+        // Configuración con evento activo, #config-event-title quedaba en "Cargando..." y la fecha en
+        // "Cargando fecha...". Causa: los dos bloques que rellenan esa cabecera viven DENTRO de
+        // App.navigate() (líneas ~6854 y ~6960), DESPUÉS del retorno temprano que delega en
+        // RouterManager (línea ~6796) — por esa vía nunca se ejecutaban. showView() sí lo llama el
+        // router (Router.navigateTo → App.showView). Se conservan los bloques antiguos intactos y se
+        // añade el relleno aquí y en loadConfigSettings() vía _fillConfigEventHeader().
+        if (viewName === 'event-config' && this.state.event) {
+            this._fillConfigEventHeader();
+        }
+
         // Limpieza de scroll bloqueado por modales desincronizados (fix móvil)
         const anyModalVisible = Array.from(document.querySelectorAll('div[id^="modal-"].fixed')).some(m => !m.classList.contains('hidden'));
         if (!anyModalVisible) document.body.style.overflow = '';
@@ -6784,11 +6800,27 @@ const selectedGroups = groups.filter(g => ids.map(String).includes(String(g.id))
         if (activeBtn) activeBtn.classList.add('active', 'bg-primary/10', 'text-primary');
 
         window.scrollTo(0, 0);
-        
+
         // Resetear flag de navegación después de un breve delay
         setTimeout(() => {
             this._showingView = null;
         }, 100);
+    },
+
+    // v12.44.856 (auditoría 2026-12-28, cabecera "Cargando…"): helper único que pinta el título y la
+    // fecha del evento activo en la cabecera de Configuración. Lo usan showView('event-config') y
+    // loadConfigSettings(). Es método NUEVO: los dos bloques antiguos de navigate() quedan intactos.
+    _fillConfigEventHeader() {
+        const ev = this.state.event;
+        if (!ev) return;
+        const titleEl = document.getElementById('config-event-title');
+        if (titleEl) titleEl.textContent = ev.name || '';
+        const dateEl = document.getElementById('config-event-date');
+        if (dateEl) {
+            dateEl.textContent = ev.date
+                ? new Date(ev.date).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })
+                : '';
+        }
     },
 
 navigate(viewName, params = {}, push = true) {
@@ -7587,8 +7619,13 @@ navigate(viewName, params = {}, push = true) {
         });
 
         // Legal modal
-        cl('btn-open-policy', () => this.showLegalModal('policy'));
-        cl('btn-open-terms', () => this.showLegalModal('terms'));
+        // v12.44.856 (auditoría 2026-12-28): estas dos llamadas apuntaban a App.showLegalModal, que
+        // NO existía (TypeError silencioso en cada clic). El mismo par de botones ya tiene un binder
+        // FUNCIONAL con la función local openLegalModal (~línea 19780). Se comenta esta vía para no
+        // disparar dos veces el flujo por clic; el método showLegalModal() sí existe desde ahora
+        // (reenvía al mismo modal) por si otro flujo lo necesita.
+        // cl('btn-open-policy', () => this.showLegalModal('policy')); // v12.44.856: duplicado del binder de ~19780
+        // cl('btn-open-terms', () => this.showLegalModal('terms'));   // v12.44.856: duplicado del binder de ~19780
         cl('btn-close-legal', () => hideModal('modal-legal'));
         cl('btn-save-policy', () => this.saveLegalText('policy'));
         cl('btn-save-terms', () => this.saveLegalText('terms'));
@@ -7639,7 +7676,13 @@ navigate(viewName, params = {}, push = true) {
                     case 'openCompanyModal': _App.openCompanyModal(p.groupId); break;
                     case 'insertVariable': _App.insertVariable(p.varName); break;
                     // Users management
-                    case 'approveUser': _App.approveUser(p.userId, p.status); break;
+                    // v12.44.856 (auditoría A4): en HEAD este case fallaba en silencio (App.approveUser
+                    // no existía) y el botón quedaba muerto. Ahora el método EXISTE y lo llama la
+                    // delegación GLOBAL de document (~20010, que busca data-action con dataset.userId).
+                    // Si este case también llamara, el botón "APROBAR ACCESO" dispararía DOS veces el
+                    // flujo (doble confirmación y doble PUT): se deja solo la vía global; llamada
+                    // conservada comentada (regla: no borrar).
+                    // case 'approveUser': _App.approveUser(p.userId, p.status); break; // v12.44.856: duplicado de la delegación global de ~20010
                     case 'editUser': _App.editUser(p.userId); break;
                     case 'deleteUser': _App.deleteUser(p.userId, p.userName); break;
                     case 'removeUserGroup': _App.removeUserGroup(p.userId); break;
@@ -7666,6 +7709,10 @@ navigate(viewName, params = {}, push = true) {
                     
                     // Pre-reg
                     case 'updatePreRegStatus': _App.updatePreRegStatus(p.prId, p.status); break;
+                    // v12.44.856 (auditoría A3): la pantalla de pre-inscripciones usa los endpoints
+                    // nuevos (POST …/approve y …/reject) en vez del PUT obsoleto de updatePreRegStatus
+                    case 'approvePreRegistration': _App.approvePreRegistration(p.prId); break;
+                    case 'rejectPreRegistration': _App.rejectPreRegistration(p.prId); break;
                     
                     // Survey
                     case 'openSurveyEditor': _App.openSurveyEditor(p.questionId); break;
@@ -7691,11 +7738,19 @@ navigate(viewName, params = {}, push = true) {
         });
 
         // EVENT DELEGATION para selects dinámicos (changeUserRole)
+        // v12.44.856 (auditoría 2026-12-28): esta delegación y la global del módulo de usuarios
+        // (~línea 19990, document-level) escuchan el MISMO evento change sobre el mismo select. La
+        // global ya hace el flujo completo (confirmación SweetAlert + PUT /users/:id/role +
+        // loadUsersTable). Si esta también llamara a App.changeUserRole (que a partir de esta versión
+        // sí existe, con su propia confirmación), el usuario vería DOS confirmaciones y el PUT saldría
+        // dos veces. Se deja la llamada comentada; App.changeUserRole queda como punto de entrada
+        // único para cualquier otra vía (botones, atajos).
         document.body.addEventListener('change', (e) => {
             const select = e.target.closest('select[data-action]');
             if (!select) return;
             if (select.dataset.action === 'changeUserRole') {
-                App.changeUserRole(select.dataset.userId, select.value);
+                // v12.44.856: la delegación global de ~19990 ya gestiona este select (doble listener);
+                // App.changeUserRole(select.dataset.userId, select.value); — disponible para otras vías
             }
         });
     },
@@ -7767,6 +7822,10 @@ navigate(viewName, params = {}, push = true) {
     },
 
     // --- PRE-REGISTRATIONS (NUEVO V11.6) ---
+    // v12.44.856 (auditoría 2026-12-28, A3): esta función quedó obsoleta — leía un ARRAY directo y
+    // columnas que nunca existieron (full_name) contra un endpoint antiguo. El contrato real (F1-prereg)
+    // es GET /events/:id/pre-registrations?status=… → { success, count, items:[…] } con `name`, no
+    // `full_name`. Se conserva intacta (regla: no borrar); la pantalla usa loadPreRegistrationsList().
     async loadPreRegistrations() {
         if (!this.state.event) return;
         const tbody = document.getElementById('pre-reg-tbody');
@@ -7811,6 +7870,10 @@ navigate(viewName, params = {}, push = true) {
         } catch (e) { console.error("Error al cargar pre-registros", e); }
     },
 
+    // v12.44.856 (auditoría 2026-12-28, A3): llamada por la delegación data-action="updatePreRegStatus"
+    // (case en ~7670) contra PUT /events/pre-registrations/:id/status, ruta que NUNCA existió en el
+    // servidor. Se conserva (regla: no borrar); el flujo real ahora son approvePreRegistration() y
+    // rejectPreRegistration() contra los endpoints POST …/approve y …/reject del contrato nuevo.
     async updatePreRegStatus(id, status) {
         if (!confirm(`¿Estás seguro de ${status === 'APPROVED' ? 'APROBAR' : 'RECHAZAR'} esta solicitud?`)) return;
         try {
@@ -7823,6 +7886,137 @@ navigate(viewName, params = {}, push = true) {
                 this.updateStats();
             }
         } catch (e) { alert('Error al actualizar estado'); }
+    },
+
+    // ═══ v12.44.856 (auditoría 2026-12-28, A3): pantalla de Pre-inscripciones contra el contrato real ═══
+    // El servidor (F1-prereg) expone, todas con sesión:
+    //   GET    /api/events/:eventId/pre-registrations?status=pending|approved|rejected → { success, count, items:[…] }
+    //   POST   /api/events/:eventId/pre-registrations            (alta manual) → 201
+    //   POST   /api/events/:eventId/pre-registrations/:id/approve → { success:true, guest:{ id, name, email, qr_token } }
+    //   POST   /api/events/:eventId/pre-registrations/:id/reject  → { success:true }
+    //   DELETE /api/events/:eventId/pre-registrations/:id
+    // La carcasa antigua (loadPreRegistrations/updatePreRegStatus, arriba) se conserva sin tocar.
+
+    // Cambia el filtro por estado de la pestaña y recarga (botones data-call="setPreRegStatusFilter")
+    setPreRegStatusFilter: function(status) {
+        this.state.preRegStatusFilter = status || 'pending';
+        document.querySelectorAll('.pr-filter-btn').forEach(b => {
+            b.classList.toggle('active', b.getAttribute('data-status') === this.state.preRegStatusFilter);
+        });
+        this.loadPreRegistrationsList();
+    },
+
+    // Lista las pre-inscripciones del evento activo filtradas por estado y pinta la tabla
+    loadPreRegistrationsList: async function() {
+        const eventId = this.state.event?.id;
+        const tbody = document.getElementById('config-pre-reg-tbody');
+        if (!eventId || !tbody) return;
+        const status = this.state.preRegStatusFilter || 'pending';
+        const esc = (v) => this._escapeHtml ? this._escapeHtml(String(v ?? '')) : String(v ?? '');
+        const counter = document.getElementById('pr-count-label');
+        if (counter) counter.textContent = 'Cargando solicitudes…';
+        tbody.innerHTML = '<tr><td colspan="5" class="py-10 text-center text-slate-500 font-bold">Cargando solicitudes...</td></tr>';
+
+        try {
+            const data = await this.fetchAPI(`/events/${eventId}/pre-registrations?status=${encodeURIComponent(status)}`);
+            const items = Array.isArray(data?.items) ? data.items : [];
+            if (counter) counter.textContent = `${items.length} solicitud(es) en ${status === 'pending' ? 'pendientes' : status === 'approved' ? 'aprobadas' : 'rechazadas'}`;
+
+            if (items.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="py-10 text-center text-slate-500 font-bold">No hay pre-inscripciones ${status === 'pending' ? 'pendientes' : status === 'approved' ? 'aprobadas' : 'rechazadas'}</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = items.map(pr => `
+                <tr class="hover:bg-white/2 transition-colors">
+                    <td class="px-6 py-4">
+                        <div class="font-bold text-white">${esc(pr.name)}</div>
+                        <div class="text-[10px] text-slate-500 font-mono">${esc(pr.email)}</div>
+                        ${pr.phone ? `<div class="text-[10px] text-slate-500">${esc(pr.phone)}</div>` : ''}
+                    </td>
+                    <td class="px-6 py-4">
+                        <div class="text-white text-xs">${esc(pr.organization || '-')}</div>
+                        <div class="text-[9px] text-slate-500 uppercase font-black">${esc(pr.position || '-')}</div>
+                    </td>
+                    <td class="px-6 py-4 text-xs text-slate-400">
+                        ${pr.created_at ? new Date(pr.created_at).toLocaleString() : '-'}
+                    </td>
+                    <td class="px-6 py-4 text-center">
+                        <span class="status-pill ${status === 'pending' ? 'status-pending' : status === 'approved' ? 'status-approved' : 'status-rejected'}">${status === 'pending' ? 'Pendiente' : status === 'approved' ? 'Aprobada' : 'Rechazada'}</span>
+                    </td>
+                    <td class="px-6 py-4 text-right">
+                        <div class="flex justify-end gap-2">
+                            ${status === 'pending' ? `
+                            <button data-action="approvePreRegistration" data-pr-id="${esc(pr.id)}" class="p-2 rounded-lg bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 transition-all" title="Aprobar">
+                                <span class="material-symbols-outlined text-sm">check_circle</span>
+                            </button>
+                            <button data-action="rejectPreRegistration" data-pr-id="${esc(pr.id)}" class="p-2 rounded-lg bg-red-500/20 text-red-400 hover:bg-red-500/30 transition-all" title="Rechazar">
+                                <span class="material-symbols-outlined text-sm">cancel</span>
+                            </button>` : `<span class="text-[10px] text-slate-500 italic">—</span>`}
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        } catch (e) {
+            console.error('[PRE-REG] Error al listar pre-inscripciones:', e);
+            tbody.innerHTML = `<tr><td colspan="5" class="py-10 text-center text-red-400 font-bold">No se pudieron cargar las pre-inscripciones: ${esc(e.message)}</td></tr>`;
+        }
+    },
+
+    // Aprueba una pre-inscripción: POST …/:id/approve (el servidor crea el invitado y su QR)
+    approvePreRegistration: async function(id) {
+        const eventId = this.state.event?.id;
+        if (!eventId || !id) return;
+        const result = await Swal.fire({
+            title: '¿Aprobar esta pre-inscripción?',
+            text: 'Se creará el invitado con su código QR y quedará confirmado para el evento.',
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonColor: '#22c55e',
+            cancelButtonColor: '#64748b',
+            confirmButtonText: 'Sí, aprobar',
+            cancelButtonText: 'Cancelar',
+            background: '#0f172a',
+            color: '#fff'
+        });
+        if (!result.isConfirmed) return;
+        try {
+            const res = await this.fetchAPI(`/events/${eventId}/pre-registrations/${id}/approve`, { method: 'POST' });
+            if (res && res.success === false) throw new Error(res.error || 'No se pudo aprobar');
+            const g = res && res.guest;
+            await this._notifyAction('✓ Pre-inscripción aprobada', g ? `${g.name || 'El invitado'} ya está confirmado${g.qr_token ? ' (QR generado)' : ''}.` : 'El invitado quedó confirmado.', 'success');
+            await this.loadPreRegistrationsList();
+            if (typeof this.updateStats === 'function') this.updateStats();
+        } catch (e) {
+            this._notifyAction('Error', e.message || 'No se pudo aprobar la pre-inscripción', 'error');
+        }
+    },
+
+    // Rechaza una pre-inscripción: POST …/:id/reject
+    rejectPreRegistration: async function(id) {
+        const eventId = this.state.event?.id;
+        if (!eventId || !id) return;
+        const result = await Swal.fire({
+            title: '¿Rechazar esta pre-inscripción?',
+            text: 'La solicitud quedará marcada como rechazada y no se creará ningún invitado.',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#ef4444',
+            cancelButtonColor: '#64748b',
+            confirmButtonText: 'Sí, rechazar',
+            cancelButtonText: 'Cancelar',
+            background: '#0f172a',
+            color: '#fff'
+        });
+        if (!result.isConfirmed) return;
+        try {
+            const res = await this.fetchAPI(`/events/${eventId}/pre-registrations/${id}/reject`, { method: 'POST' });
+            if (res && res.success === false) throw new Error(res.error || 'No se pudo rechazar');
+            await this._notifyAction('Pre-inscripción rechazada', 'La solicitud quedó rechazada.', 'success');
+            await this.loadPreRegistrationsList();
+        } catch (e) {
+            this._notifyAction('Error', e.message || 'No se pudo rechazar la pre-inscripción', 'error');
+        }
     },
 
     // --- SURVEYS (NUEVO V11.6 · realineado al builder API en F1 2026-08) ---
@@ -11186,6 +11380,7 @@ navigate(viewName, params = {}, push = true) {
         if (tabName === 'quiz') this.loadQuizList();
         if (tabName === 'promos') this.loadPromosList();
         if (tabName === 'surveys') this.loadSurveys();
+        if (tabName === 'pre-registrations') this.loadPreRegistrationsList(); // v12.44.856 (auditoría A3): contrato nuevo
         if (tabName === 'gamification') this.loadGamification();
         if (tabName === 'settings') this.loadConfigSettings();
         if (tabName === 'categories') this.loadCategories();
@@ -11225,7 +11420,7 @@ navigate(viewName, params = {}, push = true) {
     _gm: null,
     async _g() {
         if (!this._gm) {
-            const m = await import('./modules/app-gamification.js?v=12.44.855');
+            const m = await import('./modules/app-gamification.js?v=12.44.856');
             this._gm = m.default || window.GamificationModule || {};
             // Bind App reference for module functions that use window.App
             if (this._gm._init) this._gm._init();
@@ -12062,7 +12257,7 @@ navigate(viewName, params = {}, push = true) {
         if (!container || !container.innerHTML.trim()) return;
         const win = window.open('', '_blank', 'width=400,height=600');
         if (!win) { alert('Permite ventanas emergentes para imprimir'); return; }
-        win.document.write('<!DOCTYPE html><html><head><title>Gafete</title><link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.855"></head><body>' + container.innerHTML + '</body></html>');
+        win.document.write('<!DOCTYPE html><html><head><title>Gafete</title><link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.856"></head><body>' + container.innerHTML + '</body></html>');
         win.document.close();
         try { win.document.querySelectorAll('[data-style]').forEach(el => { el.style.cssText = el.dataset.style; }); } catch(e) {}
         win.focus();
@@ -12097,7 +12292,7 @@ navigate(viewName, params = {}, push = true) {
         const html = this.renderBadgeHtml(config.elements, config.background?.url, config.badgeWidth, config.badgeHeight, qrUrls, guestData);
         const win = window.open('', '_blank', 'width=400,height=600');
         if (!win) { alert('Permite ventanas emergentes para imprimir'); return; }
-        win.document.write('<!DOCTYPE html><html><head><title>Gafete</title><link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.855"></head><body>' + html + '</body></html>');
+        win.document.write('<!DOCTYPE html><html><head><title>Gafete</title><link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.856"></head><body>' + html + '</body></html>');
         win.document.close();
         try { win.document.querySelectorAll('[data-style]').forEach(el => { el.style.cssText = el.dataset.style; }); } catch(e) {}
         win.focus();
@@ -12211,7 +12406,7 @@ navigate(viewName, params = {}, push = true) {
             const win = window.open('', '_blank', 'width=400,height=600');
             if (!win) { alert('Permite ventanas emergentes para imprimir'); return; }
             win.document.write('<!DOCTYPE html><html><head><title>Gafetes</title>'
-                + '<link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.855">'
+                + '<link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.856">'
                 + '</head><body class="batch">' + allHtml + '</body></html>');
             win.document.close();
         try { win.document.querySelectorAll('[data-style]').forEach(el => { el.style.cssText = el.dataset.style; }); } catch(e) {}
@@ -12778,6 +12973,16 @@ navigate(viewName, params = {}, push = true) {
         setVal('evs-registration-link', regLink);
         // v12.44.854 (auditoría 2026-12-28, C2b — decisión del dueño): tarjeta de Kiosco, justo bajo el link de registro
         this.loadKioskCard(ev.id);
+
+        // v12.44.856 (auditoría 2026-12-28, A3): interruptor de pre-inscripciones ("Revisar los
+        // registros antes de confirmarlos"), apagado por defecto. Se carga desde
+        // ev.pre_registration_enabled (el backend puede devolver 1/0 o true/false) y se guarda
+        // con el botón "Guardar Cambios" (saveConfigSettings, más abajo).
+        setCheck('evs-pre-registration-enabled', ev.pre_registration_enabled == 1);
+
+        // v12.44.856 (auditoría 2026-12-28, cabecera "Cargando…"): segunda red para el título/fecha
+        // de la cabecera de Configuración (la primera está en showView('event-config')).
+        this._fillConfigEventHeader();
         
         setVal('evs-reg-title', ev.reg_title);
         setVal('evs-reg-welcome', ev.reg_welcome_text);
@@ -12859,7 +13064,11 @@ navigate(viewName, params = {}, push = true) {
             payment_required: getCheck('evs-payment-required') ? 1 : 0,
             currency: getVal('evs-currency'),
             stripe_account: getVal('evs-stripe-account'),
-            paypal_email: getVal('evs-paypal-email')
+            paypal_email: getVal('evs-paypal-email'),
+            // v12.44.856 (auditoría 2026-12-28, A3): revisión de registros antes de confirmarlos.
+            // El contrato F1-prereg espera booleano true|false (por defecto apagado) — se envía
+            // booleano, no 1/0 como los demás checks.
+            pre_registration_enabled: getCheck('evs-pre-registration-enabled') === true
         };
         
         try {
@@ -19272,6 +19481,347 @@ navigate(viewName, params = {}, push = true) {
         const confirm = await Swal.fire({ icon: 'warning', title: 'Eliminar tenant?', showCancelButton: true, background: '#0f172a', color: '#fff' });
         if (!confirm.isConfirmed) return;
         try { await this.fetchAPI('/tenants/' + id, { method: 'DELETE' }); this.loadTenants(); } catch(e) { console.error(e); }
+    },
+
+    // ═══ v12.44.856 (auditoría 2026-12-28): métodos llamados y no existentes ═══
+    // La auditoría estática (docs/AUDITORIA-2026-12-28.md, M7) listó 17 métodos invocados desde
+    // app.js sin definición. Todos los vivos se implementan aquí al lado (regla: nunca sustituir);
+    // los de código muerto se dejan documentados en su sitio de llamada.
+
+    // A4 — "Aprobar usuario": los tres llamadores (~4275 data-action, ~7660 delegación, ~19990
+    // delegación global) invocaban App.approveUser(userId, status) sin que existiera: el botón
+    // "APROBAR ACCESO" de los usuarios pendientes no hacía nada. Usa PUT /api/users/:id/status
+    // (solo ADMIN; status ∈ APPROVED|PENDING|SUSPENDED) y recarga la tabla, que incluye la
+    // lista de pendientes (loadUsersTable, ~4145).
+    approveUser: async function(userId, status = 'APPROVED') {
+        if (!userId) return;
+        const estados = {
+            APPROVED: { accion: 'aprobar el acceso', mensaje: 'El usuario ya puede iniciar sesión.' },
+            PENDING: { accion: 'devolver a pendiente', mensaje: 'El usuario quedó pendiente de aprobación.' },
+            SUSPENDED: { accion: 'suspender', mensaje: 'El usuario quedó suspendido.' }
+        };
+        const info = estados[status] || { accion: 'cambiar el estado de', mensaje: 'Estado del usuario actualizado.' };
+        const result = await Swal.fire({
+            title: '¿Confirmar?',
+            text: 'Vas a ' + info.accion + ' de este usuario. ' + (status === 'APPROVED' ? 'Podrá iniciar sesión.' : 'No podrá iniciar sesión.'),
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonColor: '#7c3aed',
+            cancelButtonColor: '#64748b',
+            confirmButtonText: 'Sí, continuar',
+            cancelButtonText: 'Cancelar',
+            background: '#0f172a',
+            color: '#fff'
+        });
+        if (!result.isConfirmed) return;
+        try {
+            const res = await this.fetchAPI('/users/' + userId + '/status', {
+                method: 'PUT',
+                body: JSON.stringify({ status })
+            });
+            if (res && res.success === false) throw new Error(res.error || 'No se pudo actualizar el estado');
+            await this._notifyAction('✓ Listo', info.mensaje, 'success');
+            await this.loadUsersTable();
+            if (typeof this.loadSystemUsers === 'function') await this.loadSystemUsers();
+        } catch (e) {
+            this._notifyAction('Error', e.message || 'No se pudo actualizar el estado del usuario', 'error');
+        }
+    },
+
+    // A4-familia — cambio de rol individual: la delegación de selects (~7710) y la global (~20000)
+    // lo invocaban sin que existiera. La vía ACTIVA es la delegación global (confirmación +
+    // PUT /users/:id/role + loadUsersTable); este método repite ese flujo como punto de entrada
+    // único para otras vías. La llamada del listener de selects quedó comentada para no duplicar
+    // la confirmación (misma nota allí).
+    changeUserRole: async function(userId, newRole) {
+        if (!userId || !newRole) return;
+        const result = await Swal.fire({
+            title: '¿Confirmar cambio de rol?',
+            text: 'Estás a punto de reasignar los permisos de este usuario a ' + newRole + '.',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#7c3aed',
+            cancelButtonColor: '#ef4444',
+            confirmButtonText: 'Sí, cambiar rol',
+            cancelButtonText: 'Cancelar',
+            background: '#0f172a',
+            color: '#fff'
+        });
+        if (!result.isConfirmed) return;
+        try {
+            const res = await this.fetchAPI(`/users/${userId}/role`, {
+                method: 'PUT',
+                body: JSON.stringify({ role: newRole })
+            });
+            if (res && res.success) {
+                await this._notifyAction('✓ Actualizado', 'El rol ha sido cambiado exitosamente.', 'success');
+            } else {
+                throw new Error(res?.error || 'No se pudo cambiar el rol');
+            }
+            await this.loadUsersTable();
+        } catch (e) {
+            this._notifyAction('Error', e.message || 'Error de red al cambiar el rol', 'error');
+            await this.loadUsersTable();
+        }
+    },
+
+    // Alias de compatibilidad: la auditoría encontró llamadas a loadUsers/loadSystemUsers
+    // (~13370, con guard typeof) que en realidad nunca recargaban nada porque los métodos no
+    // existían. La lista de usuarios real del panel es loadUsersTable — se reenvía ahí.
+    loadUsers: async function() { return this.loadUsersTable(); },
+    loadSystemUsers: async function() { return this.loadUsersTable(); },
+
+    // Wizard de campañas: los listeners del paso de resumen (~7540-7555) invocaban
+    // updateWizardSummary sin que existiera: la caja "Resumen de la Campaña" quedaba con guiones.
+    updateWizardSummary: function() {
+        const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+        set('wizard-summary-name', document.getElementById('wizard-campaign-name')?.value?.trim() || '-');
+        set('wizard-summary-subject', document.getElementById('wizard-email-subject')?.value?.trim() || '-');
+        const recMap = { all: 'Todos los invitados', confirmed: 'Solo confirmados', pending: 'Solo pendientes', group: 'Por grupo' };
+        const recSel = document.querySelector('input[name="wizard-recipient-type"]:checked');
+        set('wizard-summary-recipients', recSel ? (recMap[recSel.value] || recSel.value) : '-');
+        const sendSel = document.querySelector('input[name="wizard-send-type"]:checked');
+        const fecha = document.getElementById('wizard-scheduled-date')?.value || '';
+        set('wizard-summary-send-type', sendSel && sendSel.value === 'scheduled' ? ('Programado' + (fecha ? ': ' + fecha : '')) : 'Ahora');
+    },
+
+    // Guardado del modal "Configuración Completa" (#modal-event-full): openEventFullEditor
+    // (~9370) registra este submit en #new-event-full-form y el método nunca existió. Hoy el
+    // modal no está en app-shell.html (flujo retirado del shell), así que el método queda
+    // defendido: si el formulario no está en el DOM avisa; si vuelve, guarda por la misma API
+    // que saveEventShort (~400).
+    saveEventFull: async function(e) {
+        if (e && typeof e.preventDefault === 'function') e.preventDefault();
+        const form = document.getElementById('new-event-full-form');
+        if (!form) {
+            console.warn('[saveEventFull] #new-event-full-form no está en el DOM (modal-event-full retirado del shell)');
+            this._notifyAction('Atención', 'El editor completo de eventos no está disponible en esta versión.', 'info');
+            return;
+        }
+        const getVal = (id) => document.getElementById(id)?.value?.trim() || '';
+        const data = {
+            name: getVal('evf-name'),
+            date: getVal('evf-date'),
+            end_date: getVal('evf-end-date'),
+            location: getVal('evf-location'),
+            description: getVal('evf-desc'),
+            reg_title: getVal('evf-reg-title'),
+            reg_welcome_text: getVal('evf-reg-welcome'),
+            reg_success_message: getVal('evf-reg-success'),
+            reg_policy: getVal('evf-reg-policy'),
+            reg_show_phone: document.getElementById('evf-reg-phone')?.checked ? 1 : 0,
+            reg_show_org: document.getElementById('evf-reg-org')?.checked ? 1 : 0,
+            reg_show_position: document.getElementById('evf-reg-position')?.checked ? 1 : 0,
+            reg_show_vegan: document.getElementById('evf-reg-vegan')?.checked ? 1 : 0,
+            reg_show_dietary: document.getElementById('evf-reg-dietary')?.checked ? 1 : 0,
+            reg_show_gender: document.getElementById('evf-reg-gender')?.checked ? 1 : 0,
+            reg_require_agreement: document.getElementById('evf-reg-agreement')?.checked ? 1 : 0,
+            qr_color_dark: getVal('evf-qr-dark') || '#000000',
+            qr_color_light: getVal('evf-qr-light') || '#ffffff',
+            qr_logo_url: getVal('evf-qr-logo'),
+            ticket_bg_url: getVal('evf-ticket-bg'),
+            ticket_accent_color: getVal('evf-ticket-accent') || '#7c3aed',
+            reg_email_whitelist: getVal('evf-reg-whitelist'),
+            reg_email_blacklist: getVal('evf-reg-blacklist')
+        };
+        if (!data.name || !data.date) {
+            this._notifyAction('Atención', 'Nombre y fecha del evento son obligatorios.', 'info');
+            return;
+        }
+        try {
+            const eventId = getVal('evf-id-hidden');
+            const res = eventId
+                ? await this.fetchAPI(`/events/${eventId}`, { method: 'PUT', body: JSON.stringify(data) })
+                : await this.fetchAPI('/events', { method: 'POST', body: JSON.stringify(data) });
+            if (res && res.success === false) {
+                await this._notifyAction('Error', res.error || 'No se pudo guardar el evento.', 'error', 0);
+                return;
+            }
+            const modal = document.getElementById('modal-event-full');
+            if (modal) { modal.classList.add('hidden'); modal.style.display = ''; }
+            await this.loadEvents(true);
+            await this._notifyAction(eventId ? '✓ Actualizado' : '✓ Guardado', 'Evento guardado correctamente.', 'success');
+        } catch (err) {
+            console.error('[saveEventFull] Error:', err);
+            await this._notifyAction('Error', 'Error al guardar el evento: ' + err.message, 'error', 0);
+        }
+    },
+
+    // Visor de correo: el binder estático (~7597) llamaba closeMailView sin que existiera. El
+    // visor (#modal-mail-view) es HTML dinámico de viewMailMessage (~17800) y ya coloca SUS
+    // propios listeners hacia _closeMailModal(); este método reenvía ahí por compatibilidad.
+    closeMailView: function() {
+        return this._closeMailModal();
+    },
+
+    // Editor de plantillas: los botones btn-close-template-editor / btn-cancel-template /
+    // btn-visual-editor / btn-html-editor (~7611-7622) NO existen en ningún HTML del repo — el
+    // editor de plantillas quedó fuera del shell en rediseños anteriores. Los binders son código
+    // muerto (cl() usa guard if(el)); los métodos quedan como no-op defensivos documentados.
+    closeTemplateEditor: function() {
+        const modal = document.getElementById('modal-template-editor');
+        if (modal) modal.classList.add('hidden');
+    },
+    switchTemplateEditorTab: function(mode) {
+        console.warn('[TEMPLATE-EDITOR] switchTemplateEditorTab("' + mode + '"): el editor de plantillas no existe en el shell actual (v12.44.856)');
+    },
+
+    // Modal legal (reenvío): los botones del login ya funcionan con el binder local openLegalModal
+    // (~19780); este método ofrece la misma apertura para la vía antigua del binder de bindEvents.
+    showLegalModal: async function(type) {
+        try {
+            const settings = await fetch('/api/settings').then(r => r.json());
+            const key = type === 'terms' ? 'terms_conditions' : 'policy_data';
+            const title = type === 'terms' ? 'Términos y Condiciones' : 'Política de Tratamiento de Datos';
+            const tEl = document.getElementById('modal-legal-title');
+            if (tEl) tEl.textContent = title;
+            let content = settings[key] || '<p>Contenido no disponible.</p>';
+            // Misma higiene que openLegalModal: sin estilos ni bgcolor en el contenido mostrado
+            content = content.replace(/\s*style\s*=\s*"[^"]*"/gi, '').replace(/\s*style\s*=\s*'[^']*'/gi, '');
+            content = content.replace(/\s*bgcolor\s*=\s*"[^"]*"/gi, '').replace(/\s*bgcolor\s*=\s*'[^']*'/gi, '');
+            const cEl = document.getElementById('modal-legal-content');
+            if (cEl) cEl.innerHTML = content;
+            const modalLegal = document.getElementById('modal-legal');
+            if (modalLegal) modalLegal.classList.remove('hidden');
+        } catch (e) {
+            this._notifyAction('Error', 'No se pudo cargar el texto legal.', 'error');
+        }
+    },
+
+    // Check-in manual: manualCheckin (~6440) lo llamaba con el id tecleado y el método no
+    // existía — el check-in manual no hacía nada. Usa la misma ruta que el check-in por QR
+    // (POST /api/guests/checkin/:guestId, que es un conmutador: segundo clic deshace).
+    processGuestCheckin: async function(guestId) {
+        if (!guestId) return;
+        try {
+            const body = this.state.event?.id ? { eventId: this.state.event.id } : {};
+            const res = await this.fetchAPI('/guests/checkin/' + guestId, { method: 'POST', body: JSON.stringify(body) });
+            if (res && res.success) {
+                const deshizo = res.action === 'uncheckin';
+                await this._notifyAction(deshizo ? 'Check-in revertido' : '✓ Check-in', deshizo ? 'La entrada del invitado quedó deshecha.' : 'Entrada registrada correctamente.', 'success');
+                await this.loadGuests();
+                if (typeof this.updateStats === 'function') this.updateStats();
+            } else {
+                this._notifyAction('Atención', 'No se pudo registrar la entrada.', 'info');
+            }
+        } catch (e) {
+            this._notifyAction('Error', e.message || 'No se pudo hacer el check-in', 'error');
+        }
+    },
+
+    // Adjuntos del visor de correo: viewMailMessage (~17890) formateaba el tamaño con un guard
+    // this._formatFileSize ? … : bytes crudos. Se añade el formateo legible que faltaba.
+    _formatFileSize: function(bytes) {
+        const b = Number(bytes) || 0;
+        if (b < 1024) return b + ' B';
+        if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+        return (b / (1024 * 1024)).toFixed(1) + ' MB';
+    },
+
+    // Selector de grupo para UN usuario: espejo de showUserSelectorForGroup (~16860) con los
+    // roles invertidos. Lo invocaban tres sitios (~6110, ~7660, ~19990) — el caso vivo más
+    // claro: al crear una empresa desde el selector de grupo (~6110) quedaba el usuario sin
+    // asignar porque el método no existía. La asignación usa los mismos endpoints que
+    // assignUserToGroup (POST/DELETE /groups/:groupId/users) pero reabre ESTE modal.
+    showGroupSelector: async function(userId, _selectedGroupId) {
+        if (!userId) return;
+        const groups = await this.fetchAPI('/groups').catch(() => []);
+        const users = await this.fetchAPI('/users').catch(() => []);
+        const user = users.find(u => String(u.id) === String(userId));
+        const assignedIds = (user && Array.isArray(user.groups) ? user.groups : []).map(g => String(g.id));
+
+        const html = `
+            <div class="space-y-6">
+                <div class="flex items-center justify-between bg-white/5 p-3 rounded-xl border border-white/5">
+                    <div class="flex flex-col">
+                        <span class="text-[11px] font-black uppercase text-slate-500 tracking-widest">Asignar Grupo</span>
+                        <span class="text-xs text-slate-400">Selecciona la empresa para ${this._escapeHtml ? this._escapeHtml(user?.username || 'este usuario') : (user?.username || 'este usuario')}</span>
+                    </div>
+                    <button data-act="call" data-call="openCompanyModal" data-a1="" class="btn-primary !py-2 !px-4 !text-xs shadow-lg">
+                        <span class="material-symbols-outlined text-xs">add_business</span> NUEVA EMPRESA
+                    </button>
+                </div>
+                <div class="max-h-72 overflow-y-auto space-y-2 pr-2 custom-scrollbar">
+                    ${groups.map(g => {
+                        const isSelected = assignedIds.includes(String(g.id));
+                        return `
+                        <div data-act="call" data-call="toggleUserGroupFromSelector" data-a1="${g.id}" data-a2="${userId}" data-a3="${isSelected}" class="selector-item flex items-center gap-4 p-4 bg-white/5 rounded-2xl border border-white/5 hover:border-primary/40 hover:bg-primary/5 transition-all cursor-pointer group shadow-sm ${isSelected ? 'ring-1 ring-primary/50 bg-primary/10' : ''}">
+                            <div class="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary text-sm font-bold group-hover:scale-105 transition-transform">
+                                <span class="material-symbols-outlined">business</span>
+                            </div>
+                            <div class="flex-1">
+                                <div class="text-sm font-bold text-white group-hover:text-primary transition-colors">${this._escapeHtml ? this._escapeHtml(g.name) : g.name}</div>
+                            </div>
+                            <div class="w-6 h-6 rounded-lg border-2 ${isSelected ? 'bg-primary border-primary' : 'border-white/10'} flex items-center justify-center group-hover:border-primary/50 transition-colors">
+                                <span class="material-symbols-outlined text-xs text-white ${isSelected ? 'opacity-100' : 'opacity-0'} group-hover:opacity-100 transition-opacity">check</span>
+                            </div>
+                        </div>`;
+                    }).join('')}
+                </div>
+            </div>`;
+
+        Swal.fire({
+            title: '',
+            html,
+            width: '450px',
+            background: 'var(--bg-card)',
+            color: 'var(--text-main)',
+            showConfirmButton: false,
+            showCloseButton: true,
+            customClass: {
+                popup: 'rounded-[2rem] border border-white/10 shadow-2xl backdrop-blur-xl',
+                closeButton: 'hover:text-red-500 transition-colors'
+            }
+        });
+    },
+
+    // Conmuta la pertenencia de un usuario a un grupo y reabre el selector de grupos
+    // (no reutiliza assignUserToGroup porque ese reabre el modal INVERSO showUserSelectorForGroup)
+    toggleUserGroupFromSelector: async function(groupId, userId, isSelected) {
+        isSelected = isSelected === true || isSelected === 'true';
+        try {
+            let res;
+            if (isSelected) {
+                res = await this.fetchAPI(`/groups/${groupId}/users/${userId}`, { method: 'DELETE' });
+            } else {
+                res = await this.fetchAPI(`/groups/${groupId}/users`, {
+                    method: 'POST',
+                    body: JSON.stringify({ user_id: userId })
+                });
+            }
+            if (res && res.success === false) throw new Error(res.error || 'No se pudo asignar.');
+            this._notifyAction('Éxito', isSelected ? 'Grupo desvinculado.' : 'Grupo asignado.', 'success');
+            await this.loadGroups();
+            await this.loadUsersTable();
+            this.showGroupSelector(userId);
+        } catch (e) {
+            Swal.fire('Error', e.message || 'No se pudo asignar.', 'error');
+        }
+    },
+
+    // Selector de eventos para UNA empresa: la delegación global (~20000) lo invocaba sin que
+    // existiera. El modal de asignación evento↔empresa ya está resuelto por
+    // showEventSelectorForBulkGroups (~3834); se reenvía con el grupo único y la selección
+    // sincronizada para que el ciclo de toggle reabra el mismo modal.
+    showEventSelectorForCompany: function(groupId) {
+        if (!groupId) return;
+        this.state.selectedGroups = [String(groupId)];
+        return this.showEventSelectorForBulkGroups([String(groupId)]);
+    },
+
+    // Exportación PDF: ensurePDFLibsLoaded (~10130) llamaba loadJsPDF sin que existiera — sin
+    // window.jspdf las exportaciones/certificados morían. Carga bajo demanda igual que Quill
+    // (lazyLoad.loadScript), con autoTable porque los listados usan doc.autoTable (~10310).
+    async loadJsPDF() {
+        if (typeof window.jspdf !== 'undefined') return;
+        const lazy = window.lazyLoad;
+        if (!lazy || typeof lazy.loadScript !== 'function') throw new Error('No se pudo cargar el generador de PDF');
+        await lazy.loadScript('https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js');
+        try {
+            await lazy.loadScript('https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js');
+        } catch (e) {
+            console.warn('[PDF] autoTable opcional no disponible:', e && e.message);
+        }
     }
 };
 
@@ -19969,8 +20519,13 @@ function loadScript(src) {
                 // If the function triggers a modal or standard call
                 if (action === 'showEventSelectorForCompany') App.showEventSelectorForCompany(groupId);
                 else if (action === 'showUserSelectorForGroup') App.showUserSelectorForGroup(groupId);
-                else if (action === 'showGroupSelector') App.showGroupSelector(userId, groupId);
+                // v12.44.856 (auditoría A4): la vía activa de showGroupSelector es el case del switch de
+                // body (~7681) que pasa los mismos argumentos; si esta rama también llamara, el botón
+                // "asignar grupo" abriría el selector DOS veces (doble fetch y Swal reencadenado).
+                // else if (action === 'showGroupSelector') App.showGroupSelector(userId, groupId); // v12.44.856: duplicado del switch de body
                 else if (action === 'showEventSelector') App.showEventSelector(userId, JSON.parse(actionEl.dataset.events || '[]'));
+                // v12.44.856 (auditoría A4): approveUser SOLO tiene esta vía (el case del switch quedó
+                // comentado arriba, ~7677) — aquí llega el botón "APROBAR ACCESO" de los pendientes.
                 else if (action === 'approveUser') App.approveUser(userId, status);
                 else if (action === 'openCompanyModal') App.openCompanyModal(groupId);
             }
@@ -20134,7 +20689,20 @@ App.populateAttendanceFilters = function() {
     }
 },
 
+// v12.44.856 (auditoría 2026-12-28, A5): el botón "🗑 Borrar DB" del shell que disparaba este
+// método fue RETIRADO del HTML (app-shell.html, cabecera del evento) por decisión del dueño.
+// En v12.44.856 el servidor retira DELETE /api/events/:id/database (borraba TODOS los invitados
+// del evento sin red de seguridad). El método se conserva (regla: no borrar) pero ya no llama a
+// la API: avisa que la acción fue retirada por seguridad.
  App.clearAttendanceDatabase = async function() {
+     return App._notifyAction
+        ? App._notifyAction('Retirado por seguridad', 'El borrado masivo de la base del evento se retiró en v12.44.856.', 'info')
+        : Swal.fire({ icon: 'info', title: 'Retirado por seguridad', text: 'El borrado masivo de la base del evento se retiró en v12.44.856.', background: '#0f172a', color: '#fff' });
+},
+// Cuerpo antiguo conservado como legacy (v12.44.856, auditoría A5): llamaba a
+// POST /api/guests/clear/:eventId tras confirmar; su comportamiento real (borrar todos los
+// invitados) es el que el dueño mandó retirar. NO se usa desde ninguna interfaz desde v12.44.856.
+App._clearAttendanceDatabaseLegacy = async function() {
      const userRole = App.state?.user?.role;
      if (userRole !== 'ADMIN' && userRole !== 'PRODUCTOR') {
          return Swal.fire({ icon: 'error', title: 'Acceso denegado', text: 'Solo ADMIN y PRODUCTOR pueden borrar la base de datos' });
@@ -20176,6 +20744,235 @@ App.populateAttendanceFilters = function() {
         }
     }
 },
+
+
+
+// ═══ v12.44.856 (auditoría 2026-12-28): saveEventWithTemplate restaurada ═══
+// saveEventShort (~400) la invoca cuando el evento lleva email_template_id y el método nunca
+// existió en esta versión: el flujo moría con TypeError antes de guardar el evento.
+// Restaurada tal cual desde el histórico git (commit aea9df7, v12.37.4) con UNA corrección:
+// el POST /email/templates ahora serializa el cuerpo (fetchAPI no hace JSON.stringify).
+// Plantillas por defecto (bienvenida/confirmación/recordatorio) restauradas junto a ella.
+App.saveEventWithTemplate = async function(eventData) {
+    const templateSelect = document.getElementById('ev-email-template');
+    const templateId = templateSelect?.value;
+    
+    if (templateId && templateId !== '' && templateId !== 'custom') {
+        eventData.email_template_id = templateId;
+        
+        // Si es template por defecto, crear copia para el evento
+        if (templateId.startsWith('default-')) {
+            try {
+                const defaultTemplates = {
+                    'default-welcome': {
+                        name: 'Bienvenida - ' + eventData.name,
+                        subject: '¡Bienvenido/a a ' + eventData.name + '!',
+                        body_html: App.getDefaultWelcomeTemplate(eventData),
+                        category: 'welcome',
+                        is_system: 0
+                    },
+                    'default-confirmation': {
+                        name: 'Confirmación - ' + eventData.name,
+                        subject: 'Confirmación de registro: ' + eventData.name,
+                        body_html: App.getDefaultConfirmationTemplate(eventData),
+                        category: 'confirmation',
+                        is_system: 0
+                    },
+                    'default-reminder': {
+                        name: 'Recordatorio - ' + eventData.name,
+                        subject: 'Recordatorio: ' + eventData.name,
+                        body_html: App.getDefaultReminderTemplate(eventData),
+                        category: 'reminder',
+                        is_system: 0
+                    }
+                };
+                
+                if (defaultTemplates[templateId]) {
+                    const templateData = defaultTemplates[templateId];
+                    const newTemplate = await App.fetchAPI('/email/templates', {
+                        method: 'POST',
+                        body: JSON.stringify(templateData) // v12.44.856: el histórico enviaba el objeto sin stringify (fetchAPI no serializa)
+                    });
+                    
+                    eventData.email_template_id = newTemplate.id;
+                }
+            } catch (error) {
+                console.warn('No se pudo crear template personalizado:', error);
+            }
+        }
+    }
+    
+    return eventData;
+};
+
+// Templates por defecto
+App.getDefaultWelcomeTemplate = function(eventData) {
+    return `
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Bienvenida a ${eventData.name}</title>
+    </head>
+    <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
+        <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+            <h1 style="color: white; margin: 0; font-size: 24px;">¡Bienvenido/a!</h1>
+            <p style="color: rgba(255,255,255,0.9); margin-top: 10px;">Te damos la bienvenida a ${eventData.name}</p>
+        </div>
+        
+        <div style="background: #f9f9f9; padding: 30px; border-radius: 0 0 10px 10px; border: 1px solid #eaeaea;">
+            <h2 style="color: #333; margin-top: 0;">Detalles del Evento</h2>
+            
+            <div style="background: white; padding: 20px; border-radius: 8px; margin: 20px 0; border-left: 4px solid #667eea;">
+                <p><strong>📅 Fecha:</strong> {{event_date}}</p>
+                <p><strong>📍 Ubicación:</strong> ${eventData.location || 'Por confirmar'}</p>
+                <p><strong>👤 Invitado:</strong> {{guest_name}}</p>
+            </div>
+            
+            <p>Estamos emocionados de tenerte con nosotros. Este evento promete ser una experiencia única llena de aprendizaje y networking.</p>
+            
+            <div style="text-align: center; margin: 30px 0;">
+                <a href="{{registration_link}}" style="background: #667eea; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; display: inline-block; font-weight: bold;">
+                    Ver detalles del evento
+                </a>
+            </div>
+            
+            <div style="border-top: 1px solid #eaeaea; padding-top: 20px; margin-top: 20px; font-size: 12px; color: #666;">
+                <p>Si tienes alguna pregunta, no dudes en contactarnos.</p>
+                <p>Equipo de ${eventData.name}</p>
+            </div>
+        </div>
+    </body>
+    </html>
+    `;
+};
+
+App.getDefaultConfirmationTemplate = function(eventData) {
+    return `
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Confirmación: ${eventData.name}</title>
+    </head>
+    <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
+        <div style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+            <h1 style="color: white; margin: 0; font-size: 24px;">✅ Confirmación de Registro</h1>
+            <p style="color: rgba(255,255,255,0.9); margin-top: 10px;">Tu registro ha sido confirmado exitosamente</p>
+        </div>
+        
+        <div style="background: #f9f9f9; padding: 30px; border-radius: 0 0 10px 10px; border: 1px solid #eaeaea;">
+            <h2 style="color: #333; margin-top: 0;">Ticket Digital</h2>
+            
+            <div style="background: white; padding: 25px; border-radius: 8px; margin: 20px 0; border: 2px dashed #10b981; text-align: center;">
+                <div style="margin-bottom: 15px;">
+                    <div style="font-size: 32px; color: #10b981; margin-bottom: 10px;">🎫</div>
+                    <h3 style="margin: 0; color: #333;">${eventData.name}</h3>
+                </div>
+                
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; text-align: left; margin: 20px 0;">
+                    <div>
+                        <p style="margin: 0; font-size: 12px; color: #666;">FECHA</p>
+                        <p style="margin: 0; font-weight: bold;">{{event_date}}</p>
+                    </div>
+                    <div>
+                        <p style="margin: 0; font-size: 12px; color: #666;">INVITADO</p>
+                        <p style="margin: 0; font-weight: bold;">{{guest_name}}</p>
+                    </div>
+                </div>
+                
+                <div style="margin-top: 20px;">
+                    <div style="background: #f3f4f6; padding: 15px; border-radius: 5px; font-family: monospace; letter-spacing: 2px;">
+                        {{ticket_code}}
+                    </div>
+                    <p style="font-size: 11px; color: #666; margin-top: 5px;">Presenta este código en la entrada</p>
+                </div>
+            </div>
+            
+            <p>Guarda este email como comprobante de tu registro. Te enviaremos un recordatorio antes del evento.</p>
+            
+            <div style="border-top: 1px solid #eaeaea; padding-top: 20px; margin-top: 20px; font-size: 12px; color: #666;">
+                <p><strong>Información importante:</strong></p>
+                <ul style="margin: 10px 0; padding-left: 20px;">
+                    <li>Llega 15 minutos antes del inicio</li>
+                    <li>Trae una identificación oficial</li>
+                    <li>Muestra este ticket en la entrada</li>
+                </ul>
+            </div>
+        </div>
+    </body>
+    </html>
+    `;
+};
+
+App.getDefaultReminderTemplate = function(eventData) {
+    return `
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Recordatorio: ${eventData.name}</title>
+    </head>
+    <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
+        <div style="background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;">
+            <h1 style="color: white; margin: 0; font-size: 24px;">⏰ Recordatorio Importante</h1>
+            <p style="color: rgba(255,255,255,0.9); margin-top: 10px;">${eventData.name} está por comenzar</p>
+        </div>
+        
+        <div style="background: #f9f9f9; padding: 30px; border-radius: 0 0 10px 10px; border: 1px solid #eaeaea;">
+            <div style="background: #fff7ed; border-left: 4px solid #f59e0b; padding: 20px; margin-bottom: 20px; border-radius: 0 8px 8px 0;">
+                <h3 style="margin-top: 0; color: #92400e;">¡No te lo pierdas!</h3>
+                <p style="margin-bottom: 0;">El evento ${eventData.name} está programado para muy pronto.</p>
+            </div>
+            
+            <h2 style="color: #333; margin-top: 0;">Detalles Finales</h2>
+            
+            <div style="background: white; padding: 20px; border-radius: 8px; margin: 20px 0;">
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                    <div>
+                        <p style="margin: 0; font-size: 12px; color: #666;">📅 FECHA Y HORA</p>
+                        <p style="margin: 0; font-weight: bold;">{{event_date}}</p>
+                    </div>
+                    <div>
+                        <p style="margin: 0; font-size: 12px; color: #666;">📍 UBICACIÓN</p>
+                        <p style="margin: 0; font-weight: bold;">${eventData.location || 'Por confirmar'}</p>
+                    </div>
+                </div>
+                
+                <div style="margin-top: 15px; padding-top: 15px; border-top: 1px solid #eaeaea;">
+                    <p style="margin: 0; font-size: 12px; color: #666;">👤 INVITADO</p>
+                    <p style="margin: 0; font-weight: bold;">{{guest_name}}</p>
+                </div>
+            </div>
+            
+            <div style="background: #fef3c7; padding: 15px; border-radius: 8px; margin: 20px 0; border: 1px solid #fde68a;">
+                <h4 style="margin-top: 0; color: #92400e;">📋 Preparativos</h4>
+                <ul style="margin: 10px 0; padding-left: 20px;">
+                    <li>Revisa la agenda del evento</li>
+                    <li>Prepara preguntas para los speakers</li>
+                    <li>Trae tarjetas de presentación (opcional)</li>
+                    <li>Llega con tiempo para el registro</li>
+                </ul>
+            </div>
+            
+            <div style="text-align: center; margin: 30px 0;">
+                <a href="{{event_link}}" style="background: #f59e0b; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; display: inline-block; font-weight: bold;">
+                    Ver agenda completa
+                </a>
+            </div>
+            
+            <div style="border-top: 1px solid #eaeaea; padding-top: 20px; margin-top: 20px; font-size: 12px; color: #666; text-align: center;">
+                <p>Te esperamos con entusiasmo.</p>
+                <p><strong>Equipo de ${eventData.name}</strong></p>
+            </div>
+        </div>
+    </body>
+    </html>
+    `;
+};
 
 App.filterAttendance = function() {
     const search = (document.getElementById('attendance-search')?.value || '').toLowerCase();

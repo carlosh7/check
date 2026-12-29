@@ -148,6 +148,22 @@ verdad** antes de publicarla. Los dos primeros no los habría revelado ninguna l
 | — | Proceso | **Error propio, atrapado antes de publicar:** al cerrar el hueco de estadísticas añadí una importación duplicada y `stats.routes.js` dejó de compilar (el servidor no habría arrancado). Lo detectó un sub-agente que no podía correr sus pruebas. | Compuerta nueva: sintaxis de cada archivo tocado + carga de los 53 routers antes de cada publicación. | ✅ Corregido; compuerta incorporada al despliegue |
 | — | Corrección | **A5 estaba mal descrito:** sí hay botón en la interfaz ("🗑 Borrar DB" en la cabecera del evento), y borra todos los invitados del evento con la base. | Captura de pantalla de la instancia local. | → Fase 1 con más razón |
 
+### 🆕 Hallazgos que aparecieron al ejecutar la Fase 1 (28–29/12)
+
+Casi todos salieron de **cruzar el trabajo de los agentes con la instalación real** (el esquema que
+tiene producción) y de **probar por la API con la instancia corriendo**, no solo mirando la base de datos.
+
+| ID | Sev | Hallazgo | Cómo apareció | Estado |
+|----|-----|----------|---------------|--------|
+| **A19** | **Alto** | **Borrar un evento dejaba huérfanos sus consentimientos.** El arreglo del agente limpiaba una lista *fija* de 50 tablas generada sobre una base recién creada; pero en producción existe `consent_logs` (registro legal, con datos personales y columna `event_id`) y no estaba, porque esa tabla la crea otro archivo, no `schema.js`. | Inventario de solo lectura del esquema de producción antes de publicar. | ✅ v12.44.856: el borrado **descubre** las tablas en la base real en el momento de borrar y ordena hijas antes que padres. |
+| **A20** | **Alto** | **"Deshacer" cambiaba la base de datos pero la pantalla seguía mostrando el valor anterior** (`GET /events/:id` sale de caché y ni deshacer ni rehacer la limpiaban). Las pruebas del agente miraban la base directamente y daban verde. | Primera ejecución del guion por API contra la instancia local: "deshacer → 200" y el nombre viejo en la petición siguiente. | ✅ v12.44.856. Prueba nueva que falla sin el arreglo. |
+| **A21** | Medio | **El administrador no tenía aviso de usuarios pendientes ni botón para aprobarlos:** la franja de "solicitudes pendientes" se pintaba en un contenedor que no existe en ninguna pantalla y con clases que no están en el CSS del panel. Solo se podía aprobar marcando en la tabla y pasando por el carrusel de edición. | Guion de navegador: el botón "APROBAR ACCESO" no aparecía por ningún sitio. | ✅ v12.44.856: contenedor añadido a Sistema → Equipo y botón con clases existentes. |
+| **M18** | Medio | **Duplicar un evento perdía casi 20 ajustes:** logo del formulario, textos y color de marca, CSS propio, diseño de la página pública y de los gafetes, mapa, música/vídeo, cupo de acompañantes y la revisión de registros. | Comparar la lista de columnas de `events` con las que copiaba el `INSERT` del clon. | ✅ v12.44.856: la copia hereda la configuración. El cobro solo lo hereda si la copia la hace el dueño del original. |
+| **M19** | Bajo | **El flujo "plantilla de correo al crear un evento" está inerte desde hace versiones:** el selector `#ev-email-template` no existe en ningún HTML y el esquema de alta no admite `email_template_id`. | Revisión del código que el agente del panel trajo del histórico. | Pendiente → Fase 2: retirar o reconectar (método restaurado, defendido, sin efecto hoy). |
+| — | Documentación | La guía **"Usuarios y roles" estaba enlazada en el índice y el menú pero el archivo no existía** (lo mismo para "Espacios" y "Google Sheets"). | Al escribir la guía de la aprobación de acceso. | ✅ "Usuarios y roles" creada; las otras dos → Fase 6 |
+| — | Proceso | **Dos errores propios, atrapados antes de publicar:** (1) un "respaldo" que añadí al orden del borrado dejaba una tabla padre antes que su hija con clave foránea — con una campaña vinculada a una cuenta de correo, borrar el evento habría fallado; lo atrapó la prueba nueva. (2) La prueba de la caché daba verde **sin** reproducir el fallo (en pruebas la caché no está arrancada); se rehízo para que falle sin el arreglo. | Pruebas nuevas + ejecutar con el arreglo desactivado. | ✅ Corregidos |
+| — | Pruebas viejas | Dos pruebas antiguas del historial daban por bueno un deshacer que **no restauraba nada** (usaban un invitado inventado). | Suite completa tras integrar. | ✅ Actualizadas para comprobar el dato real |
+
 ---
 
 ## 3. Cosas inconclusas o a medias (inventario explícito)
@@ -252,12 +268,12 @@ Nada se cierra sin esa validación.
 | Fase | Versión | Estado | Evidencia |
 |------|---------|--------|-----------|
 | **0 · Dinero y privacidad** | v12.44.854 + v12.44.855 | **CERRADA — validada en producción el 28/12** | API 34/34 · navegador producción 20/20 · suite 621 ✓ · acta en STATUS_HISTORY y en docs/auditoria-2026-12-28/evidencia-fase0/ | `_tests` nuevos: `hardening-*`, `kiosk-token-*` (de 527 a 619 pruebas) |
-| 1 · Integridad de datos | v12.44.855 | Pendiente | — |
-| 2 · Correo y cuentas | v12.44.856 | Pendiente (parte de correo ya adelantada en la Fase 0) | — |
-| 3 · Dependencias e infraestructura | v12.44.857 | Pendiente | — |
-| 4 · Esquema, bitácora y frontal | v12.44.858 | Pendiente (+ M16, A15/A16 del esquema) | — |
-| 5 · Respaldo fuera del servidor | v12.44.859 | Pendiente | — |
-| 6 · Documentación y cierre | v12.44.860 | Pendiente | — |
+| 1 · Integridad de datos | v12.44.856 | **PUBLICADA — validación en vivo:** ver el bloque "Fase 1" de abajo | suite 698 ✓ (43/43) · navegador local 25/25 · API local 33/33 · regresión navegador Fase 0 20/20 |
+| 2 · Correo y cuentas | v12.44.857 | Pendiente (parte de correo ya adelantada en la Fase 0) | — |
+| 3 · Dependencias e infraestructura | v12.44.858 | Pendiente | — |
+| 4 · Esquema, bitácora y frontal | v12.44.859 | Pendiente (+ M16, A15/A16 del esquema) | — |
+| 5 · Respaldo fuera del servidor | v12.44.860 | Pendiente | — |
+| 6 · Documentación y cierre | v12.44.861 | Pendiente | — |
 
 **Qué cierra la Fase 0 (v12.44.854):**
 
@@ -280,14 +296,33 @@ Nada se cierra sin esa validación.
 | Nuevos A15–A17, M15, M17 | Cerrados en esta misma versión |
 
 **Pendiente que la Fase 0 deja anotado:** M16 (opción de base independiente ignorada), la cabecera de
-Configuración que se queda en "Cargando…" al entrar por el menú (confirmado en producción; esta fase no tocó esa
-parte), `photos-pending` dentro de los respaldos (Fase 4/5), avisos de consola ajenos a la aplicación (estilos en
+Configuración que se queda en "Cargando…" al entrar por el menú (✅ cerrada en la Fase 1), `photos-pending` dentro de los respaldos (Fase 4/5), avisos de consola ajenos a la aplicación (estilos en
 línea de sweetalert2 y el contador que inyecta Cloudflare, Fase 3), y el resto según la tabla de fases.
 
 Herramientas de publicación y validación: `scripts/qa/` (despliegue con compuerta de sintaxis y carga de routers,
 respaldos previos, comparación de huellas; validación por API y con navegador real).
 
+**Qué cierra la Fase 1 (v12.44.856) — integridad de datos:**
+
+| Hallazgo | Arreglo |
+|---|---|
+| A1 deshacer roto | Deshacer/rehacer restaura **el dato de verdad** (evento en la base maestra, invitados en la base de su evento), campo a campo y con la foto anterior real; se anota quién deshizo; 404/409/403 según el caso; y **la pantalla lo refleja al instante** (caché invalidada). Nunca restaura dueño, empresa, base propia ni clave de kiosco. |
+| A2 borrado a medias | `DELETE /events/:id` es **una sola transacción**: o se borra todo o no se borra nada. Limpia todas las tablas del evento **descubiertas en la base real** (no en una lista fija) en orden hija→padre, las hijas con clave foránea, y el archivo de su base. |
+| A3 aprobación de registros (carcasa vacía) | Ajuste por evento **"Revisión de registros"** (apagado por defecto) en Configuración → Ajustes; el registro público queda *pendiente* sin invitado ni QR; pestaña **Pre-Reg** para listar, aprobar (crea el invitado con QR) y rechazar; rutas viejas retiradas. |
+| A4 "Aprobar acceso" sin efecto | Método `approveUser` con **una sola confirmación**; y la franja **"Solicitudes de acceso pendientes"** por fin visible en Sistema → Equipo (antes su contenedor no existía en ninguna pantalla). |
+| A5 conmutador de base | `POST/DELETE /events/:id/database` retirados (410) y botón "🗑 Borrar DB" eliminado del panel. |
+| Botones del panel sin método (≈25) | `changeUserRole`, `processGuestCheckin`, `showGroupSelector`, `loadJsPDF`, `showLegalModal`, `updateWizardSummary`, `closeMailView`, `saveEventFull`… — cada botón del panel tiene ahora su método (prueba automática que lo exige). |
+| Cabecera "Cargando…" | Configuración muestra nombre y fecha del evento al entrar. |
+| M13 clon a medias | La copia trae **categorías, sesiones con su distribución, agenda y encuestas con preguntas**; invitados con QR nuevo y categoría remapeada; siempre nace con base propia; y **hereda la configuración** (marca, página, gafetes, mapa, pre-inscripción). |
+| M1 calendario en cero | Cuenta invitados y entradas en la base de cada evento. |
+| Rutas públicas sin ajuste | `GET /event/:id` ya no entrega las listas de correos permitidos/bloqueados. |
+
+Evidencia en `docs/auditoria-2026-12-28/evidencia-fase1/` (README con el detalle y el resultado en producción).
+
 ### 8.2 Plan original por fases
+
+(Las versiones de esta tabla son las originales del plan; como la Fase 0 consumió dos versiones, desde la
+Fase 1 corren una posición: la numeración vigente es la de la tabla 8.1.)
 
 | Fase | Versión | Contenido |
 |------|---------|-----------|

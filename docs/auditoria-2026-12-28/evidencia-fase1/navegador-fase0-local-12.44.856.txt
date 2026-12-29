@@ -1,0 +1,28 @@
+PASS 1. acceso por el formulario; el panel muestra la versión — V12.44.856
+PASS 2. la tarjeta de Kiosco muestra el enlace con la clave del evento
+PASS 2b. sin aviso ámbar (el evento tiene clave)
+PASS 2c. la tarjeta se ve en la pantalla de Ajustes
+PASS 3. copiar deja el enlace del kiosco en el portapapeles
+PASS 4. renovar clave cambia el enlace en la tarjeta
+PASS 4b. el detalle del evento entrega la clave nueva al instante
+PASS 4c. la clave anterior ya no abre el kiosco y la nueva sí — 403 / 200
+PASS 5. el kiosco abre con el enlace nuevo y la búsqueda responde — 200
+PASS 6. Promociones: el botón 🔑 copia el enlace de edición con clave
+PASS 7. Quiz: el botón 🔑 copia el enlace de edición con clave
+PASS 8. el quiz abierto SIN clave muestra "este enlace no permite editar"
+PASS 9. el quiz abierto CON clave carga el editor — nombre="QA UI quiz"
+PASS 9b. el editor por enlace recibe cuál es la respuesta correcta — 4:true,5:false
+PASS 10. registro público COMPLETO en evento sin edad mínima (antes pedía una edad invisible) — diálogos: []
+PASS 10b. con edad mínima el campo aparece, es obligatorio y sin él no se registra — diálogos: []
+PASS 10c. con edad mínima, declarando la edad el registro pasa
+PASS 10d. evento de pago: el formulario avisa y no envía sin entradas — Este evento requiere pago, pero todavía no tiene entradas a la venta. Avísale al organizador.
+PASS 11. enlace de baja con token inválido → 404 (antes 500) — 404
+PASS 12. consola del navegador sin errores de la aplicación (quedan fuera los avisos de estilo de sweetalert2, el contador de Cloudflare y las dos peticiones rechazadas a propósito) — 6 avisos externos vistos
+
+consola:
+[console] Applying inline style violates the following Content Security Policy directive 'style-src  @ https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5:5
+[console] Applying inline style violates the following Content Security Policy directive 'style-src  @ https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5:5
+[console] Applying inline style violates the following Content Security Policy directive 'style-src  @ https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5:5
+[console] Applying inline style violates the following Content Security Policy directive 'style-src  @ https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5:5
+[console] Failed to load resource: the server responded with a status of 403 (Forbidden) @ /api/kiosk/0391c308-6766-4af3-b57a-14cdd5890d1c/search?q=ana&kt=67631233-c5e5-4a93-a61f-6e843a4e76f1:0
+[console] Failed to load resource: the server responded with a status of 404 (Not Found) @ /api/unsubscribe/00000000-0000-4000-8000-000000000000:0

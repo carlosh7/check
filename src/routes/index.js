@@ -169,7 +169,14 @@ function registerRoutes(app, rootDir) {
     
     // Events
     app.use('/api/events', eventsRoutes);
-    
+
+    // v12.44.856 (auditoría 2026-12-28, A3): pre-inscripciones con aprobación por evento. Se monta
+    // DESPUÉS del router de eventos (mismo prefijo /api/events): el primero que coincide atiende, así
+    // que las rutas viejas de events.routes (GET /:id/pre-registrations y PUT /pre-registrations/:id/status)
+    // se retiraron de ese router (sus handlers quedan como …Legacy sin montar) y estas sí se alcanzan.
+    const preregistrationsRoutes = require('./preregistrations.routes');
+    app.use('/api/events', preregistrationsRoutes);
+
     // Surveys (encuestas, sugerencias, agenda - montadas en /api/events/:eventId/...)
     app.use('/api/events', surveysRoutes);
 

@@ -355,6 +355,16 @@ function initSchema(db) {
     try { db.exec("ALTER TABLE pre_registrations ADD COLUMN dietary_notes TEXT"); } catch (_) {}
     try { db.exec("ALTER TABLE pre_registrations ADD COLUMN position TEXT"); } catch (_) {}
     try { db.exec("ALTER TABLE pre_registrations ADD COLUMN organization TEXT"); } catch (_) {}
+    // v12.44.856 (auditoría 2026-12-28, A3): la "aprobación de registros" era una carcasa vacía —
+    // nadie escribía en pre_registrations y "aprobar" no creaba el invitado. Columnas del contrato
+    // de revisión (quién y cuándo revisó, categoría del formulario y created_at explícito) y el
+    // AJUSTE por evento, APAGADO por defecto (0 = registro público exactamente como siempre).
+    try { db.exec("ALTER TABLE pre_registrations ADD COLUMN category_id TEXT"); } catch (_) {}
+    try { db.exec("ALTER TABLE pre_registrations ADD COLUMN created_at TEXT"); } catch (_) {}
+    try { db.exec("ALTER TABLE pre_registrations ADD COLUMN reviewed_at TEXT"); } catch (_) {}
+    try { db.exec("ALTER TABLE pre_registrations ADD COLUMN reviewed_by TEXT"); } catch (_) {}
+    try { db.exec("ALTER TABLE events ADD COLUMN pre_registration_enabled INTEGER NOT NULL DEFAULT 0"); } catch (_) {}
+    try { db.exec("CREATE INDEX IF NOT EXISTS idx_prereg_event_email ON pre_registrations(event_id, email)"); } catch (_) {}
     
     // 5. Sugerencias de Invitados
     db.exec(`CREATE TABLE IF NOT EXISTS guest_suggestions (
@@ -2394,4 +2404,37 @@ function ensureGuestExtendedColumns(db) {
     try { db.exec('CREATE INDEX IF NOT EXISTS idx_guests_otp ON guests(otp_code)'); } catch (_) {}
 }
 
-module.exports = { initSchema, seedAdminIfConfigured, rebuildGuestFkTables, ensureGuestExtendedColumns };
+// v12.44.856 (auditoría 2026-12-28, A3): la tabla pre_registraciones vivía completa solo en la
+// maestra; en la BD de cada evento (si existe) la creaba database-manager SIN las columnas de
+// revisión ni categoría. Al tocar pre-inscripciones sobre la base que corresponda al evento se
+// llama a esta función idempotente: CREATE TABLE IF NOT EXISTS con las columnas del contrato
+// (para bases que no la tengan) + ALTERs tolerantes (para las que la tienen incompleta).
+// Nota: status nace en minúsculas ('pending') para las bases nuevas; las filas legadas de la
+// maestra con 'PENDING' se comparan siempre con LOWER(status).
+function ensureEventPreRegistrations(conn) {
+    if (!conn || typeof conn.exec !== 'function') return;
+    conn.exec(`CREATE TABLE IF NOT EXISTS pre_registrations (
+        id TEXT PRIMARY KEY,
+        event_id TEXT,
+        name TEXT NOT NULL,
+        email TEXT NOT NULL,
+        phone TEXT,
+        organization TEXT,
+        position TEXT,
+        gender TEXT DEFAULT 'O',
+        dietary_notes TEXT,
+        category_id TEXT,
+        status TEXT DEFAULT 'pending',
+        created_at TEXT,
+        reviewed_at TEXT,
+        reviewed_by TEXT,
+        registered_at TEXT DEFAULT CURRENT_TIMESTAMP
+    )`);
+    for (const colDef of ['category_id TEXT', 'created_at TEXT', 'reviewed_at TEXT', 'reviewed_by TEXT']) {
+        try { conn.exec('ALTER TABLE pre_registrations ADD COLUMN ' + colDef); } catch (_) {}
+    }
+    try { conn.exec('CREATE INDEX IF NOT EXISTS idx_prereg_event_email ON pre_registrations(event_id, email)'); } catch (_) {}
+    try { conn.exec('CREATE INDEX IF NOT EXISTS idx_prereg_event_status ON pre_registrations(event_id, status)'); } catch (_) {}
+}
+
+module.exports = { initSchema, seedAdminIfConfigured, rebuildGuestFkTables, ensureGuestExtendedColumns, ensureEventPreRegistrations };

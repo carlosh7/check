@@ -64,6 +64,36 @@ POST /api/events/{eventId}/changes/{changeId}/redo
 
 Vuelve a aplicar el cambio despues de haberlo deshecho.
 
+## Qué restaura de verdad (desde v12.44.856)
+
+Hasta esta versión, "deshacer" solo marcaba el cambio como deshecho y los datos no volvían a su estado
+anterior (o volvían mal). Ahora:
+
+- **Cambios del evento** (nombre, fecha, lugar): se restauran **los valores anteriores de verdad**, en la
+  base donde vive el evento. Un valor que antes estaba vacío vuelve a estar vacío.
+- **Cambios de invitados** (check-in, estado, categoría): se restauran en **la base del evento** al que
+  pertenece el invitado, que es donde viven sus datos.
+- Al deshacer o rehacer, **la pantalla refleja el cambio al instante** (antes el servidor seguía
+  entregando el valor antiguo un rato).
+- Cada "deshacer" y "rehacer" queda **anotado en el propio historial**, con quién lo hizo.
+
+### Lo que deshacer nunca toca
+
+Aunque una foto anterior del evento trajera estos datos, **no se restauran**: el dueño del evento, su
+empresa, si tiene base propia y la **clave del kiosco**. Así un "deshacer" no puede regalarle el evento
+a otra persona ni cambiar quién se acredita en la puerta.
+
+### Respuestas del servidor
+
+| Situación | Respuesta |
+|-----------|-----------|
+| Deshacer correcto | 200 — "undone" |
+| Rehacer correcto | 200 — "redone" |
+| El cambio no existe o es de otro evento | 404 |
+| Ya estaba deshecho (o no estaba deshecho, al rehacer) | 409 |
+| Sin acceso al evento | 403 |
+| El invitado ya no existe (nada que restaurar) | 404 |
+
 ## Notas
 
 - No se puede deshacer un cambio que ya fue deshecho

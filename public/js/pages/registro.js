@@ -437,9 +437,19 @@
                 });
                 const d = await res.json();
                 if (d.success) {
+                    // v12.44.856 (auditoría 2026-12-28, A3): con la revisión de pre-inscripciones
+                    // activada, el servidor responde { success:true, pending:true, message } y NO crea
+                    // el invitado todavía. Se muestra ese mensaje en el MISMO bloque de éxito
+                    // (#success-message / #success-text), sin alert; en ese caso no se programa la
+                    // recarga de los 4 s para que el visitante pueda leer la indicación (un clic
+                    // recarga igualmente, como ya hacía el flujo normal).
+                    const quedoPendiente = !!(d.pending && d.message);
+                    if (quedoPendiente) {
+                        document.getElementById('success-text').innerText = d.message;
+                    }
                     e.target.style.display = 'none';
                     document.getElementById('success-message').classList.remove('hidden');
-                    setTimeout(() => window.location.reload(), 4000);
+                    if (!quedoPendiente) setTimeout(() => window.location.reload(), 4000);
                     document.body.onclick = () => window.location.reload();
                 } else {
                     alert("Error: " + (d.error || 'No se pudo completar el registro'));

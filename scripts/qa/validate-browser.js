@@ -1,6 +1,6 @@
 /* eslint-disable no-undef -- las funciones pasadas a page.evaluate() se ejecutan dentro del navegador (App, fetch, localStorage, document…) */
 // validate-browser.js — validación con navegador REAL (Chrome del equipo vía Playwright).
-// Uso: EXPECT=12.44.855 node scripts/qa/validate-browser.js <base> <archivo-seed>
+// Uso: EXPECT=12.44.856 node scripts/qa/validate-browser.js <base> <archivo-seed>
 //   local:      scripts/qa/local-up.sh  →  node scripts/qa/validate-browser.js http://127.0.0.1:3999
 //   producción: el seed trae { adminEmail, adminPass, eventId, kioskToken } de un usuario y evento de PRUEBA.
 // Requiere: npm i -D playwright y Google Chrome instalado (se usa con channel: "chrome").
@@ -10,7 +10,7 @@ const path = require('path');
 const QA_DIR = __dirname;
 const BASE = process.argv[2] || 'http://127.0.0.1:3999';
 const TAG = (BASE.indexOf('127.0.0.1') > -1 || BASE.indexOf('localhost') > -1) ? 'local' : 'prod';
-const EXPECT = process.env.EXPECT || '12.44.855';
+const EXPECT = process.env.EXPECT || require('../../package.json').version; // la del package.json salvo que se indique otra
 const seed = JSON.parse(fs.readFileSync(process.argv[3] || path.join(QA_DIR, '.seed.json'), 'utf8'));
 const SHOTS = path.join(QA_DIR, 'shots'); fs.mkdirSync(SHOTS, { recursive: true });
 const results = [];

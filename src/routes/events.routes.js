@@ -48,7 +48,12 @@
 
 const express = require('express');
 const { v4: uuidv4 } = require('uuid');
-const { db, createEventDatabase, deleteEventDatabase, getEventConnection, eventDatabaseExists } = require('../../database');
+// v12.44.856 (auditoría 2026-12-28, A2): getEventDbPath se usa para limpiar los restos WAL (-wal/-shm)
+// de la base del evento después del borrado transaccional.
+const { db, createEventDatabase, deleteEventDatabase, getEventConnection, eventDatabaseExists, getEventDbPath } = require('../../database');
+// v12.44.856 (auditoría 2026-12-28, M13/M1): getEventDb devuelve la conexión correcta del evento
+// (su base propia si tiene, y si no la maestra). El clon y el calendario la necesitan.
+const { getEventDb } = require('../utils/event-db');
 const { getValidId, castId, getProducerGroups, hasEventAccess } = require('../utils/helpers');
 const { authMiddleware } = require('../middleware/auth');
 const { schemas, validate } = require('../security/validation');
@@ -323,6 +328,10 @@ router.put('/:id', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res) => {
     if (!eventId || !db.prepare('SELECT id FROM events WHERE id = ?').get(eventId)) return res.status(404).json({ error: 'Evento no encontrado' });
     const d = v.data;
 
+    // v12.44.856 (auditoría 2026-12-28, A1): la foto previa para "deshacer" se lee ANTES del UPDATE.
+    // Antes se leía DESPUÉS, así que old_value contenía los valores NUEVOS y deshacer re-aplicaba lo mismo.
+    const eventBefore = db.prepare('SELECT name, date, location FROM events WHERE id = ?').get(eventId);
+
     // Handle group_id separately since COALESCE doesn't work with null
     const groupIdSql = 'group_id' in d ? '?' : 'group_id';
     const groupIdVal = 'group_id' in d ? d.group_id : undefined;
@@ -361,7 +370,8 @@ router.put('/:id', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res) => {
             payment_required = COALESCE(?, payment_required),
             currency = COALESCE(?, currency),
             stripe_account = COALESCE(?, stripe_account),
-            paypal_email = COALESCE(?, paypal_email)
+            paypal_email = COALESCE(?, paypal_email),
+            pre_registration_enabled = COALESCE(?, pre_registration_enabled)
         WHERE id = ?
     `).run(
         ...[
@@ -380,6 +390,9 @@ router.put('/:id', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res) => {
             d.reg_email_whitelist || null, d.reg_email_blacklist || null, d.venue_id || null,
             'payment_required' in d ? (d.payment_required ? 1 : 0) : null,
             d.currency || null, d.stripe_account || null, d.paypal_email || null,
+            // v12.44.856 (auditoría 2026-12-28, A3): el panel envía el ajuste como booleano; el esquema
+            // updateEvent también admite 1/0. Sin el ajuste en la petición se conserva el actual.
+            'pre_registration_enabled' in d ? (d.pre_registration_enabled ? 1 : 0) : null,
         ].map(function(v) { return v === undefined ? null : v; }), eventId
     );
 
@@ -401,19 +414,209 @@ router.put('/:id', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res) => {
     logAction(req, AUDIT_ACTIONS.EVENT_UPDATED, { eventId });
     try { triggerWebhooks(WEBHOOK_EVENTS.EVENT_UPDATED, { eventId, changes: Object.keys(d) }, eventId).catch(() => {}); } catch(e) {}
 
-    // v12.44.852 (P9): capturar el estado previo del evento — antes se guardaban los valores NUEVOS
-    // como old_value y el undo re-aplicaba lo mismo (undo roto). Ahora old=previo, new=nuevo.
-    const prevEvent = db.prepare('SELECT name, date, location FROM events WHERE id = ?').get(eventId);
-    logChange(eventId, 'event', eventId, 'updated', null, JSON.stringify(prevEvent || {}), JSON.stringify({ name: d.name || prevEvent?.name, date: d.date || prevEvent?.date, location: d.location || prevEvent?.location }), req.userId);
+    // v12.44.856 (auditoría 2026-12-28, A1): logChange recibe la foto previa REAL (leída antes del UPDATE)
+    // como old_value y los valores entrantes como new_value. Firma usada de src/utils/change-log.js:
+    // logChange(eventId, entityType, entityId, action, fieldName, oldValue, newValue, userId)
+    // — el 6º parámetro (oldValue) ya admitía el estado previo; solo faltaba leerlo a tiempo.
+    logChange(eventId, 'event', eventId, 'updated', null, JSON.stringify(eventBefore || {}), JSON.stringify({ name: d.name || eventBefore?.name, date: d.date || eventBefore?.date, location: d.location || eventBefore?.location }), req.userId);
 
     res.json({ success: true });
 });
 
+// ══════════════════════════════════════════════════════════════════════════
+// v12.44.856 (auditoría 2026-12-28, A2): borrado TRANSACCIONAL y limpio de eventos.
+//
+// MASTER_EVENT_ID_TABLES — lista FIJA de tablas de la MAESTRA que tienen columna `event_id`.
+// CÓMO SE GENERÓ (no regenerar a mano): sobre una base maestra RECIÉN CREADA (DATA_PATH temporal,
+// esquema de src/utils/schema.js) se ejecutó, para cada tabla de sqlite_master:
+//     PRAGMA table_info(<tabla>)
+// y se conservaron las que tienen una columna llamada `event_id`. Comando equivalente:
+//     SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'
+//     -- y por cada nombre: PRAGMA table_info(name) -> ¿existe columna event_id?
+// v12.44.856 (integración): esta lista quedó corta en la PRIMERA instalación real donde se miró —
+// producción tiene consent_logs (el registro legal de consentimientos, con datos personales y
+// columna event_id) y no aparece aquí porque esa tabla la crea otro archivo, no src/utils/schema.js.
+// Por eso el borrado ya NO depende de esta lista: descubre las tablas en la base REAL en el momento
+// de borrar (discoverMasterEventTables, más abajo). La lista se conserva solo como respaldo.
+//
+// El ORDEN de borrado (hijas antes que padres: guests y email_accounts son referenciados por otras
+// tablas de la lista con FK NO ACTION) también lo calcula el descubrimiento; borrar un padre antes
+// que sus hijas abortaba la transacción con "FOREIGN KEY constraint failed".
+// ══════════════════════════════════════════════════════════════════════════
+const MASTER_EVENT_ID_TABLES = [
+    'automation_rules', 'badges', 'budgets', 'business_rules', 'certificate_templates',
+    'change_log', 'client_events', 'coupons', 'email_accounts', 'email_campaigns',
+    'email_templates', 'event_agenda', 'event_photos', 'fortunas', 'guest_achievements',
+    'guest_categories', 'guest_certificates', 'guest_status_log', 'guest_suggestions',
+    'guest_tags', 'guests', 'leaderboard', 'networking_connections', 'plugin_instances',
+    'plugin_logs', 'point_history', 'polls', 'pre_registrations', 'proposals',
+    'quiz_sessions', 'quizzes', 'raffles', 'raspas', 'registration_field_values',
+    'registration_fields', 'scheduled_notifications', 'seat_layouts', 'session_guests',
+    'sessions', 'slots', 'speakers', 'sponsor_leads', 'sponsors', 'survey_responses',
+    'survey_templates', 'surveys', 'transactions', 'trivias', 'user_events', 'webhooks'
+];
+
+// v12.44.856 (auditoría 2026-12-28, A2): tablas de la maestra SIN event_id pero con clave foránea
+// REAL (PRAGMA foreign_key_list, on_delete=NO ACTION) hacia una tabla con event_id. Si tienen filas
+// y no se limpian ANTES, el DELETE del padre aborta la transacción con "FOREIGN KEY constraint failed".
+// Generadas igual que la lista anterior pero con PRAGMA foreign_key_list(<tabla>).
+const MASTER_CHILD_NO_EVENT_ID = [
+    { table: 'email_logs', fkCol: 'campaign_id', parentTable: 'email_campaigns' },
+    { table: 'email_queue', fkCol: 'campaign_id', parentTable: 'email_campaigns' },
+    { table: 'guest_badges', fkCol: 'guest_id', parentTable: 'guests' },
+    { table: 'raffle_spins', fkCol: 'raffle_id', parentTable: 'raffles' }
+];
+
+// v12.44.856 (integración): descubre en ESTA base (no en una teórica) qué hay que limpiar para borrar
+// un evento. Devuelve:
+//   tables   — todas las tablas de la maestra con columna event_id, ORDENADAS de hija a padre (las que
+//              ninguna otra pendiente referencia con clave foránea van primero).
+//   children — tablas SIN event_id cuya clave foránea apunta a una tabla con event_id (p. ej.
+//              email_logs → email_campaigns): se limpian por subconsulta antes que su padre.
+// Los nombres de tabla salen de sqlite_master (no del usuario), así que es seguro interpolarlos.
+// Cobertura: hoy el esquema no tiene "nietas" (hijas de hijas sin event_id); el test
+// tests/hardening-events-2026-12-28.test.js comprueba que sigue siendo así y obliga a ampliar esto
+// si algún día aparece una.
+function discoverMasterEventTables() {
+    const nombres = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all().map(r => r.name);
+    const withEventId = nombres.filter(t => db.prepare(`PRAGMA table_info("${t}")`).all().some(c => c.name === 'event_id'));
+    for (const t of MASTER_EVENT_ID_TABLES) if (!withEventId.includes(t) && nombres.includes(t)) withEventId.push(t);
+
+    const children = [];
+    const dependsOn = new Map(); // tabla con event_id -> tablas con event_id a las que referencia
+    for (const t of nombres) {
+        const fks = db.prepare(`PRAGMA foreign_key_list("${t}")`).all();
+        if (withEventId.includes(t)) {
+            dependsOn.set(t, fks.map(f => f.table).filter(p => p !== t && withEventId.includes(p)));
+        } else {
+            for (const f of fks) {
+                if (withEventId.includes(f.table)) children.push({ table: t, fkCol: f.from, parentTable: f.table, parentCol: f.to || 'id' });
+            }
+        }
+    }
+
+    const ordered = [];
+    const done = new Set();
+    while (ordered.length < withEventId.length) {
+        let ready = withEventId.filter(t => !done.has(t) && !withEventId.some(h => !done.has(h) && dependsOn.get(h).includes(t)));
+        if (!ready.length) ready = withEventId.filter(t => !done.has(t)); // referencia circular: se fuerza el resto
+        for (const t of ready) { ordered.push(t); done.add(t); }
+    }
+    return { tables: ordered, children };
+}
+
+// v12.44.856 (auditoría 2026-12-28, A2): DELETE /:id transaccional. Antes hacía muchos DELETE sueltos
+// "por descubrimiento de claves foráneas" sin transacción: dejaba huérfanos en tablas con event_id sin
+// FK (leaderboard, point_history, polls, fortunas, raspas, slots, trivias, quizzes…) y, si un paso
+// fallaba a mitad, el evento quedaba medio borrado. Ahora: UNA transacción en la maestra que limpia
+// TODAS las tablas con event_id (descubiertas en la base real, hijas antes que padres) + las hijas sin
+// event_id con FK real + la fila de events al final. Cualquier fallo → rollback completo y 500 (nunca
+// medio borrado).
 router.delete('/:id', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res) => {
     // v12.44.846 (auditoría 2026-11-25, S11): control de acceso al evento
     if (!requireEventAccess(req, res)) return;
     const targetId = castId('events', req.params.id);
-    
+
+    // Verificar permisos: PRODUCTOR solo puede borrar sus propios eventos
+    if (req.userRole === 'PRODUCTOR') {
+        const event = db.prepare("SELECT user_id FROM events WHERE id = ?").get(targetId);
+        if (!event) {
+            return res.status(404).json({ success: false, error: 'Evento no encontrado' });
+        }
+        if (event.user_id !== req.userId) {
+            return res.status(403).json({ success: false, error: 'Acceso denegado' });
+        }
+    }
+
+    try {
+        // Fase 6 (v12.44.820): algunas tablas pueden no existir según la antigüedad de la
+        // instalación — se borra solo de las que existan para no abortar el borrado.
+        const tableExists = (t) => !!db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name = ?").get(t);
+
+        // Se descubre FUERA de la transacción: son solo lecturas de esquema y así la transacción queda
+        // únicamente con los DELETE.
+        const { tables: eventTables, children: childTables } = discoverMasterEventTables();
+        logger.info(`[DELETE EVENT] Limpieza de ${eventTables.length} tablas con event_id y ${childTables.length} hijas con clave foránea`);
+
+        const borraEvento = db.transaction((eventId) => {
+            // 1) Hijas sin event_id con FK real: si quedaran filas, el DELETE del padre abortaría la
+            //    transacción ("FOREIGN KEY constraint failed") en las que no tienen borrado en cascada.
+            for (const { table, fkCol, parentTable, parentCol } of childTables) {
+                if (tableExists(table) && tableExists(parentTable)) {
+                    db.prepare(`DELETE FROM ${table} WHERE ${fkCol} IN (SELECT ${parentCol} FROM ${parentTable} WHERE event_id = ?)`).run(eventId);
+                }
+            }
+            // (Respaldo: las hijas de la lista fija, por si el descubrimiento dejara alguna fuera)
+            for (const { table, fkCol, parentTable } of MASTER_CHILD_NO_EVENT_ID) {
+                if (!childTables.some(c => c.table === table && c.fkCol === fkCol) && tableExists(table) && tableExists(parentTable)) {
+                    db.prepare(`DELETE FROM ${table} WHERE ${fkCol} IN (SELECT id FROM ${parentTable} WHERE event_id = ?)`).run(eventId);
+                }
+            }
+
+            // 2) Ruletas de instalaciones antiguas (event_wheels ya no existe en el esquema actual):
+            //    sus hijas (wheel_participants/results/spins/leads) se borran por wheel_id y luego event_wheels.
+            if (tableExists('event_wheels')) {
+                const wheelIds = db.prepare("SELECT id FROM event_wheels WHERE event_id = ?").all(eventId).map(w => w.id);
+                for (const wheelId of wheelIds) {
+                    for (const wt of ['wheel_participants', 'wheel_results', 'wheel_spins', 'wheel_leads']) {
+                        if (tableExists(wt)) db.prepare(`DELETE FROM ${wt} WHERE wheel_id = ?`).run(wheelId);
+                    }
+                }
+                db.prepare("DELETE FROM event_wheels WHERE event_id = ?").run(eventId);
+            }
+
+            // 3) TODAS las tablas de la maestra con columna event_id — descubiertas en esta base y
+            //    ordenadas de hija a padre (guests, email_campaigns y raffles quedan al final, cuando ya
+            //    no queda ninguna fila que las referencie con FK sin cascada).
+            for (const t of eventTables) {
+                if (tableExists(t)) db.prepare(`DELETE FROM ${t} WHERE event_id = ?`).run(eventId);
+            }
+
+            // 4) La fila del evento, SIEMPRE al final (ninguna FK puede fallar ya)
+            db.prepare("DELETE FROM events WHERE id = ?").run(eventId);
+        });
+
+        // Si cualquier paso falla, better-sqlite3 hace rollback y relanza: caemos al catch de abajo.
+        borraEvento(targetId);
+
+        // v12.44.848 (auditoría 2026-11-25, D5): la BD del evento (con los datos personales de sus invitados)
+        // se elimina junto con el evento (los respaldos la conservan 7 días).
+        try { deleteEventDatabase(targetId); } catch (e) { logger.error('[DELETE EVENT] No se pudo eliminar la BD del evento ' + targetId + ': ' + e.message); }
+        // v12.44.856 (auditoría 2026-12-28, A2): restos del modo WAL (sqlite dejó <id>.db-wal/.db-shm)
+        // y el archivo principal si por cualquier motivo siguiera en disco.
+        try {
+            const baseFile = getEventDbPath(targetId);
+            for (const suffix of ['-wal', '-shm']) {
+                const restFile = baseFile + suffix;
+                if (fs.existsSync(restFile)) fs.unlinkSync(restFile);
+            }
+            if (fs.existsSync(baseFile)) fs.unlinkSync(baseFile);
+        } catch (e) { logger.warn('[DELETE EVENT] Restos de BD del evento ' + targetId + ': ' + e.message); }
+
+        // INVALIDAR CACHÉ cuando se elimina un evento
+        await del(CACHE_KEYS.EVENT_LIST);
+        await del(`events:list:user:${req.userId}`);
+        await del(CACHE_KEYS.EVENT(targetId));
+
+        logAction(req, AUDIT_ACTIONS.EVENT_DELETED, { eventId: targetId });
+        res.json({ success: true });
+    } catch (err) {
+        // v12.44.856 (auditoría 2026-12-28, A2): la transacción hizo rollback — el evento y todas sus
+        // filas quedan EXACTAMENTE como antes del intento (nunca medio borrado).
+        logger.error('[DELETE EVENT] Error:', err.message);
+        res.status(500).json({ success: false, error: 'Error al eliminar el evento: ' + err.message });
+    }
+});
+
+// ── v12.44.856 (auditoría 2026-12-28, A2): handler ORIGINALES del borrado, conservado SIN montar
+// (regla del proyecto: no borrar funciones existentes). Hacía DELETE sueltos sin transacción y dejaba
+// huérfanos y eventos medio borrados. El nuevo está montado justo arriba.
+// eslint-disable-next-line no-unused-vars
+async function deleteEventLegacy(req, res) {
+    // v12.44.846 (auditoría 2026-11-25, S11): control de acceso al evento
+    if (!requireEventAccess(req, res)) return;
+    const targetId = castId('events', req.params.id);
+
     // Verificar permisos: PRODUCTOR solo puede borrar sus propios eventos
     if (req.userRole === 'PRODUCTOR') {
         const event = db.prepare("SELECT user_id FROM events WHERE id = ?").get(targetId);
@@ -468,19 +671,19 @@ router.delete('/:id', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res) =
         // v12.44.848 (auditoría 2026-11-25, D5): la BD del evento (con los datos personales de sus invitados) quedaba
         // huérfana en disco para siempre. Se elimina junto con el evento (los respaldos la conservan 7 días).
         try { deleteEventDatabase(targetId); } catch (e) { logger.error('[DELETE EVENT] No se pudo eliminar la BD del evento ' + targetId + ': ' + e.message); }
-        
+
         // INVALIDAR CACHÉ cuando se elimina un evento
         await del(CACHE_KEYS.EVENT_LIST);
         await del(`events:list:user:${req.userId}`);
         await del(CACHE_KEYS.EVENT(targetId));
-        
+
         logAction(req, AUDIT_ACTIONS.EVENT_DELETED, { eventId: targetId });
         res.json({ success: true });
     } catch (err) {
         logger.error('[DELETE EVENT] Error:', err.message);
         res.status(500).json({ success: false, error: err.message });
     }
-});
+}
 
 // Obtener invitados de evento (con paginación)
 router.get('/:id/guests', authMiddleware(), (req, res) => {
@@ -499,8 +702,15 @@ router.get('/:id/guests', authMiddleware(), (req, res) => {
     } catch(err) { logger.error('[EVENTS] Error listing guests:', err.message); res.status(500).json({ error: 'Error al listar invitados' }); }
 });
 
-// Obtener pre-registros de evento
-router.get('/:id/pre-registrations', authMiddleware(['ADMIN', 'PRODUCTOR']), (req, res) => {
+// v12.44.856 (auditoría 2026-12-28, A3): las rutas de pre-registros de este archivo estaban rotas y
+// capturaban las peticiones ANTES del router nuevo src/routes/preregistrations.routes.js (que se monta
+// también en /api/events). Se DESMONTAN aquí: los handlers ORIGINALES quedan conservados como funciones
+// con nombre (listPreRegistrationsLegacy / updatePreRegistrationStatusLegacy) SIN montar, para que el
+// router nuevo reciba GET /:id/pre-registrations y PUT /pre-registrations/:id/status.
+
+// ── handler ORIGINALES, conservados SIN montar (regla del proyecto: no borrar funciones existentes)
+// eslint-disable-next-line no-unused-vars
+function listPreRegistrationsLegacy(req, res) {
     // v12.44.846 (auditoría 2026-11-25, S11): control de acceso al evento
     if (!requireEventAccess(req, res)) return;
     try {
@@ -508,10 +718,10 @@ router.get('/:id/pre-registrations', authMiddleware(['ADMIN', 'PRODUCTOR']), (re
         const rows = db.prepare("SELECT id, name, email, phone, organization, position, gender, status, registered_at FROM pre_registrations WHERE event_id = ? AND status = 'PENDING' ORDER BY registered_at DESC").all(eId);
         res.json(rows);
     } catch(err) { logger.error('[EVENTS] Error listing pre-regs:', err.message); res.status(500).json({ error: 'Error al listar pre-registros' }); }
-});
+}
 
-// Aprobar o rechazar pre-registro
-router.put('/pre-registrations/:id/status', authMiddleware(['ADMIN', 'PRODUCTOR']), (req, res) => {
+// eslint-disable-next-line no-unused-vars
+function updatePreRegistrationStatusLegacy(req, res) {
     try {
         const preId = req.params.id;
         const { status } = req.body;
@@ -524,7 +734,7 @@ router.put('/pre-registrations/:id/status', authMiddleware(['ADMIN', 'PRODUCTOR'
         db.prepare("UPDATE pre_registrations SET status = ? WHERE id = ?").run(status, preId);
         res.json({ success: true });
     } catch(err) { logger.error('[EVENTS] Error updating pre-reg:', err.message); res.status(500).json({ error: 'Error al actualizar pre-registro' }); }
-});
+}
 
 // Obtener usuarios asignados a un evento
 router.get('/:eventId/users', authMiddleware(['ADMIN', 'PRODUCTOR']), eventAccessMiddleware(), (req, res) => {
@@ -590,31 +800,56 @@ router.delete('/:eventId/users/:userId', authMiddleware(['ADMIN', 'PRODUCTOR']),
 
 // ═══ GESTIÓN DE BASE DE DATOS POR EVENTO ═══
 
-// POST /api/events/:id/database - Crear base de datos independiente para un evento
-router.post('/:id/database', authMiddleware(['ADMIN']), async (req, res) => {
+// v12.44.856 (auditoría 2026-12-28, A5 — decisión del dueño: DESMONTAR): POST /:id/database creaba una
+// base VACÍA para un evento que ya tenía invitados (los invitados "desaparecían" del panel) y
+// DELETE /:id/database borraba la base del evento con TODOS sus invitados. Ambas dejan de funcionar:
+// responden 410 ( Gone ) a cualquier usuario autenticado. Los handlers ORIGINALES quedan conservados
+// como funciones con nombre (createEventDatabaseLegacy / deleteEventDatabaseLegacy) SIN montar.
+// Nota F1-front: el botón "🗑 Borrar DB" del panel llamaba a DELETE /:id/database — lo retira ese agente.
+
+// POST /api/events/:id/database - RETIRADO (410): crear/cambiar la base de un evento en marcha destruía el acceso a sus datos
+router.post('/:id/database', authMiddleware(), (req, res) => {
+    res.status(410).json({
+        success: false,
+        error: 'Retirado por seguridad: crear o cambiar la base de datos de un evento en marcha hacía desaparecer a sus invitados. Los eventos nuevos ya nacen con su propia base; si necesitas otro evento, créalo nuevo desde el panel.'
+    });
+});
+
+// DELETE /api/events/:id/database - RETIRADO (410): esta acción borraba la base del evento con todos sus invitados
+router.delete('/:id/database', authMiddleware(), (req, res) => {
+    res.status(410).json({
+        success: false,
+        error: 'Retirado por seguridad: esta acción borraba la base de datos del evento con TODOS sus invitados. Para eliminar el evento completo usa "Borrar evento"; los invitados no se borran solos.'
+    });
+});
+
+// ── v12.44.856 (auditoría 2026-12-28, A5): handler ORIGINALES del conmutador de base de datos,
+// conservados SIN montar (regla del proyecto: no borrar funciones existentes).
+// eslint-disable-next-line no-unused-vars
+async function createEventDatabaseLegacy(req, res) {
     const eventId = castId('events', req.params.id);
     if (!eventId) {
         return res.status(400).json({ success: false, error: 'ID de evento no válido' });
     }
-    
+
     const event = db.prepare("SELECT * FROM events WHERE id = ?").get(eventId);
     if (!event) {
         return res.status(404).json({ success: false, error: 'Evento no encontrado' });
     }
-    
+
     if (event.has_own_db === 1) {
         return res.json({ success: true, message: 'El evento ya tiene base de datos independiente' });
     }
-    
+
     try {
         const eventDb = createEventDatabase(eventId);
         if (eventDb) {
             // Actualizar campo en la tabla events
             db.prepare("UPDATE events SET has_own_db = 1 WHERE id = ?").run(eventId);
-            
+
             // Invalidar cache
             await del(CACHE_KEYS.EVENT(eventId));
-            
+
             return res.json({ success: true, message: 'Base de datos independiente creada' });
         } else {
             return res.status(500).json({ success: false, error: 'Error al crear base de datos' });
@@ -623,33 +858,33 @@ router.post('/:id/database', authMiddleware(['ADMIN']), async (req, res) => {
         logger.error('Error creando base de datos del evento:', error);
         return res.status(500).json({ success: false, error: error.message });
     }
-});
+}
 
-// DELETE /api/events/:id/database - Eliminar base de datos independiente de un evento
-router.delete('/:id/database', authMiddleware(['ADMIN']), async (req, res) => {
+// eslint-disable-next-line no-unused-vars
+async function deleteEventDatabaseLegacy(req, res) {
     const eventId = castId('events', req.params.id);
     if (!eventId) {
         return res.status(400).json({ success: false, error: 'ID de evento no válido' });
     }
-    
+
     const event = db.prepare("SELECT * FROM events WHERE id = ?").get(eventId);
     if (!event) {
         return res.status(404).json({ success: false, error: 'Evento no encontrado' });
     }
-    
+
     if (event.has_own_db !== 1) {
         return res.json({ success: true, message: 'El evento no tiene base de datos independiente' });
     }
-    
+
     try {
         const deleted = deleteEventDatabase(eventId);
         if (deleted) {
             // Actualizar campo en la tabla events
             db.prepare("UPDATE events SET has_own_db = 0 WHERE id = ?").run(eventId);
-            
+
             // Invalidar cache
             await del(CACHE_KEYS.EVENT(eventId));
-            
+
             return res.json({ success: true, message: 'Base de datos independiente eliminada' });
         } else {
             return res.status(500).json({ success: false, error: 'Error al eliminar base de datos' });
@@ -658,7 +893,7 @@ router.delete('/:id/database', authMiddleware(['ADMIN']), async (req, res) => {
         logger.error('Error eliminando base de datos del evento:', error);
         return res.status(500).json({ success: false, error: error.message });
     }
-});
+}
 
 // GET /api/events/:id/database - Verificar estado de base de datos del evento
 router.get('/:id/database', authMiddleware(), (req, res) => {
@@ -888,7 +1123,217 @@ router.delete('/:id/attendance/:attendanceId', authMiddleware(['ADMIN', 'PRODUCT
 // ══════════════════════════════════════════════════════════════
 // CLONAR EVENTO
 // ══════════════════════════════════════════════════════════════
+// v12.44.856 (auditoría 2026-12-28, M13): el clon a medias. Antes solo copiaba la configuración y
+// (opcionalmente) invitados; no copiaba categorías, agenda (sesiones) ni encuestas, y los invitados
+// copiados conservaban un category_id de categorías que NO existían en la copia. Ahora copia también:
+//   - guest_categories (ids NUEVOS, remapeando el category_id de los invitados copiados)
+//   - agenda/sesiones: event_agenda (maestra), sessions + seat_layouts + session_guests (base del clon)
+//   - encuestas: survey_templates + survey_questions (maestra, ids NUEVOS)
+// Cada cosa en la base que le corresponde: invitados/categorías/sesiones se leen con getEventDb(eventId)
+// (su base propia si tiene, y si no la maestra) y se escriben en la base propia de la copia. Las
+// encuestas y la agenda viven en la MAESTRA (así trabaja src/routes/surveys.routes.js), con event_id nuevo.
+// La copia SIEMPRE nace con base propia (política V12.44.299), incluso si el original no la tenía.
 router.post('/:id/clone', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res) => {
+    // v12.44.846 (auditoría 2026-11-25, S11): control de acceso al evento
+    if (!requireEventAccess(req, res)) return;
+    try {
+        const eventId = castId('events', req.params.id);
+        if (!eventId) return res.status(400).json({ error: 'ID de evento inválido' });
+
+        const original = db.prepare("SELECT * FROM events WHERE id = ?").get(eventId);
+        if (!original) return res.status(404).json({ error: 'Evento no encontrado' });
+
+        const newId = getValidId('events');
+        const now = new Date().toISOString();
+        const newName = `${original.name} (copia)`;
+        // (req.body puede ser undefined en un POST sin cuerpo)
+        const copyGuests = !!(req.body || {}).copyGuests;
+
+        db.prepare(`
+            INSERT INTO events (
+                id, user_id, name, date, location, logo_url, description, status, created_at, group_id, end_date,
+                reg_title, reg_welcome_text, reg_success_message, reg_policy,
+                reg_show_phone, reg_show_org, reg_show_position, reg_show_vegan,
+                reg_show_dietary, reg_show_gender, reg_require_agreement, reg_min_age,
+                qr_color_dark, qr_color_light, qr_logo_url, ticket_bg_url, ticket_accent_color,
+                reg_email_whitelist, reg_email_blacklist, has_own_db, has_wheel
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, 'DRAFT', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(
+            newId, req.userId, newName, original.date, original.location, original.logo_url, original.description, now, original.group_id, original.end_date,
+            original.reg_title, original.reg_welcome_text, original.reg_success_message, original.reg_policy,
+            original.reg_show_phone, original.reg_show_org, original.reg_show_position, original.reg_show_vegan,
+            original.reg_show_dietary, original.reg_show_gender, original.reg_require_agreement, original.reg_min_age || 0,
+            original.qr_color_dark, original.qr_color_light, original.qr_logo_url, original.ticket_bg_url, original.ticket_accent_color,
+            original.reg_email_whitelist, original.reg_email_blacklist, 1, 0
+        );
+
+        // v12.44.854 (auditoría 2026-12-28, C2b): la copia recibe su PROPIO token de kiosco (nunca se hereda el del original)
+        const cloneKioskToken = uuidv4();
+        db.prepare("UPDATE events SET kiosk_token = ? WHERE id = ?").run(cloneKioskToken, newId);
+
+        // v12.44.856 (integración, M13): la copia también hereda la CONFIGURACIÓN que el INSERT de arriba
+        // dejaba fuera — logo del formulario, diseño de la página pública y de los gafetes, textos y
+        // color de marca, CSS propio, mapa, enlaces de música y video, cupo de acompañantes y el ajuste
+        // de pre-inscripción. Sin esto, un "evento del año siguiente" nacía sin su marca y su página.
+        // NO se heredan: la vinculación con Google (es de la cuenta externa y arrastra su estado de
+        // sincronización), la clave del kiosco (propia, arriba) y la ruleta.
+        // El cobro (pasarela y cuentas) solo lo hereda una copia hecha por el MISMO dueño del original;
+        // un clon hecho por otra persona nace sin pago activado, para no arrastrar cuentas ajenas.
+        const eventColumns = new Set(db.prepare('PRAGMA table_info(events)').all().map(c => c.name));
+        const inherited = ['reg_logo_url', 'badge_config', 'landing_config', 'brand_header_html', 'brand_footer_html',
+            'brand_primary_color', 'brand_logo_url', 'custom_css', 'latitude', 'longitude', 'map_zoom',
+            'music_url', 'video_conference_url', 'plus_one_quota', 'pre_registration_enabled'];
+        if (req.userId === original.user_id) inherited.push('payment_required', 'currency', 'stripe_account', 'paypal_email');
+        const inheritCols = inherited.filter(c => eventColumns.has(c));
+        if (inheritCols.length) {
+            db.prepare(`UPDATE events SET ${inheritCols.map(c => `${c} = ?`).join(', ')} WHERE id = ?`)
+                .run(...inheritCols.map(c => original[c] === undefined ? null : original[c]), newId);
+        }
+
+        // v12.44.856 (M13): la copia SIEMPRE crea su base propia (antes solo si el original la tenía;
+        // quedaba has_own_db=1 sin archivo cuando el original era 0)
+        createEventDatabase(newId);
+
+        try {
+            // Fuente de datos de evento: la base del original si tiene (getEventDb), si no la maestra.
+            const sourceDb = getEventDb(eventId);
+            // Destino: la base propia del clon. Si no se pudo crear, no escribimos en la maestra por error.
+            const cloneDb = getEventDb(newId);
+            const cloneHasOwnDb = cloneDb && cloneDb !== db && eventDatabaseExists(newId);
+
+            // ── 1) Categorías de invitados: ids NUEVOS en la base del clon ──
+            const catMap = new Map(); // id viejo -> id nuevo
+            if (cloneHasOwnDb) {
+                const cats = sourceDb.prepare("SELECT * FROM guest_categories WHERE event_id = ?").all(eventId);
+                for (const c of cats) {
+                    const newCatId = uuidv4();
+                    catMap.set(c.id, newCatId);
+                    cloneDb.prepare("INSERT INTO guest_categories (id, event_id, name, color, capacity, sort_order, created_at, price) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+                        .run(newCatId, newId, c.name, c.color, c.capacity, c.sort_order, c.created_at || now, c.price);
+                }
+                if (cats.length) logger.info(`[CLONE] ${cats.length} categorías copiadas al evento ${newId}`);
+            }
+
+            // ── 2) Invitados (si copyGuests): category_id remapeado a las categorías NUEVAS ──
+            const guestMap = new Map(); // id viejo -> id nuevo
+            if (copyGuests && cloneHasOwnDb) {
+                const guests = sourceDb.prepare("SELECT * FROM guests WHERE event_id = ?").all(eventId);
+                if (guests.length > 0) {
+                    let copied = 0;
+                    // v12.44.848 (auditoría 2026-11-25, N16): el INSERT se arma con las columnas reales
+                    // de la tabla de destino (PRAGMA table_info), no con una lista fija.
+                    const guestCols = cloneDb.prepare("PRAGMA table_info(guests)").all().map(function(c) { return c.name; });
+                    for (const g of guests) {
+                        const newGuestId = getValidId('guests');
+                        guestMap.set(g.id, newGuestId);
+                        const newQrToken = uuidv4();
+                        const guestRow = Object.assign({}, g, {
+                            id: newGuestId,
+                            event_id: newId,
+                            category_id: catMap.get(g.category_id) || null, // M13: categoría NUEVA de la copia
+                            qr_token: newQrToken,
+                            checked_in: 0, checkin_time: null, validated: 0
+                        });
+                        const useCols = guestCols.filter(function(c) { return c in guestRow; });
+                        cloneDb.prepare('INSERT INTO guests (' + useCols.join(', ') + ') VALUES (' + useCols.map(function() { return '?'; }).join(', ') + ')')
+                            .run(...useCols.map(function(c) { return guestRow[c] === undefined ? null : guestRow[c]; }));
+                        copied++;
+                    }
+                    logger.info(`[CLONE] ${copied} invitados copiados al evento ${newId}`);
+                }
+            }
+
+            // ── 3) Sesiones/agenda: seat_layouts -> sessions -> session_guests (en ese orden, por las referencias) ──
+            if (cloneHasOwnDb) {
+                const layoutMap = new Map();
+                const layouts = sourceDb.prepare("SELECT * FROM seat_layouts WHERE event_id = ?").all(eventId);
+                for (const l of layouts) {
+                    const newLayoutId = uuidv4();
+                    layoutMap.set(l.id, newLayoutId);
+                    cloneDb.prepare("INSERT INTO seat_layouts (id, event_id, name, config, created_at) VALUES (?, ?, ?, ?, ?)")
+                        .run(newLayoutId, newId, l.name, l.config, l.created_at || now);
+                }
+
+                const sessionMap = new Map();
+                const sessions = sourceDb.prepare("SELECT * FROM sessions WHERE event_id = ?").all(eventId);
+                for (const s of sessions) {
+                    const newSessionId = uuidv4();
+                    sessionMap.set(s.id, newSessionId);
+                    cloneDb.prepare("INSERT INTO sessions (id, event_id, title, description, date, start_time, end_time, capacity, location, sort_order, created_at, layout_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                        .run(newSessionId, newId, s.title, s.description, s.date, s.start_time, s.end_time, s.capacity, s.location, s.sort_order, s.created_at || now, layoutMap.get(s.layout_id) || null);
+                }
+
+                // Asignaciones invitado-sesión: solo tienen sentido si se copiaron los invitados
+                if (copyGuests && guestMap.size > 0) {
+                    const assigns = sourceDb.prepare("SELECT * FROM session_guests WHERE event_id = ?").all(eventId);
+                    if (assigns.length > 0) {
+                        // v12.44.856 (M13): el INSERT se arma con las columnas REALES de la base destino
+                        // (patrón N16) — las bases de evento recién creadas pueden carecer de columnas
+                        // tardías como session_guests.seat_id y un INSERT con columnas fijas abortaría.
+                        const sgCols = cloneDb.prepare("PRAGMA table_info(session_guests)").all().map(function(c) { return c.name; });
+                        for (const a of assigns) {
+                            const newGuestId2 = guestMap.get(a.guest_id);
+                            const newSessionId2 = sessionMap.get(a.session_id);
+                            if (!newGuestId2 || !newSessionId2) continue;
+                            const sgRow = Object.assign({}, a, {
+                                id: uuidv4(), session_id: newSessionId2, guest_id: newGuestId2,
+                                event_id: newId, checked_in: 0, checkin_time: null
+                            });
+                            const useSgCols = sgCols.filter(function(c) { return c in sgRow; });
+                            cloneDb.prepare('INSERT OR IGNORE INTO session_guests (' + useSgCols.join(', ') + ') VALUES (' + useSgCols.map(function() { return '?'; }).join(', ') + ')')
+                                .run(...useSgCols.map(function(c) { return sgRow[c] === undefined ? null : sgRow[c]; }));
+                        }
+                    }
+                }
+                if (sessions.length) logger.info(`[CLONE] ${sessions.length} sesiones copiadas al evento ${newId}`);
+            }
+
+            // ── 4) Agenda del evento (tabla event_agenda, vive en la MAESTRA) ──
+            const agendaRows = db.prepare("SELECT * FROM event_agenda WHERE event_id = ?").all(eventId);
+            for (const a of agendaRows) {
+                const agendaId = getValidId('event_agenda') || uuidv4();
+                db.prepare("INSERT INTO event_agenda (id, event_id, title, description, start_time, end_time, speaker, location, sort_order, duration, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                    .run(agendaId, newId, a.title, a.description, a.start_time, a.end_time, a.speaker, a.location, a.sort_order, a.duration, a.created_at || now);
+            }
+
+            // ── 5) Encuestas del evento (viven en la MAESTRA, igual que en surveys.routes.js) ──
+            const templates = db.prepare("SELECT * FROM survey_templates WHERE event_id = ?").all(eventId);
+            for (const t of templates) {
+                const newTemplateId = uuidv4();
+                db.prepare("INSERT INTO survey_templates (id, event_id, title, description, status, total_responses, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+                    .run(newTemplateId, newId, t.title, t.description, t.status, 0, now, now);
+                const questions = db.prepare("SELECT * FROM survey_questions WHERE template_id = ?").all(t.id);
+                for (const q of questions) {
+                    db.prepare("INSERT INTO survey_questions (id, template_id, type, title, description, options_json, required, order_index, section, image_url, has_other, conditional_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                        .run(uuidv4(), newTemplateId, q.type, q.title, q.description, q.options_json, q.required, q.order_index, q.section, q.image_url, q.has_other, q.conditional_json, now);
+                }
+                if (questions.length) logger.info(`[CLONE] encuesta "${t.title}" copiada con ${questions.length} preguntas al evento ${newId}`);
+            }
+        } catch (dataErr) {
+            // Un fallo copiando datos no invalida el evento clonado (igual que antes con los invitados),
+            // pero se deja registrado para diagnosticarlo.
+            logger.error('[CLONE] Error copiando datos al evento clonado:', dataErr.message);
+        }
+
+        const userEventId = getValidId('user_events');
+        db.prepare("INSERT OR IGNORE INTO user_events (id, user_id, event_id, created_at) VALUES (?, ?, ?, ?)")
+            .run(userEventId, req.userId, newId, now);
+
+        await del(CACHE_KEYS.EVENT_LIST);
+        logAction(req, AUDIT_ACTIONS.EVENT_CREATED, { eventId: newId, name: newName, clonedFrom: eventId });
+
+        res.json({ success: true, eventId: newId, name: newName });
+    } catch (e) {
+        logger.error('[CLONE] Error clonando evento:', e);
+        res.status(500).json({ error: 'Error al clonar el evento: ' + e.message });
+    }
+});
+
+// ── v12.44.856 (auditoría 2026-12-28, M13): handler ORIGINALES del clon, conservado SIN montar
+// (regla del proyecto: no borrar funciones existentes). Copiaba solo config e invitados, sin
+// categorías/sesiones/encuestas, y dejaba category_id rotos en la copia.
+// eslint-disable-next-line no-unused-vars
+async function cloneEventLegacy(req, res) {
     // v12.44.846 (auditoría 2026-11-25, S11): control de acceso al evento
     if (!requireEventAccess(req, res)) return;
     try {
@@ -971,7 +1416,7 @@ router.post('/:id/clone', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, re
         logger.error('[CLONE] Error clonando evento:', e);
         res.status(500).json({ error: 'Error al clonar el evento: ' + e.message });
     }
-});
+}
 
 // ── Badge Config (diseno de gafetes) ──
 
@@ -1108,18 +1553,31 @@ router.get('/calendar/data', authMiddleware(), (req, res) => {
         const month = parseInt(req.query.month) || new Date().getMonth() + 1;
         const startDate = `${year}-${String(month).padStart(2, '0')}-01`;
         const endDate = new Date(year, month, 0).toISOString().split('T')[0];
-        
+
+        // v12.44.856 (auditoría 2026-12-28, M1): el calendario contaba invitados SOLO en la maestra y
+        // mostraba cero para los eventos con base propia (los invitados viven en la base de su evento).
+        // Ahora cuenta en la base que corresponda a cada evento con getEventDb. El formato de la
+        // respuesta no cambia ({ year, month, events:[{...campos, guest_count, checked_in_count}] }) —
+        // el frontend public/js/pages/calendar.js lo consume tal cual.
         const events = db.prepare(`
-            SELECT e.id, e.name, e.date, e.end_date, e.location, e.status,
-                (SELECT COUNT(*) FROM guests g WHERE g.event_id = e.id) as guest_count,
-                (SELECT COUNT(*) FROM guests g WHERE g.event_id = e.id AND g.checked_in = 1) as checked_in_count
+            SELECT e.id, e.name, e.date, e.end_date, e.location, e.status
             FROM events e
             WHERE (e.date BETWEEN ? AND ?) OR (e.end_date BETWEEN ? AND ?)
             ORDER BY e.date ASC
         `).all(startDate, endDate, startDate, endDate);
-        
+
+        for (const e of events) {
+            const evDb = getEventDb(e.id);
+            const guestCount = evDb.prepare("SELECT COUNT(*) as c FROM guests WHERE event_id = ?").get(e.id);
+            e.guest_count = guestCount.c;
+            const checkedCount = evDb.prepare("SELECT COUNT(*) as c FROM guests WHERE event_id = ? AND checked_in = 1").get(e.id);
+            e.checked_in_count = checkedCount.c;
+        }
+
         res.json({ year, month, events });
     } catch(err) { res.status(500).json({ error: err.message }); }
 });
 
 module.exports = router;
+// v12.44.856: se exporta para que los tests fijen el orden (hijas antes que padres) del borrado
+module.exports.discoverMasterEventTables = discoverMasterEventTables;

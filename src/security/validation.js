@@ -134,6 +134,9 @@ const schemas = {
         qr_color_light: z.string().optional(),
         ticket_bg_url: z.string().optional(),
         ticket_accent_color: z.string().optional(),
+        // v12.44.856 (auditoría 2026-12-28, A3): ajuste por evento de la pre-inscripción con
+        // aprobación (APAGADO por defecto). Se envía como true/false (o 1/0) en PUT /api/events/:id.
+        pre_registration_enabled: z.union([z.boolean(), z.number()]).optional(),
         venue_id: z.string().optional().nullable()
     }),
 
@@ -245,6 +248,21 @@ const schemas = {
         })).max(20).optional(),
         plusone_declaration: z.boolean().optional(),
         custom_fields: z.record(z.string().max(2000)).optional()
+    }),
+
+    // v12.44.856 (auditoría 2026-12-28, A3): alta de PRE-INSCRIPCIÓN por el organizador
+    // (POST /api/events/:eventId/pre-registrations). Mismos campos del formulario público,
+    // pero el evento viene en la URL (no en el cuerpo) y el captcha no aplica: el endpoint
+    // está tras sesión (ADMIN/PRODUCTOR/ORGANIZER + acceso al evento).
+    preRegistrationCreate: z.object({
+        name: z.string().min(1, 'Nombre requerido').max(120),
+        email: z.string().email('Email inválido').max(254).transform(v => v.trim().toLowerCase()),
+        phone: z.preprocess(v => (v === '' || v === null ? undefined : v), z.string().max(30).optional()),
+        organization: z.preprocess(v => (v === '' || v === null ? undefined : v), z.string().max(200).optional()),
+        position: z.preprocess(v => (v === '' || v === null ? undefined : v), z.string().max(200).optional()),
+        gender: z.preprocess(v => (v === '' || v === null ? undefined : v), z.enum(['M', 'F', 'O']).optional()),
+        dietary_notes: z.preprocess(v => (v === '' || v === null ? undefined : v), z.string().max(500).optional()),
+        category_id: z.preprocess(v => (v === '' || v === null ? undefined : v), z.string().uuid('Categoría inválida').optional())
     })
 };
 

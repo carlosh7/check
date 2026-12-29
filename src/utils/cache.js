@@ -9,8 +9,15 @@ const { initRedis, get: redisGet, set: redisSet, del: redisDel, flush: redisFlus
 let nodeCacheInstance = null;
 let useRedis = false;
 
-async function init(cache) {
+async function init(cache, opciones = {}) {
     nodeCacheInstance = cache;
+    // v12.44.856: con { redis: false } se usa solo la caché en memoria, sin intentar conectar a Redis.
+    // Lo usan las pruebas: sin Redis a la vista, initRedis() deja programada la reconexión automática
+    // y el proceso de pruebas nunca termina.
+    if (opciones.redis === false) {
+        useRedis = false;
+        return;
+    }
     
     try {
         await initRedis();

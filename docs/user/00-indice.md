@@ -12,7 +12,7 @@
 ## 01 — Eventos
 - [01. Crear evento](01-eventos/01-crear-evento.md)
 - [02. Configurar evento](01-eventos/02-configurar-evento.md)
-- [03. Clonar evento](01-eventos/03-clonar-evento.md)
+- [03. Clonar y borrar eventos](01-eventos/03-clonar-evento.md)
 - [04. Sesiones](01-eventos/04-sesiones.md)
 
 ## 02 — Invitados
@@ -20,6 +20,7 @@
 - [02. Check-in](02-invitados/02-checkin.md)
 - [03. Categorías](02-invitados/03-categorias.md)
 - [04. Exportar](02-invitados/04-exportar.md)
+- [05. Revisión de registros (pre-inscripciones)](02-invitados/05-revision-de-registros.md)
 
 ## 03 — Ruleta
 - [01. Crear sorteo](03-ruleta/01-crear-sorteo.md)

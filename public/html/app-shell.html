@@ -6,12 +6,12 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.min.css"><!-- v12.44.815: CSS externo — la CSP ya no permite el <style> que Swal inyecta -->
 <script src="/socket.io/socket.io.js" defer></script><!-- v12.44.852 (G3): presencia y colaboración en tiempo real -->
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5"></script>
-<link rel="stylesheet" href="/css/modules/base.css?v=12.44.855">
-<link rel="stylesheet" href="/css/modules/layout.css?v=12.44.855">
-<link rel="stylesheet" href="/css/modules/components.css?v=12.44.855">
-<link rel="stylesheet" href="/css/modules/tables.css?v=12.44.855">
-<link rel="stylesheet" href="/css/modules/forms.css?v=12.44.855">
-<link rel="stylesheet" href="/css/modules/utilities.css?v=12.44.855">
+<link rel="stylesheet" href="/css/modules/base.css?v=12.44.856">
+<link rel="stylesheet" href="/css/modules/layout.css?v=12.44.856">
+<link rel="stylesheet" href="/css/modules/components.css?v=12.44.856">
+<link rel="stylesheet" href="/css/modules/tables.css?v=12.44.856">
+<link rel="stylesheet" href="/css/modules/forms.css?v=12.44.856">
+<link rel="stylesheet" href="/css/modules/utilities.css?v=12.44.856">
 <div id="app-container" class="app-container hidden" role="application" aria-label="Check Pro - Panel de administración">
     <a href="#app-main-content" class="skip-to-content">Saltar al contenido principal</a>
     <button id="hamburger-btn" class="hamburger-btn" data-act="sidebarToggle" aria-label="Abrir menú de navegación" aria-expanded="false" aria-controls="global-sidebar">☰</button>
@@ -80,7 +80,7 @@
                 </div>
                 
                 <div class="sidebar-footer">
-                    <p class="sidebar-footer-version app-version-text">Check Pro v12.44.855</p>
+                    <p class="sidebar-footer-version app-version-text">Check Pro v12.44.856</p>
                     <a href="https://smarteventos.co/" target="_blank" rel="noopener noreferrer" class="sidebar-footer-link">
                         Powered By Smart Eventos
                     </a>
@@ -217,9 +217,10 @@
                         <button class="btn-secondary" data-act="show" data-target="modal-otp">
                             <span class="material-symbols-outlined">pin</span> OTP
                         </button>
-                        <button class="btn-danger" data-act="call" data-call="clearAttendanceDatabase">
-                            <span class="material-symbols-outlined">delete_forever</span> Borrar DB
-                        </button>
+                        <!-- v12.44.856 (auditoría 2026-12-28, A5): el botón "🗑 Borrar DB" se RETIRA por
+                             decisión del dueño. Llamaba a clearAttendanceDatabase → DELETE
+                             /api/events/:id/database, que borraba TODOS los invitados del evento sin
+                             red de seguridad; el endpoint se retira en el servidor esta misma versión. -->
                         <button id="btn-toggle-analytics" class="btn-secondary" data-act="call" data-call="toggleAnalytics">
                             <span class="material-symbols-outlined">insights</span> Analytics
                         </button>
@@ -662,7 +663,7 @@
                     </div>
 
                     <div id="config-content-wheel" class="config-tab-content hidden">
-                        <link rel="stylesheet" href="/css/pages/shell-page.css?v=12.44.855">
+                        <link rel="stylesheet" href="/css/pages/shell-page.css?v=12.44.856">
 
                         <div class="flex justify-between items-center mb-4">
                             <h2 class="text-xl font-bold text-white">Ruleta</h2>
@@ -907,10 +908,34 @@
                     </div>
 
                     <!-- CONTENIDO: PRE-REGISTROS -->
+                    <!-- v12.44.856 (auditoría 2026-12-28, A3): la pestaña era una carcasa vacía (tabla sin
+                         cabecera ni datos, desconectada del id que pintaba app.js). Se programa contra el
+                         contrato real del servidor: GET /api/events/:id/pre-registrations?status=… con
+                         aprobación y rechazo por fila (POST …/:id/approve y …/:id/reject). -->
                     <div id="config-content-pre-registrations" class="config-tab-content hidden space-y-6">
-                        <h2 class="text-2xl font-semibold tracking-tight">Pre-registros</h2>
+                        <div class="flex justify-between items-center flex-wrap gap-4">
+                            <div>
+                                <h2 class="text-2xl font-semibold tracking-tight">Pre-inscripciones</h2>
+                                <p class="text-[var(--text-secondary)] text-sm">Solicitudes de registro pendientes de revisión cuando el evento exige aprobación manual.</p>
+                            </div>
+                            <span id="pr-count-label" class="text-xs text-slate-500 font-bold"></span>
+                        </div>
+                        <div class="flex gap-2">
+                            <button class="btn-secondary btn-py2 pr-filter-btn active" data-status="pending" data-act="call" data-call="setPreRegStatusFilter" data-a1="pending">Pendientes</button>
+                            <button class="btn-secondary btn-py2 pr-filter-btn" data-status="approved" data-act="call" data-call="setPreRegStatusFilter" data-a1="approved">Aprobadas</button>
+                            <button class="btn-secondary btn-py2 pr-filter-btn" data-status="rejected" data-act="call" data-call="setPreRegStatusFilter" data-a1="rejected">Rechazadas</button>
+                        </div>
                         <div class="table-scroll-container">
                             <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th class="px-6 py-3 text-left text-[10px] font-black uppercase tracking-widest text-slate-500">Solicitante</th>
+                                        <th class="px-6 py-3 text-left text-[10px] font-black uppercase tracking-widest text-slate-500">Empresa / Cargo</th>
+                                        <th class="px-6 py-3 text-left text-[10px] font-black uppercase tracking-widest text-slate-500">Fecha solicitud</th>
+                                        <th class="px-6 py-3 text-center text-[10px] font-black uppercase tracking-widest text-slate-500">Estado</th>
+                                        <th class="px-6 py-3 text-right text-[10px] font-black uppercase tracking-widest text-slate-500">Acciones</th>
+                                    </tr>
+                                </thead>
                                 <tbody id="config-pre-reg-tbody" class="table-tbody"></tbody>
                             </table>
                         </div>
@@ -1385,7 +1410,22 @@
                                     </button>
                                 </div>
                             </div>
-                            
+
+                            <!-- v12.44.856 (auditoría 2026-12-28, A3): revisión de pre-inscripciones. Apagado por
+                                 defecto; se carga desde ev.pre_registration_enabled en loadConfigSettings() y se
+                                 guarda con el botón "Guardar Cambios" (saveConfigSettings → PUT /api/events/:id
+                                 con { pre_registration_enabled: true|false }). -->
+                            <div class="bg-[var(--primary)]/10 border border-[var(--primary)]/20 rounded-xl p-4">
+                                <h3 class="text-sm font-bold mb-3 flex items-center gap-2">
+                                    <span class="material-symbols-outlined text-sm">how_to_reg</span> Revisi&oacute;n de registros
+                                </h3>
+                                <label class="flex items-center gap-3 cursor-pointer">
+                                    <input type="checkbox" id="evs-pre-registration-enabled" class="w-4 h-4 accent-[var(--primary)] cursor-pointer">
+                                    <span class="text-sm text-[var(--text-main)] font-bold">Revisar los registros antes de confirmarlos</span>
+                                </label>
+                                <p class="text-[11px] text-slate-500 mt-2">Si lo activas, cada registro p&uacute;blico queda como <b>solicitud pendiente</b>: t&uacute; lo apruebas o rechazas desde la pesta&ntilde;a <b>Pre-inscripciones</b> de este panel y solo al aprobar se crea el invitado con su QR. Si lo dejas apagado, los registros se confirman solos como hasta ahora.</p>
+                            </div>
+
                             <!-- Información del Evento -->
                             <div>
                                 <h3 class="text-sm font-bold text-[var(--text-main)] mb-4 flex items-center gap-2">
@@ -2504,6 +2544,17 @@
                             <span class="material-symbols-outlined search-clear-btn" data-act="clearCall" data-target="user-search,filter-user-group,filter-user-client,filter-user-event,filter-user-role,filter-user-status" data-call="filterUsers|hideUserSuggestions">close</span>
                             <div id="user-suggestions" class="hidden suggestions-dropdown"></div>
                         </div>
+                    </div>
+
+                    <!-- v12.44.856 (auditoría 2026-12-28, A4): solicitudes de acceso pendientes de aprobación.
+                         loadUsersTable() las pinta aquí. Antes este contenedor no existía en ninguna pantalla,
+                         así que el botón "Aprobar acceso" nunca se veía y el administrador no tenía aviso. -->
+                    <div id="pending-requests-section" class="hidden" role="region" aria-live="polite">
+                        <div class="flex items-center gap-2 mb-2">
+                            <span class="material-symbols-outlined text-sm text-amber-400">hourglass_top</span>
+                            <h4 class="text-xs font-bold uppercase text-[var(--text-secondary)]">Solicitudes de acceso pendientes</h4>
+                        </div>
+                        <div id="pending-users-list"></div>
                     </div>
 
                     <div class="card !p-0 border-white-5 bg-white/[0.01]">
@@ -4079,7 +4130,8 @@
                     
                     <!-- Resumen -->
                     <div class="bg-[rgba(11,165,236,0.1)] border border-[rgba(11,165,236,0.2)] rounded-xl p-4 space-y-2">
-                        <h5 class="text-sm font-bold" data-style="color:#0ba5ec">Resumen de la Campaña</h5">
+                        <!-- v12.44.856 (auditoría): cierre roto `</h5">` (comilla sobrante desde el rediseño del wizard) -->
+                        <h5 class="text-sm font-bold" data-style="color:#0ba5ec">Resumen de la Campaña</h5>
                         <div class="grid grid-cols-2 gap-2 text-xs">
                             <div class="text-slate-400">Campaña:</div>
                             <div class="text-white font-medium" id="wizard-summary-name">-</div>

@@ -1,9 +1,9 @@
 /* global FormData */
 // validate-api.js — validación EN VIVO por la API de lo cerrado en la auditoría 2026-12-28 (Fase 0).
-// Uso: BASE=https://chek.smarteventos.co EXPECT=12.44.855 ADMIN_TOKEN=… PROD_TOKEN=… node scripts/qa/validate-api.js
+// Uso: BASE=https://chek.smarteventos.co EXPECT=12.44.856 ADMIN_TOKEN=… PROD_TOKEN=… node scripts/qa/validate-api.js
 // Crea un evento de prueba "QA auditoría F0 (borrar)", lo usa todo y lo borra al final.
 const BASE = process.env.BASE || 'https://chek.smarteventos.co';
-const EXPECT = (process.env.EXPECT || '12.44.854').replace(/^v/, '');
+const EXPECT = (process.env.EXPECT || require('../../package.json').version).replace(/^v/, ''); // la del package.json salvo que se indique otra
 const A = process.env.ADMIN_TOKEN, P = process.env.PROD_TOKEN;
 const path = require('path');
 const QA_DIR = __dirname; // scripts/qa

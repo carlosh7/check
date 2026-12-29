@@ -13,7 +13,7 @@ Sí. Puedes crear tantos eventos como necesites. Cada evento es independiente co
 ## Invitados
 
 ### ¿Cuántos invitados puedo tener?
-No hay límite. Cada evento puede tener miles de invitados. Los eventos grandes pueden usar una base de datos independiente para mejor rendimiento.
+No hay límite. Cada evento puede tener miles de invitados. Desde la v12.44.856 **todo evento tiene su propia base de datos** desde que se crea, así que los eventos grandes rinden igual de bien sin tener que configurar nada.
 
 ### ¿Puedo importar invitados desde Excel?
 Sí. Ve a la pestaña **Invitados** del evento y haz clic en **"Importar"**. Soporta Excel (.xlsx), CSV y PDF.
