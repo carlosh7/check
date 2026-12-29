@@ -174,8 +174,16 @@ function toggleQR() {
     return;
   }
   reader.style.display = 'block';
-  if (typeof Html5Qrcode !== 'undefined') {
-    html5QrCode = new Html5Qrcode('reader');
+  // v12.44.858 (auditoría 2026-12-28, A27): avisos propios de este archivo (si la librería no cargó o la cámara no abre).
+  // Se retiran los de la vez anterior para que no se acumulen; la librería gestiona lo demás que hay dentro.
+  reader.querySelectorAll('[data-aviso-kiosco]').forEach(function(n) { n.remove(); });
+  if (typeof Html5Qrcode === 'undefined') {
+    // Antes la etiqueta <script> pedía a jsDelivr una ruta que no existe (404): la librería nunca cargaba y este
+    // recuadro se abría vacío, sin decir nada. Ahora va con el propio proyecto; esto solo salta si tampoco carga.
+    avisoLector(reader, 'El lector de códigos no está disponible. Recarga la página o usa la búsqueda.');
+    return;
+  }
+  html5QrCode = new Html5Qrcode('reader');
     html5QrCode.start({ facingMode: 'environment' }, { fps: 10, qrbox: 250 },
       function(qrText) {
         // QR scanned - extract guest token from URL
@@ -187,8 +195,21 @@ function toggleQR() {
         reader.style.display = 'none';
       },
       function() {}
-    ).catch(function(e) { console.error('QR error:', e); });
-  }
+    ).catch(function(e) {
+      console.error('QR error:', e);
+      // v12.44.858 (A27): sin cámara o sin permiso, el recuadro se quedaba abierto y mudo
+      avisoLector(reader, 'No se pudo abrir la cámara. Revisa el permiso o usa la búsqueda.');
+    });
+}
+
+// v12.44.858 (auditoría 2026-12-28, A27): mensaje legible dentro del recuadro del lector
+function avisoLector(reader, mensaje) {
+  const aviso = document.createElement('p');
+  aviso.setAttribute('data-aviso-kiosco', '1');
+  aviso.setAttribute('role', 'alert');
+  aviso.style.cssText = 'padding:16px;text-align:center;font-size:16px;line-height:1.4';
+  aviso.textContent = mensaje;
+  reader.appendChild(aviso);
 }
 
 function handleQRToken(token) {

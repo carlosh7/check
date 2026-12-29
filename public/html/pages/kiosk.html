@@ -59,7 +59,10 @@
   <div id="reset-timer" data-act="call" data-call="resetKiosk">↩ Volver al inicio</div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/dist/html5-qrcode.min.js"></script>
+<!-- v12.44.858 (auditoría 2026-12-28, A27): la etiqueta anterior pedía html5-qrcode@2.3.8/dist/… a jsDelivr y esa ruta no
+     existe (404): la librería nunca cargaba y el lector de cámara del kiosco se quedaba en blanco. Mismo archivo que ya
+     usaba el portal (huella cotejada), ahora servido por el propio proyecto. -->
+<script src="/vendor/html5-qrcode/2.3.8/html5-qrcode.min.js?v=12.44.858"></script>
 <script type="module" src="/js/modules/core/DelegatedEvents.js?v=12.44.858"></script>
   <script src="/js/pages/kiosk.js?v=12.44.858"></script>
 </body>

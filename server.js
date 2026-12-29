@@ -308,12 +308,13 @@ app.use(helmet({
         directives: {
             defaultSrc: ["'self'"],
             // v12.44.858 (auditoría 2026-12-28, M6): SweetAlert2, jsPDF y autoTable se sirven ya desde
-            // /vendor (auto-alojados). cdn.jsdelivr.net queda en scriptSrc/styleSrc SOLO por lo que
-            // aún carga de allí (leaflet, qrcode, html5-qrcode, html2canvas, Quill bajo demanda); y
-            // fonts.googleapis.com sale de scriptSrc y cdn.jsdelivr.net de fontSrc porque ningún script
-            // ni fuente venían de esos orígenes: no se ofrece lo que no se usa.
-            scriptSrc: ["'self'", "https://cdn.jsdelivr.net"],
-            styleSrc: ["'self'", "https://fonts.googleapis.com", "https://cdn.jsdelivr.net"],
+            // /vendor (auto-alojados). Y con A27 también leaflet, quill, html2canvas, html5-qrcode y los
+            // generadores de códigos QR de las páginas públicas: cdn.jsdelivr.net sale de scriptSrc y
+            // styleSrc porque ya no queda nada que cargar de allí (tests/hardening-qr-2026-12-29.test.js
+            // lo vigila). Solo quedan las fuentes de Google (fonts.googleapis.com / fonts.gstatic.com),
+            // pendientes de auto-alojar. No se ofrece lo que no se usa.
+            scriptSrc: ["'self'"],
+            styleSrc: ["'self'", "https://fonts.googleapis.com"],
             fontSrc: ["'self'", "https://fonts.gstatic.com"],
             imgSrc: ["'self'", "data:", "https:", "blob:"],
             connectSrc: ["'self'", "wss:", "https:"],
@@ -342,6 +343,8 @@ app.use(helmet({
     // XSS filter (legacy pero útil)
     xssFilter: true
 }));
+// (La política de permisos del navegador —cámara, micrófono— la fija securityHeaders, en src/middleware/csrf.js:
+// se monta después de helmet y es la que manda. Allí se permite la cámara al kiosco y al portal, v12.44.858/A27.)
 // Remover headers que generan errores en HTTP (requieren HTTPS)
 app.use(function (req, res, next) {
     res.removeHeader('Origin-Agent-Cluster');

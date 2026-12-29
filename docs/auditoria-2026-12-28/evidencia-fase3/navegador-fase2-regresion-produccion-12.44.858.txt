@@ -1,0 +1,20 @@
+✅ A1. la pantalla de acceso ofrece «¿No tienes cuenta? Solicitar acceso»
+✅ A2. el formulario de solicitud trae el desafío anti-robots — «6 × 7»
+✅ A3. al pedir una cuenta se muestra SOLO la tarjeta «Solicitar Cuenta» (antes quedaban las dos tarjetas apiladas) — títulos visibles: Solicitar Cuenta
+✅ A4. sin resolver el desafío el navegador no deja enviar (campo obligatorio) y el formulario sigue en pantalla — aviso del navegador: «Completa este campo»
+✅ A5. con el desafío mal resuelto: el servidor rechaza (400), avisa y el formulario sigue ahí — HTTP 400 {"success":false,"captcha_failed":true,"error":"Verificación anti-robots inválida o expira · avisos: Error
+✅ A6. tras el fallo la pregunta se renueva y el campo de respuesta se vacía — «6 × 7» → «6 × 5 + 1»
+✅ A7. con el desafío bien resuelto: «Solicitud enviada» y vuelve la tarjeta de acceso — HTTP 200 {"success":true,"message":"Solicitud enviada. Un administrador debe aprobar tu acceso."} · avisos: ✓ Solicitud enviada
+✅ B1. la solicitud creó un usuario pendiente de aprobación (y nace como productor, nunca administrador) — estado PENDING · rol PRODUCTOR · nombre QA Solicitante
+✅ B2. Usuarios muestra la casilla «Permitir solicitar cuenta», encendida por defecto — marcada=true
+✅ B3. al quitar la casilla el registro queda apagado y el panel lo avisa UNA vez — 1 aviso(s): Registro cerrado
+✅ B4. al marcarla de nuevo el registro vuelve a quedar abierto
+✅ B5. con el registro apagado, al pedir «Solicitar acceso» se oculta la opción y se explica por qué — Registro desactivado
+✅ C1. el registro público carga su formulario previo sin sesión (antes: «Token requerido») — HTTP 200
+✅ C2. la encuesta pública carga sus preguntas sin sesión — HTTP 200
+✅ C3. ninguna petición de las páginas públicas recibió «Token requerido»
+✅ B6. un productor no ve la casilla del registro — oculta=true
+✅ D1. consola del navegador sin errores de la aplicación (queda fuera el 400 de /api/signup que la propia prueba provoca y el contador de Cloudflare) — (21 avisos en total, 0 propios)
+✅ E1. limpieza: usuario de prueba borrado y registro encendido — enabled=true · quedan=0
+
+==== RESULTADO navegador Fase 2 [prod] 12.44.858: 18 bien, 0 mal ====

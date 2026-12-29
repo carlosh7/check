@@ -78,7 +78,12 @@ async function enviarRegistro(ctx, email, extras) {
         await page.evaluate(() => App.switchConfigTab('settings'));
         await page.waitForFunction(() => { const i = document.getElementById('evs-kiosk-link'); return i && i.value && i.value.indexOf('kt=') > -1; }, null, { timeout: 20000 });
         const link1 = await page.inputValue('#evs-kiosk-link');
-        (link1.includes('/kiosk.html?event=' + seed.eventId + '&kt=' + seed.kioskToken)) ? ok('2. la tarjeta de Kiosco muestra el enlace con la clave del evento') : ko('2. enlace de kiosco inesperado', link1.replace(/kt=.*/, 'kt=…'));
+        // v12.44.858 (A25): el enlace de la tarjeta es la dirección que sirve de verdad el kiosco (con «eid»).
+        // Antes aquí se esperaba «/kiosk.html?event=…», que abría la pantalla de acceso.
+        // La clave se compara con la que el servidor tiene AHORA (el propio guion la renueva en el paso 4, así que
+        // la del seed puede ser la de hace varias pasadas: pasó en producción y no era fallo de la aplicación).
+        const claveVigente = await page.evaluate(async id => { const r = await App.fetchAPI('/events/' + id); return r.kiosk_token; }, seed.eventId);
+        (link1 === BASE + '/html/pages/kiosk.html?eid=' + seed.eventId + '&kt=' + claveVigente) ? ok('2. la tarjeta de Kiosco muestra el enlace con la clave del evento (dirección real del kiosco)') : ko('2. enlace de kiosco inesperado', link1.replace(/kt=.*/, 'kt=…') + ' · clave del servidor: ' + String(claveVigente).slice(0, 8) + '…');
         const warnHidden = await page.evaluate(() => document.getElementById('kiosk-warning').classList.contains('hidden'));
         warnHidden ? ok('2b. sin aviso ámbar (el evento tiene clave)') : ko('2b. aviso ámbar visible con clave presente');
         const card = page.locator('#evs-kiosk-link').locator('xpath=ancestor::div[contains(@class,"rounded-xl")][1]');
@@ -102,19 +107,24 @@ async function enviarRegistro(ctx, email, extras) {
         await page.waitForFunction(v => { const i = document.getElementById('evs-kiosk-link'); return i && i.value && i.value !== v; }, link1, { timeout: 20000 });
         const link2 = await page.inputValue('#evs-kiosk-link');
         const nuevo = (link2.match(/kt=([^&]+)/) || [])[1];
-        (nuevo && nuevo !== seed.kioskToken) ? ok('4. renovar clave cambia el enlace en la tarjeta') : ko('4. el enlace no cambió tras renovar', link2.replace(/kt=.*/, 'kt=…'));
+        (nuevo && nuevo !== claveVigente) ? ok('4. renovar clave cambia el enlace en la tarjeta') : ko('4. el enlace no cambió tras renovar', link2.replace(/kt=.*/, 'kt=…'));
         const det = await page.evaluate(async id => { const r = await App.fetchAPI('/events/' + id); return r.kiosk_token; }, seed.eventId);
         det === nuevo ? ok('4b. el detalle del evento entrega la clave nueva al instante') : ko('4b. el detalle no refleja la clave nueva', String(det).slice(0, 8));
-        const rVieja = await page.evaluate(async ([id, t]) => (await fetch('/api/kiosk/' + id + '/search?q=ana&kt=' + t)).status, [seed.eventId, seed.kioskToken]);
+        const rVieja = await page.evaluate(async ([id, t]) => (await fetch('/api/kiosk/' + id + '/search?q=ana&kt=' + t)).status, [seed.eventId, claveVigente]);
         const rNueva = await page.evaluate(async ([id, t]) => (await fetch('/api/kiosk/' + id + '/search?q=ana&kt=' + t)).status, [seed.eventId, nuevo]);
         (rVieja === 403 && rNueva === 200) ? ok('4c. la clave anterior ya no abre el kiosco y la nueva sí', rVieja + ' / ' + rNueva) : ko('4c. kiosco: vieja ' + rVieja + ', nueva ' + rNueva);
 
         // ── 5. el kiosco abre con el enlace nuevo y busca
+        // v12.44.858 (A25): se abre EL ENLACE DE LA TARJETA (no una dirección escrita a mano aquí, que era la
+        // vieja y llevaba a la pantalla de acceso) y se comprueba que la página es el kiosco, no solo que una
+        // llamada a la API responda 200 (eso también pasa desde la pantalla de acceso).
         const kpage = await ctx.newPage();
-        await kpage.goto(BASE + '/kiosk.html?event=' + seed.eventId + '&kt=' + nuevo, { waitUntil: 'domcontentloaded' });
-        await kpage.waitForTimeout(1500);
+        await kpage.goto(link2, { waitUntil: 'domcontentloaded' });
+        await kpage.waitForFunction(() => { const n = (document.getElementById('event-name') || {}).textContent || ''; return /^Kiosko \| .+/.test(document.title) && n.trim().length > 0 && !/Cargando|Error|encontrado/i.test(n); }, null, { timeout: 20000, polling: 250 }).catch(() => {});
+        // («Cargando evento…» es el texto con el que nace la página: si vale como «cargado», la espera se cumple antes de tiempo.)
+        const kPagina = await kpage.evaluate(() => ({ titulo: document.title, nombre: ((document.getElementById('event-name') || {}).textContent || '').trim(), esLogin: !!document.getElementById('login-btn') }));
         const kBusca = await kpage.evaluate(async id => (await fetch('/api/kiosk/' + id + '/search?q=ana', { headers: { 'x-kiosk-token': new URLSearchParams(location.search).get('kt') } })).status, seed.eventId);
-        kBusca === 200 ? ok('5. el kiosco abre con el enlace nuevo y la búsqueda responde', String(kBusca)) : ko('5. el kiosco falla con el enlace nuevo', String(kBusca));
+        (!kPagina.esLogin && /^Kiosko \| .+/.test(kPagina.titulo) && !/Cargando|Error|encontrado/i.test(kPagina.nombre) && kBusca === 200) ? ok('5. el kiosco abre con el enlace de la tarjeta y la búsqueda responde', '«' + kPagina.titulo.slice(0, 40) + '» · búsqueda ' + kBusca) : ko('5. el kiosco no abre con el enlace de la tarjeta', (kPagina.esLogin ? 'salió la pantalla de acceso' : 'título «' + kPagina.titulo + '» · nombre «' + kPagina.nombre + '»') + ' · búsqueda ' + kBusca);
         await kpage.screenshot({ path: SHOTS + '/' + TAG + '-03-kiosk.png' });
         await kpage.close();
 

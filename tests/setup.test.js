@@ -169,7 +169,11 @@ describe('Setup Wizard: flujo de primer arranque', () => {
         // v12.44.857 (auditoría 2026-12-28, M10c): un código 2FA vale UNA sola vez, y el test de
         // 2FA de arriba ya gastó el de la ventana actual. El acceso sigue aceptando la ventana
         // siguiente (±1), así que se genera el código de la ventana que viene.
-        const code = speakeasy.totp({ secret: setupAdminTotpSecret, encoding: 'base32', time: Math.floor(Date.now() / 1000) + 31 });
+        // v12.44.858: «ahora + 31 s» caía en la ventana de DOS pasos (fuera de lo admitido) siempre que
+        // la prueba corría en el último segundo de una ventana — 1 de cada 30 segundos fallaba sin motivo.
+        // Ahora se pide el código del primer segundo de la ventana siguiente, pase lo que pase con el reloj.
+        const ahora = Math.floor(Date.now() / 1000);
+        const code = speakeasy.totp({ secret: setupAdminTotpSecret, encoding: 'base32', time: ahora - (ahora % 30) + 30 });
         const res = await request(app).post('/api/login').send({
             username: ADMIN_PAYLOAD.username, password: ADMIN_PAYLOAD.password, totp_token: code
         });

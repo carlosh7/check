@@ -1,0 +1,30 @@
+# Imagen definitiva construida en local con la plantilla del repo (v12.44.858)
+# docker compose -p checkf3 build (contexto: copia del árbol sin node_modules/.git/data/.env)
+#14 8.725 added 392 packages in 8s
+#19 0.190 ✅ better-sqlite3 OK
+#19 [runtime  7/15] RUN node -e "try { require('better-sqlite3'); console.log('✅ better-sqlite3 OK'); } catch(e) { console.error('❌ better-sqlite3 MISSING: ' + e.message); process.exit(1); }"
+#20 0.292 ✅ express OK
+#20 [runtime  8/15] RUN node -e "try { require('express'); console.log('✅ express OK'); } catch(e) { console.error('❌ express MISSING'); process.exit(1); }"
+#21 0.208 ✅ jsonwebtoken OK
+#21 [runtime  9/15] RUN node -e "try { require('jsonwebtoken'); console.log('✅ jsonwebtoken OK'); } catch(e) { console.error('❌ jsonwebtoken MISSING'); process.exit(1); }"
+#22 0.224 ✅ sharp OK (95 bytes)
+#22 [runtime 10/15] RUN node -e "require('sharp')({ create: { width: 4, height: 4, channels: 3, background: '#ff0000' } }).png().toBuffer().then(b => { console.log('✅ sharp OK (' + b.length + ' bytes)'); }).catch(e => { console.error('❌ sharp FAIL: ' + e.message); process.exit(1); })"
+#23 0.862 ✅ googleapis OK
+#23 [runtime 11/15] RUN node -e "try { require('googleapis'); console.log('✅ googleapis OK'); } catch(e) { console.error('❌ googleapis MISSING'); process.exit(1); }"
+#24 0.344 ✅ exceljs OK
+#24 [runtime 12/15] RUN node -e "try { require('exceljs'); console.log('✅ exceljs OK'); } catch(e) { console.error('❌ exceljs MISSING'); process.exit(1); }"
+#25 0.223 ✅ web-push OK
+#25 [runtime 13/15] RUN node -e "try { require('web-push'); console.log('✅ web-push OK'); } catch(e) { console.warn('⚠️ web-push no disponible'); }" || true
+#26 0.208 ✅ jspdf OK
+#26 [runtime 14/15] RUN node -e "try { require('jspdf'); console.log('✅ jspdf OK'); } catch(e) { console.warn('⚠️ jspdf no disponible (el panel lo carga desde /vendor)'); }" || true
+#27 0.181 ✅ sin herramientas de desarrollo
+#27 0.182 ✅ sin compiladores
+#27 [runtime 15/15] RUN node -e "for (const m of ['jest', 'playwright', 'eslint', 'supertest']) { try { require.resolve(m); console.error('❌ herramienta de desarrollo dentro de la imagen: ' + m); process.exit(1); } catch (_) {} } console.log('✅ sin herramientas de desarrollo')"     && ! command -v g++ >/dev/null && ! command -v make >/dev/null && ! command -v python3 >/dev/null && echo "✅ sin compiladores"
+#28 naming to docker.io/library/checkf3-check-app:latest done
+exit=0
+
+# Contenedor levantado con la plantilla (HOST_PORT=13099):
+sano a los ~9 s · usuario 10001:10001 · puerto 3000/tcp -> 127.0.0.1:13099 · tamaño 1,03GB
+arranque: ✅ Puerto fijo: 3000 (sin auto-cambio; es el puerto que publica la plantilla) · CHECK PRO v12.44.858 · Cache: sin REDIS_HOST, se usa la caché en memoria (NodeCache) · Backup Scheduler inicializado (cada 6 horas)
+dentro: node v22.24.0 · paquetes de primer nivel 338 · jest/playwright/eslint/supertest ausentes · g++/make/python3 ausentes · googleapis 191.0.0 · axios 1.23.0 · better-sqlite3 13.0.3
+node_modules 575M (googleapis 241M, @img 46M, pdf-parse 30M, jspdf 29M, better-sqlite3 27M) · base node:22-slim ~245M

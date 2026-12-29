@@ -70,8 +70,27 @@ Requisitos: `playwright` (ya en devDependencies) y Google Chrome en el equipo. N
 ## Fase 3 (v12.44.858): dependencias, imagen, librerías auto-alojadas, puerto y plantilla única
 
 - `rebuild-image.sh` — reconstruye la imagen en el servidor y renueva el volumen de dependencias (arriba, paso 5b).
+  Se usó por primera vez el 29-dic-2026 (v12.44.858). Su parte automática se detuvo ese día por dos gazapos
+  propios (una «ñ» en un nombre de variable, y pedir la versión nueva antes de cambiar el contenedor) y el
+  cambio se hizo a mano; quedó corregido y su ensayo (`--dry-run`) probado contra producción.
+- `validate-browser-fase3.js` — 27 comprobaciones en navegador real: librerías auto-alojadas (cargan desde
+  `/vendor`, aviso con su estilo, PDF real con tabla), portal del asistente sin sesión, **enlace del kiosco de la
+  tarjeta de Ajustes** (A25) y, desde el hallazgo A27: el **billete digital dibuja su código y ese código se lee** con
+  el lector del kiosco, el **kiosco lee una credencial por cámara y registra la entrada**, el panel tiene generador de
+  códigos propio, la página pública carga el mapa sin CDN, y consola sin avisos de la política de contenido.
+  La prueba de cámara usa la cámara fingida del navegador: necesita **ffmpeg** en el equipo (fabrica un vídeo con
+  el código) y ningún permiso real. Da de alta un asistente y lo borra al final.
+- `tests/hardening-qr-2026-12-29.test.js` — 20 pruebas del hallazgo A27: ninguna página servida carga librerías de
+  fuera (salvo las fuentes de Google), las dos direcciones que daban 404 no vuelven, el código QR nunca más se pide
+  a un tercero, las copias de `public/vendor` son exactas (huella), el generador propio (`check-qr.js`) produce
+  matrices válidas con UTF-8, cada página carga su librería antes del código que la usa, y git guarda estas
+copias byte a byte (`public/vendor/** -text` en `.gitattributes`).
 - `tests/hardening-fase3-integracion-2026-12-29.test.js` — 7 pruebas del hallazgo A23 (la base general creada desde
   cero no tenía `sessions.stream_url`; crear o editar una sesión de un evento sin base propia respondía 500).
+- `tests/hardening-fase3-servidor-2026-12-29.test.js` — 10 pruebas sobre el servidor real arrancado aparte: `/vendor`,
+  licencias, política de contenido, Redis solo si está configurado (A24), planificador de respaldos, y **ningún
+  enlace que el panel construye lleva a la pantalla de acceso** (A25). `QA_APPJS=<otro app.js>` la repite contra
+  otra copia (así se vio fallar con la anterior).
 - `tests/hardening-vendor-2026-12-29.test.js`, `tests/hardening-port-2026-12-29.test.js` — lo de los paquetes de esta fase.
 
 Reglas que dejó esta fase:
@@ -91,3 +110,45 @@ Reglas que dejó esta fase:
 - **Una suite verde puede deberse a la historia de la base local.** La suite completa usa `data/` del equipo, que arrastra
   años de reparaciones. Correrla sobre una copia limpia del repo destapó A23: una columna que solo tenía el esquema de
   las bases de evento. Antes de cerrar una fase, pásala también con `DATA_PATH` recién creado o sobre una copia limpia.
+- **Los enlaces se dan por buenos abriéndolos en el navegador.** El servidor responde la pantalla de acceso a cualquier
+  dirección de página que no encuentra, así que un enlace roto «funciona» (HTTP 200) y solo se ve al abrirlo. Las páginas
+  públicas viven en `/html/pages/…` o en rutas tipo `/<algo>/kiosko`, `/<algo>/portal` (ver `src/routes/index.js`).
+  Así se encontró A25: el enlace del kiosco de Ajustes llevaba al acceso. `tests/hardening-fase3-servidor` revisa ahora
+  todos los enlaces que `app.js` arma con `window.location.origin`.
+- **`validate-api-fase2.js` cierra la sesión del token de administrador al final** (prueba del cierre de sesión): cada
+  corrida necesita tokens nuevos, y va después de los guiones que usan ese mismo token. Y no hagas accesos a mano entre
+  guiones: también gastan el tope de 5 por minuto.
+- **Para cambiar imagen y código a la vez, construir primero.** Con `deploy.sh --sin-reiniciar` los archivos nuevos
+  quedan en el servidor mientras el proceso viejo sigue corriendo; si la imagen se construye después, hay varios
+  minutos de archivos nuevos con servidor viejo. Orden que evitó eso el 29-dic: respaldar y copiar solo
+  `package.json`, `package-lock.json`, `Dockerfile` y `.dockerignore` → `docker compose build` (la app sigue
+  corriendo) → `deploy.sh … --sin-reiniciar` → `rebuild-image.sh` (la construcción ya está en caché: segundos).
+- **La imagen anterior se guarda ANTES de construir.** Al construir con la misma etiqueta, la imagen vieja queda sin
+  nombre y el almacén del servidor la retiró: no hubo vuelta atrás instantánea, solo por reconstrucción desde los
+  respaldos. `rebuild-image.sh` guarda ahora la imagen que **usa** el contenedor y aborta si no puede.
+- **`deploy.sh` copia lo que hay en el árbol de trabajo**, aunque la lista salga de las etiquetas: no edites archivos
+  versionados entre la etiqueta y el despliegue (los guiones de `scripts/qa/` sí, quedan fuera de la copia).
+- **Las licencias viajan.** `deploy.sh` excluye los `.md`… excepto `public/vendor/` (la imagen se construye en el
+  servidor con lo que allí haya, y las licencias MIT deben ir con las librerías). Los archivos retirados del repo se
+  respaldan y se quitan del servidor; `docker-compose.yml` nunca se toca.
+- **Guiones de consola:** nombres de variable sin «ñ» ni acentos (`OLD_tamano`, no `OLD_tamaño`); con
+  `docker exec -e`, cada variable con su propio `-e` (`-e MODE=create -e QA_USER=…`, no `-e MODE=create QA_USER=…`).
+  `qa-user.js` no devuelve la contraseña: para los guiones de navegador usa después `qa-pass.js`.
+- **Datos de ensayo cuyo dueño es `10001`:** tu usuario no puede borrarlos; usa un contenedor como root
+  (`docker run --rm -v ./data:/d node:22-slim rm -rf /d/* /d/.[!.]*`), nunca `sudo` ni `rm -rf` a ciegas.
+  Los contadores de los topes viven en el proceso: `docker restart` del contenedor de ensayo los vacía.
+- **Para detener procesos de prueba, por su identificador** (`kill <pid>`), nunca con `pkill -f` o «el primero de la
+  lista»: en esta fase se mató por error un proceso de prueba de otro agente.
+- **Una página puede «cargar» con una librería rota.** El kiosco abría bien y su lector no funcionaba: la librería
+  venía de una dirección que da 404 y el navegador la bloqueaba sin más ruido que una línea de red. Al validar una
+  página, mira también sus **peticiones fallidas** (`page.on('requestfailed')`), no solo la consola. Así apareció A27.
+- **Las esperas no deben dar por bueno el estado inicial.** El kiosco nace con el título fijo «Kiosko | Check Pro» y el
+  texto «Cargando evento…»: una espera que solo pide «título que empiece por Kiosko y nombre no vacío» se cumple al
+  instante, antes de que llegue el evento (en local pasaba por milisegundos y en producción no). Excluye siempre el
+  texto de carga.
+- **Lo rápido hay que observarlo, no ir a mirarlo después.** El lector del kiosco lee, registra y recoge el vídeo en
+  menos de un segundo, y la pantalla de bienvenida dura 5 s: registrar los hechos con un `MutationObserver` desde
+  antes de pulsar. Con la cámara fingida, el código va pequeño y centrado (la ventana de lectura solo ve el centro).
+- **Cuando una cabecera no cambia, busca quién la escribe de verdad.** Helmet fijaba la política de permisos, pero
+  `securityHeaders` (`src/middleware/csrf.js`) la reescribía después: el arreglo puesto junto a helmet no hacía nada.
+  `curl -sI <página> | grep -i permissions-policy` dice la verdad.

@@ -121,7 +121,12 @@ function securityHeaders(req, res, next) {
     
     // Permissions policy (reducir capacidades del navegador)
     // microphone=(self) permite que la propia app use el micrófono para búsqueda por voz
-    res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(self), camera=()');
+    // v12.44.858 (auditoría 2026-12-28, A27): «camera=()» prohibía la cámara hasta en el kiosco, que lee
+    // credenciales con ella (y en el portal): el lector del kiosco no podía abrir la cámara nunca. En esas
+    // páginas se permite al propio origen —quien decide sigue siendo el visitante con el aviso del navegador—;
+    // en todas las demás la cámara continúa prohibida.
+    const paginasConCamara = /^\/html\/pages\/(?:kiosk|portal)\.html$|^\/[^/]+\/(?:kiosko|portal)$/;
+    res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(self), camera=' + (paginasConCamara.test(req.path) ? '(self)' : '()'));
     
     // Deshabilitar caching de respuestas API (para datos sensibles)
     if (req.path.startsWith('/api/')) {

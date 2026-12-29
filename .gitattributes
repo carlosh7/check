@@ -51,3 +51,7 @@ test-docker-clone.sh text eol=lf
 Dockerfile text eol=lf
 docker-compose.yml text eol=lf
 Makefile text eol=lf
+# v12.44.858 (auditoría 2026-12-28, M6/A27): las librerías auto-alojadas se guardan BYTE A BYTE, tal como
+# salen de sus paquetes (algunas traen saltos de línea de Windows). Son copias exactas y las pruebas fijan su
+# huella: convertir sus saltos de línea las rompería en cualquier descarga fresca del repositorio.
+public/vendor/** -text

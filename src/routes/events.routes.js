@@ -289,7 +289,10 @@ router.post('/', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res) => {
     logger.info('[EVENT CREATE SERVER] ID generado:', id, 'tipo:', typeof id);
     // v12.44.854 (auditoría 2026-12-28, C2b): la respuesta entrega el token de kiosco recién creado y el
     // enlace listo para abrir el kiosco (antes ese dato solo existía llamando a POST /:id/kiosk-token).
-    res.json({ success: true, eventId: id, kioskToken: kioskToken, kioskUrlHint: '/kiosk.html?event=' + id + '&kt=' + kioskToken });
+    // v12.44.858 (auditoría 2026-12-28, A25): el enlace es el que sirve de verdad el kiosco. El anterior
+    // («/kiosk.html?event=…») no existe desde que las páginas viven en public/html/pages/ y el servidor
+    // responde con la pantalla de acceso; además la página del kiosco lee el evento en «eid».
+    res.json({ success: true, eventId: id, kioskToken: kioskToken, kioskUrlHint: '/html/pages/kiosk.html?eid=' + id + '&kt=' + kioskToken });
 });
 
 // ── L-2.1 (v12.44.818): token de kiosco por evento ──
@@ -308,7 +311,8 @@ router.post('/:id/kiosk-token', authMiddleware(['ADMIN', 'PRODUCTOR']), async (r
         // invalidarla, la tarjeta de Kiosco seguía leyendo la clave ANTERIOR hasta 5 minutos después de renovar.
         await del(CACHE_KEYS.EVENT(eventId));
         logAction(req, AUDIT_ACTIONS.EVENT_UPDATED, { eventId, action: 'kiosk_token_generated' });
-        res.json({ success: true, kioskToken: token, kioskUrlHint: '/kiosk.html?event=' + eventId + '&kt=' + token });
+        // v12.44.858 (A25): misma corrección que al crear el evento: la dirección real del kiosco y «eid».
+        res.json({ success: true, kioskToken: token, kioskUrlHint: '/html/pages/kiosk.html?eid=' + eventId + '&kt=' + token });
     } catch (err) { res.status(500).json({ error: err.message }); }
 });
 

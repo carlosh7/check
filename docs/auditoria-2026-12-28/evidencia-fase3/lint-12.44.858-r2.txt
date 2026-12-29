@@ -1,0 +1,5 @@
+# Repaso de estilo (eslint) de los archivos tocados en la Fase 3
+# 2026-12-29 · v12.44.858
+
+97 problemas: 0 errores, 97 avisos (todos del estilo «cond ? ok() : ko()» de los guiones de validación y de app.js, ya existentes).
+Archivos sin ningún aviso: public/js/modules/check-qr.js, public/js/pages/kiosk.js, public/js/pages/ticket.js, src/middleware/csrf.js, tests/hardening-qr-2026-12-29.test.js.

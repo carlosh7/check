@@ -1,0 +1,116 @@
+# Suite completa — copia limpia del proyecto con base de datos recién creada (DATA_PATH temporal)
+# 2026-12-29 · v12.44.858 · comando: NODE_ENV=test DATA_PATH=<temporal> npx jest --passWithNoTests --testPathIgnorePatterns='/tests/e2e.test.js|/tests/load.test.js' --runInBand
+
+Test Suites: 3 failed, 52 passed, 55 total
+Tests:       3 failed, 1 skipped, 866 passed, 870 total
+Snapshots:   0 total
+Time:        49.739 s
+suite exit=1
+
+## Archivos
+FAIL tests/backup-restore.test.js
+FAIL tests/functionality-audit-2026-11-25.test.js
+FAIL tests/setup.test.js
+PASS tests/ai/audit.test.js
+PASS tests/ai/dlp.test.js
+PASS tests/ai/hardening.test.js
+PASS tests/ai/validation.test.js
+PASS tests/api.test.js
+PASS tests/app-methods-2026-12-28.test.js
+PASS tests/backend.test.js
+PASS tests/dropdown.test.js
+PASS tests/event-manager.test.js
+PASS tests/form.test.js
+PASS tests/fortuna.test.js
+PASS tests/guest-manager.test.js
+PASS tests/hardening-album-2026-12-28.test.js
+PASS tests/hardening-auth-2026-12-29.test.js
+PASS tests/hardening-clients-google-2026-12-29.test.js
+PASS tests/hardening-edit-links-2026-12-28.test.js
+PASS tests/hardening-email-2026-12-28.test.js (11.511 s)
+PASS tests/hardening-events-2026-12-28.test.js
+PASS tests/hardening-fase2-integracion-2026-12-29.test.js
+PASS tests/hardening-fase3-integracion-2026-12-29.test.js
+PASS tests/hardening-fase3-servidor-2026-12-29.test.js
+PASS tests/hardening-guests-access-2026-12-28.test.js
+PASS tests/hardening-payments-2026-12-29.test.js
+PASS tests/hardening-port-2026-12-29.test.js
+PASS tests/hardening-prereg-2026-12-28.test.js
+PASS tests/hardening-public-2026-12-28.test.js
+PASS tests/hardening-public-event-routes-2026-12-29.test.js
+PASS tests/hardening-qr-2026-12-29.test.js
+PASS tests/hardening-rate-limit-2026-12-29.test.js
+PASS tests/hardening-screens-2026-12-28.test.js
+PASS tests/hardening-surveys-2026-12-29.test.js
+PASS tests/hardening-undo-2026-12-28.test.js
+PASS tests/hardening-vendor-2026-12-29.test.js
+PASS tests/helpers.security.test.js
+PASS tests/helpers.test.js
+PASS tests/kiosk-token-2026-12-28.test.js
+PASS tests/launch-hardening.test.js
+PASS tests/logger.test.js
+PASS tests/middleware.test.js
+PASS tests/page-functions.test.js
+PASS tests/privacy.test.js
+PASS tests/quiz.test.js
+PASS tests/raspa.test.js
+PASS tests/routers-smoke.test.js
+PASS tests/routers-write-smoke.test.js
+PASS tests/security-audit-2026-11-25.test.js
+PASS tests/security.test.js
+PASS tests/session-manager.test.js
+PASS tests/slot.test.js
+PASS tests/socket.integration.test.js
+PASS tests/trivia.test.js
+PASS tests/visual.test.js
+
+## Los 3 fallos, tal cual
+  ● D5 — al borrar un evento se elimina su BD › el archivo data/events/<id>.db desaparece
+    expect(received).toBe(expected) // Object.is equality
+    Expected: true
+    Received: false
+      137 | describe('D5 — al borrar un evento se elimina su BD', () => {
+      138 |     test('el archivo data/events/<id>.db desaparece', async () => {
+    > 139 |         expect(fs.existsSync(eventDbFile(tempEvent.id))).toBe(true);
+          |                                                          ^
+      140 |         const res = await call('delete', `/api/events/${tempEvent.id}`, prodToken);
+      141 |         expect(res.status).toBe(200);
+      142 |         expect(fs.existsSync(eventDbFile(tempEvent.id))).toBe(false);
+      at Object.toBe (tests/functionality-audit-2026-11-25.test.js:139:58)
+FAIL tests/setup.test.js
+  ● Setup Wizard: flujo de primer arranque › Login funciona con el admin creado por el wizard (con 2FA activado por el test anterior)
+    expect(received).toBe(expected) // Object.is equality
+    Expected: 200
+    Received: 401
+      174 |             username: ADMIN_PAYLOAD.username, password: ADMIN_PAYLOAD.password, totp_token: code
+      175 |         });
+    > 176 |         expect(res.status).toBe(200);
+          |                            ^
+      177 |         expect(res.body.success).toBe(true);
+      178 |         expect(res.body.token).toBeDefined();
+      179 |         expect(res.body.role).toBe('ADMIN');
+      at Object.toBe (tests/setup.test.js:176:28)
+FAIL tests/backup-restore.test.js
+  ● Backup incluye BDs de evento y archivos subidos (v12.44.847) › createBackup respalda la BD del evento, cifrada y restorable con sus invitados
+    expect(received).toBe(expected) // Object.is equality
+    Expected: 1
+    Received: 6
+      111 |         created = await backup.createBackup();
+      112 |         expect(created.success).toBe(true);
+    > 113 |         expect(created.events.count).toBe(1);
+          |                                      ^
+      114 |         const files = backup.listBackups().map(b => b.file);
+
+## Lectura (hecha a mano tras la corrida)
+- tests/functionality-audit-2026-11-25.test.js › D5: la prueba busca el archivo de la base del evento en
+  `<repo>/data/events/` (ruta fija: eventDbFile = path.join(__dirname, '..', 'data', 'events', …)), pero con
+  DATA_PATH temporal la aplicación lo crea en `<DATA_PATH>/events/`. Fallo de la PRUEBA (asume ./data), no de la
+  aplicación: el borrado se comprobó aparte y de verdad (borrado-de-evento-local-12.44.858.txt): 0 huérfanos.
+- tests/backup-restore.test.js: espera que el respaldo cuente 1 base de evento y cuenta 6, porque otras pruebas
+  viejas dejan sus bases en la carpeta temporal (crean la base con createEventDatabase y "limpian" en
+  `<repo>/data/events/`, la ruta fija). Al final de la corrida quedaron 11 eventos de prueba en la base temporal y
+  2 archivos huérfanos. Ruido de pruebas antiguas → Fase 4 («suite autosuficiente»).
+- tests/setup.test.js › login con 2FA: generaba el código con «ahora + 31 s», que cae en la ventana de DOS pasos
+  (fuera de lo admitido) cuando la prueba corre en el último segundo de una ventana: 1 de cada 30 segundos fallaba.
+  Corregido en esta misma versión (tests/setup.test.js): código del primer segundo de la ventana siguiente.
+  Demostrado con reloj simulado: fórmula anterior rechazada en 1 de 30 segundos, la nueva en 0.

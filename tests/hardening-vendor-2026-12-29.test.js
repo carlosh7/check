@@ -23,8 +23,9 @@ const root = path.join(__dirname, '..');
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const VERSION = String(pkg.version);
 
-// URLs de CDN de las librerías objetivo (SweetAlert2 + jsPDF/autoTable). Otras (html5-qrcode,
-// leaflet, qrcode, html2canvas, fuentes) quedan en páginas públicas fuera de este paquete.
+// URLs de CDN de las librerías objetivo (SweetAlert2 + jsPDF/autoTable). Las de las páginas públicas y el lector de
+// códigos (html5-qrcode, qrcode-generator, leaflet, quill, html2canvas) las vigila el hallazgo A27 en
+// tests/hardening-qr-2026-12-29.test.js, que ya no deja cargar NADA de fuera salvo las fuentes de Google.
 const CDN_PATTERNS = [
     /cdn\.jsdelivr\.net\/npm\/sweetalert2/,
     /cdn\.jsdelivr\.net\/npm\/jspdf/,

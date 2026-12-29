@@ -17324,8 +17324,13 @@ navigate(viewName, params = {}, push = true) {
             qrEl.src = await qrcode.toDataURL(url, { width: 400, margin: 2, color: { dark, light } });
             document.getElementById('modal-qr')?.classList.remove('hidden');
         } else if (qrEl) {
-            qrEl.src = `https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=${encodeURIComponent(url)}&color=${dark.replace('#','')}&bgcolor=${light.replace('#','')}`;
-            document.getElementById('modal-qr')?.classList.remove('hidden');
+            // v12.44.858 (auditoría 2026-12-28, A27): el panel no cargaba ningún generador, así que SIEMPRE entraba aquí y
+            // pedía la imagen a api.qrserver.com —un servicio de terceros— con la dirección de registro del evento. Ahora
+            // el generador va con el propio proyecto (index.html carga /vendor/qrcode-generator y js/modules/check-qr.js);
+            // esta rama solo sale si ese archivo no llegó a cargar. La llamada al tercero queda retirada:
+            // qrEl.src = `https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=${encodeURIComponent(url)}&color=${dark.replace('#','')}&bgcolor=${light.replace('#','')}`;
+            console.error('[QR] El generador de códigos no está cargado (js/modules/check-qr.js).');
+            alert('No se pudo generar el código QR. Recarga la página e inténtalo de nuevo.');
         }
     },
 

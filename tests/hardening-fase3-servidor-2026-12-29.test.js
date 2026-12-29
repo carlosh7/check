@@ -92,21 +92,30 @@ describe('Fase 3 — servidor real: librerías auto-alojadas y política de cont
         });
     }
 
-    test('M6-1 el servidor real sirve SweetAlert2, jsPDF y autoTable desde /vendor', async function() {
-        for (const f of ['sweetalert2/11.14.5/sweetalert2.min.js', 'sweetalert2/11.14.5/sweetalert2.min.css',
-                         'jspdf/2.5.2/jspdf.umd.min.js', 'jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js']) {
+    // v12.44.858 (A27): a las tres de siempre se suman las de las páginas públicas y el lector de códigos
+    const VENDOR = ['sweetalert2/11.14.5/sweetalert2.min.js', 'sweetalert2/11.14.5/sweetalert2.min.css',
+                    'jspdf/2.5.2/jspdf.umd.min.js', 'jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js',
+                    'html5-qrcode/2.3.8/html5-qrcode.min.js', 'qrcode-generator/1.4.4/qrcode.js', 'qrcodejs/1.0.0/qrcode.min.js',
+                    'html2canvas/1.4.1/html2canvas.min.js', 'quill/2.0.2/quill.js', 'quill/2.0.2/quill.snow.css',
+                    'leaflet/1.9.4/leaflet.js', 'leaflet/1.9.4/leaflet.css', 'leaflet/1.9.4/images/marker-icon.png'];
+    const LICENCIAS = ['sweetalert2/11.14.5/LICENSE.md', 'jspdf/2.5.2/LICENSE', 'jspdf-autotable/3.8.2/LICENSE.txt',
+                       'html5-qrcode/2.3.8/LICENSE', 'qrcode-generator/1.4.4/LICENSE.md', 'qrcodejs/1.0.0/LICENSE',
+                       'html2canvas/1.4.1/LICENSE', 'quill/2.0.2/LICENSE', 'leaflet/1.9.4/LICENSE'];
+
+    test('M6-1 el servidor real sirve todas las librerías auto-alojadas desde /vendor', async function() {
+        for (const f of VENDOR) {
             const r = await fetch(base + '/vendor/' + f + '?v=12.44.857', { signal: AbortSignal.timeout(8000) });
             expect([f, r.status]).toEqual([f, 200]);
-            expect(r.headers.get('content-type') || '').toMatch(/(java|ecma)script|text\/css/);
+            expect([f, r.headers.get('content-type') || '']).toEqual([f, expect.stringMatching(/(java|ecma)script|text\/css|image\/png/)]);
             expect(r.headers.get('cache-control') || '').toMatch(/max-age/);
         }
     });
 
     test('M6-2 las licencias de esas librerías viajan con ellas', async function() {
-        for (const f of ['sweetalert2/11.14.5/LICENSE.md', 'jspdf/2.5.2/LICENSE', 'jspdf-autotable/3.8.2/LICENSE.txt']) {
+        for (const f of LICENCIAS) {
             const r = await fetch(base + '/vendor/' + f, { signal: AbortSignal.timeout(8000) });
             expect([f, r.status]).toEqual([f, 200]);
-            expect(await r.text()).toMatch(/MIT|Permission is hereby granted/i);
+            expect([f, await r.text()]).toEqual([f, expect.stringMatching(/MIT|Permission is hereby granted|Apache License|Redistribution/i)]);
         }
     });
 
@@ -135,10 +144,26 @@ describe('Fase 3 — servidor real: librerías auto-alojadas y política de cont
         expect(r['font-src'] || []).not.toContain('https://cdn.jsdelivr.net');
         expect(r['script-src'] || []).not.toContain('https://fonts.googleapis.com');
         expect(r['script-src'] || []).toContain("'self'");
-        // Lo que todavía se carga de jsdelivr sigue permitido (páginas públicas: mapas, códigos QR, Quill)
-        expect(r['script-src'] || []).toContain('https://cdn.jsdelivr.net');
-        expect(r['style-src'] || []).toContain('https://cdn.jsdelivr.net');
+        // A27 (misma versión): ya nada se carga de jsdelivr — las páginas públicas usan /vendor también.
+        // La política se cierra en seco; tests/hardening-qr-2026-12-29.test.js vigila que ninguna página
+        // vuelva a pedir una librería fuera del propio servidor (salvo las fuentes de Google).
+        expect(r['script-src'] || []).not.toContain('https://cdn.jsdelivr.net');
+        expect(r['style-src'] || []).not.toContain('https://cdn.jsdelivr.net');
+        expect(r['style-src'] || []).toContain('https://fonts.googleapis.com');
         expect(r['font-src'] || []).toContain('https://fonts.gstatic.com');
+    });
+
+    test('A27 la cámara solo se permite en el kiosco y en el portal (helmet la prohibía en todas las páginas)', async function() {
+        const politica = async u => (await fetch(base + u, { signal: AbortSignal.timeout(8000) })).headers.get('permissions-policy') || '';
+        for (const u of ['/html/pages/kiosk.html', '/html/pages/portal.html', '/qa/kiosko', '/qa/portal']) {
+            expect([u, await politica(u)]).toEqual([u, expect.stringMatching(/\bcamera=\(self\)/)]);
+        }
+        for (const u of ['/', '/index.html', '/html/pages/ticket.html', '/html/pages/landing.html', '/registro.html', '/kiosk.html', '/qa/landing']) {
+            expect([u, await politica(u)]).toEqual([u, expect.stringMatching(/\bcamera=\(\)/)]);
+        }
+        // de la política de helmet solo cambia esa cláusula
+        expect(await politica('/html/pages/kiosk.html')).toMatch(/geolocation=\(\)/);
+        expect(await politica('/html/pages/kiosk.html')).toMatch(/microphone=\(self\)/);
     });
 
     test('M6-5 salud y versión del servidor real', async function() {

@@ -1,0 +1,65 @@
+# Suite completa — árbol de trabajo (base de datos del equipo)
+# 2026-12-29 · v12.44.858 · comando: NODE_ENV=test npx jest --passWithNoTests --testPathIgnorePatterns='/tests/e2e.test.js|/tests/load.test.js' --runInBand
+
+Test Suites: 55 passed, 55 total
+Tests:       1 skipped, 869 passed, 870 total
+Snapshots:   0 total
+Time:        71.318 s
+Jest did not exit one second after the test run has completed.
+suite exit=0
+
+PASS tests/ai/audit.test.js
+PASS tests/ai/dlp.test.js
+PASS tests/ai/hardening.test.js
+PASS tests/ai/validation.test.js
+PASS tests/api.test.js
+PASS tests/app-methods-2026-12-28.test.js
+PASS tests/backend.test.js
+PASS tests/backup-restore.test.js
+PASS tests/dropdown.test.js
+PASS tests/event-manager.test.js
+PASS tests/form.test.js
+PASS tests/fortuna.test.js
+PASS tests/functionality-audit-2026-11-25.test.js
+PASS tests/guest-manager.test.js
+PASS tests/hardening-album-2026-12-28.test.js
+PASS tests/hardening-auth-2026-12-29.test.js
+PASS tests/hardening-clients-google-2026-12-29.test.js
+PASS tests/hardening-edit-links-2026-12-28.test.js
+PASS tests/hardening-email-2026-12-28.test.js (11.687 s)
+PASS tests/hardening-events-2026-12-28.test.js
+PASS tests/hardening-fase2-integracion-2026-12-29.test.js
+PASS tests/hardening-fase3-integracion-2026-12-29.test.js
+PASS tests/hardening-fase3-servidor-2026-12-29.test.js
+PASS tests/hardening-guests-access-2026-12-28.test.js
+PASS tests/hardening-payments-2026-12-29.test.js
+PASS tests/hardening-port-2026-12-29.test.js
+PASS tests/hardening-prereg-2026-12-28.test.js
+PASS tests/hardening-public-2026-12-28.test.js
+PASS tests/hardening-public-event-routes-2026-12-29.test.js
+PASS tests/hardening-qr-2026-12-29.test.js
+PASS tests/hardening-rate-limit-2026-12-29.test.js
+PASS tests/hardening-screens-2026-12-28.test.js
+PASS tests/hardening-surveys-2026-12-29.test.js
+PASS tests/hardening-undo-2026-12-28.test.js
+PASS tests/hardening-vendor-2026-12-29.test.js
+PASS tests/helpers.security.test.js
+PASS tests/helpers.test.js
+PASS tests/kiosk-token-2026-12-28.test.js
+PASS tests/launch-hardening.test.js
+PASS tests/logger.test.js
+PASS tests/middleware.test.js
+PASS tests/page-functions.test.js
+PASS tests/privacy.test.js
+PASS tests/quiz.test.js
+PASS tests/raspa.test.js
+PASS tests/routers-smoke.test.js
+PASS tests/routers-write-smoke.test.js
+PASS tests/security-audit-2026-11-25.test.js
+PASS tests/security.test.js
+PASS tests/session-manager.test.js
+PASS tests/setup.test.js
+PASS tests/slot.test.js
+PASS tests/socket.integration.test.js
+PASS tests/trivia.test.js
+PASS tests/visual.test.js

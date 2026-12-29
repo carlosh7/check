@@ -79,12 +79,20 @@
             const light = event.qr_color_light || '#ffffff';
             const logoUrl = event.qr_logo_url;
             
+            // v12.44.858 (auditoría 2026-12-28, A27): la rama de abajo era la que se ejecutaba SIEMPRE, porque la librería que
+            // pedía ticket.html no existe en el CDN (404). Enviaba la imagen a buscar a api.qrserver.com —un servicio de
+            // terceros— con el identificador del asistente dentro de la dirección. Queda retirada (comentada) y en su lugar
+            // un aviso: el generador va ahora con el propio proyecto y nada sale del equipo.
             if (typeof qrcode === 'undefined') {
+                /* BLOQUE RETIRADO (v12.44.858, A27) — pedía el código a un tercero:
                 const qrImg = document.createElement('img');
                 qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=${encodeURIComponent(qrContent)}&color=${dark.replace('#','')}&bgcolor=${light.replace('#','')}`;
                 qrImg.className = 'ticket-qr-img';
                 canvas.parentElement.appendChild(qrImg);
                 canvas.remove();
+                return;
+                */
+                avisoQr(canvas, 'El código QR no se pudo generar. Recarga la página.');
                 return;
             }
             
@@ -133,7 +141,20 @@
                 }
             } catch (error) {
                 console.error('Error generando QR:', error);
+                avisoQr(canvas, 'El código QR no se pudo generar. Recarga la página.');
             }
+        }
+
+        // v12.44.858 (auditoría 2026-12-28, A27): reemplaza el hueco del código por un aviso legible (antes quedaba en blanco)
+        function avisoQr(canvas, mensaje) {
+            if (!canvas || !canvas.parentElement) return;
+            const aviso = document.createElement('div');
+            aviso.className = 'ticket-qr-img';
+            aviso.setAttribute('role', 'alert');
+            aviso.style.cssText = 'display:flex;align-items:center;justify-content:center;min-height:180px;padding:1rem;text-align:center;font-size:.85rem';
+            aviso.textContent = mensaje;
+            canvas.parentElement.appendChild(aviso);
+            canvas.remove();
         }
 
         function downloadTicket() {

@@ -37,11 +37,12 @@ SSH="ssh -o BatchMode=yes contabo"
 D="sudo -n docker"
 cd "$REPO"
 
-echo "▸ 1) el servidor tiene el candado de versiones de la v$TO"
+echo "▸ 1) el servidor tiene los archivos de la v$TO (hasta terminar seguirá sirviendo la anterior)"
 VER=$(curl -s -m 10 https://chek.smarteventos.co/api/app-version | sed -nE 's/.*"version":"([^"]+)".*/\1/p')
-[ "$VER" = "$TO" ] || { echo "ABORTO: producción sirve '$VER', se esperaba $TO. Copia antes los archivos y reinicia (o termina la reconstrucción anterior)."; exit 1; }
+echo "   producción sirve ahora: ${VER:-sin respuesta} (al final debe servir $TO)"
+# El candado de versiones, el manifiesto y la receta tienen que ser los del equipo: de ellos se construye la imagen.
 MAL=0
-for f in package.json package-lock.json Dockerfile; do
+for f in package.json package-lock.json Dockerfile .dockerignore; do
   L=$(md5sum "$REPO/$f" | cut -d' ' -f1)
   R=$($SSH "md5sum '/opt/check/$f' 2>/dev/null | cut -d' ' -f1")
   if [ "$L" != "$R" ]; then echo "   ✗ DISTINTO en el servidor: $f"; MAL=$((MAL+1)); fi
@@ -50,12 +51,14 @@ done
 echo "   package.json, package-lock.json y Dockerfile idénticos a los del equipo"
 
 # Estado actual (solo lectura): imagen, volumen real de node_modules, versión de Node y nº de paquetes.
-ESTADO=$($SSH "cd /opt/check && IMG=\$($D inspect -f '{{.Config.Image}}' check-app) && IMGID=\$($D inspect -f '{{.Image}}' check-app | cut -c8-19) && VOL=\$($D inspect -f '{{range .Mounts}}{{if eq .Destination \"/usr/src/app/node_modules\"}}{{.Name}}{{end}}{{end}}' check-app) && NODE=\$($D exec check-app node -v) && PAQ=\$($D exec check-app sh -c 'ls node_modules | grep -v \"^\\.\" | wc -l') && SIZE=\$($D images -f \"reference=\$IMG\" --format '{{.Size}}' | head -1) && echo \"imagen=\$IMG id=\$IMGID tamaño=\$SIZE volumen=\$VOL node=\$NODE paquetes=\$PAQ\"")
-echo "▸ ahora en el servidor: $ESTADO"
-eval "$(echo "$ESTADO" | tr ' ' '\n' | sed 's/^/OLD_/')"
+ESTADO=$($SSH "cd /opt/check && IMG=\$($D inspect -f '{{.Config.Image}}' check-app) && IMGID=\$($D inspect -f '{{.Image}}' check-app | cut -c8-19) && IMGS=\$($D inspect -f '{{.Image}}' check-app) && VOL=\$($D inspect -f '{{range .Mounts}}{{if eq .Destination \"/usr/src/app/node_modules\"}}{{.Name}}{{end}}{{end}}' check-app) && NODE=\$($D exec check-app node -v) && PAQ=\$($D exec check-app sh -c 'ls node_modules | grep -v \"^\\.\" | wc -l') && SIZE=\$($D images -f \"reference=\$IMG\" --format '{{.Size}}' | head -1) && echo \"imagen=\$IMG id=\$IMGID tamano=\$SIZE volumen=\$VOL node=\$NODE paquetes=\$PAQ\" && echo \"IMGSHA=\$IMGS\"")
+echo "▸ ahora en el servidor: $(echo "$ESTADO" | head -1)"
+eval "$(echo "$ESTADO" | head -1 | tr ' ' '\n' | sed 's/^/OLD_/')"   # OLD_imagen=… OLD_volumen=… (nombres sin ñ)
+eval "$(echo "$ESTADO" | tail -1)"                                    # IMGSHA=sha256:… (la imagen que USA el contenedor)
 [ -n "${OLD_volumen:-}" ] && [ "${OLD_volumen#volumen=}" != "" ] || { echo "ABORTO: no pude identificar el volumen de node_modules del contenedor."; exit 1; }
 VOL=${OLD_volumen#volumen=}
 echo "   volumen de dependencias: $VOL"
+[ -n "${IMGSHA:-}" ] || { echo "ABORTO: no pude identificar la imagen que usa el contenedor."; exit 1; }
 
 TAGBAK="backup-$(date +%Y%m%d-%H%M%S)"
 if [ "$DRY" = "1" ]; then
@@ -63,9 +66,9 @@ if [ "$DRY" = "1" ]; then
 ✓ ensayo de reconstrucción (v$TO): comprobaciones correctas; no se tocó el servidor.
 
 Haría, en el servidor:
-  docker tag check-check-app check-check-app:$TAGBAK        (respaldo de la imagen actual)
+  docker tag $IMGSHA check-check-app:$TAGBAK     (respaldo de la imagen que USA ahora el contenedor)
   cd /opt/check && docker compose build                      (app corriendo; sin caída)
-  docker stop check-app && docker rm check-app               (aquí empieza la caída, segundos)
+  docker stop check-app && docker rm check-app               (aquí empieza la parada, ~1 min hasta «sano»)
   docker volume rm $VOL
   docker compose up -d                                       (volumen nuevo, desde la imagen)
 Vuelta atrás: docker tag check-check-app:$TAGBAK check-check-app:latest, restaurar el código del
@@ -74,8 +77,15 @@ FIN
   exit 0
 fi
 
-echo "▸ 2) imagen actual guardada como check-check-app:$TAGBAK"
-$SSH "$D tag check-check-app check-check-app:$TAGBAK && $D images --format '{{.Repository}}:{{.Tag}} {{.ID}} {{.Size}}' | grep check-check-app"
+echo "▸ 2) imagen en uso guardada como check-check-app:$TAGBAK"
+# Se guarda la imagen que USA el contenedor (por su huella), no la etiqueta «latest»: si alguien
+# construyó antes a mano, «latest» ya apunta a la nueva y la anterior quedaría sin respaldo.
+if ! $SSH "$D tag $IMGSHA check-check-app:$TAGBAK && $D image inspect -f '{{.Id}} {{.Size}}' check-check-app:$TAGBAK"; then
+  echo "ABORTO: no se pudo guardar la imagen actual. Nada cambió en el contenedor."
+  echo "  (si ya se construyó a mano antes de guardarla, la imagen anterior puede haber desaparecido del almacén;"
+  echo "   en ese caso la vuelta atrás es reconstruir desde los respaldos de ~/check-backups/)"
+  exit 1
+fi
 
 echo "▸ 3) construcción de la imagen nueva (la app sigue corriendo)"
 # La salida completa queda en el servidor (/tmp/check-build-<versión>.log); aquí solo lo importante.

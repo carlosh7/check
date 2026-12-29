@@ -1,0 +1,13 @@
+# Borrado real de un evento con base propia por la API (comprobación a mano tras ver archivos huérfanos en la suite)
+# 2026-12-29 · v12.44.858 · local, DATA_PATH temporal: se crea un evento por POST /api/events, se le mete un invitado y una tabla de módulo en su base, y se borra por DELETE /api/events/:id
+
+crear: 200 · archivo creado: true · has_own_db: 1
+borrar: 200 {"success":true}
+archivo del evento tras borrar: false · evento en la maestra: false
+archivos .db antes/después: 0 / 0 · huérfanos nuevos: 0
+
+# Producción (solo lectura), mismo día: archivos de base de evento frente a eventos existentes
+eventos en la base general: 3 · con base propia: 2
+archivos de base de evento: 2
+  0274e90a… pertenece a un evento existente (base propia)      ← el evento de prueba de esta fase
+  d77eb0e3… pertenece a un evento existente (base propia)

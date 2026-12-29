@@ -31,13 +31,21 @@ DST="v$TO"; [ "$TO" = "HEAD" ] && DST="HEAD"
 # v12.44.858 (auditoría 2026-12-28, M5): package-lock.json YA se copia — es el candado de versiones
 # con el que se reconstruye la imagen en el servidor (docker compose build lee el del directorio).
 # Las plantillas retiradas (portainer-stack*.yml, nginx-stack.yml) viven en docs/ desde la v12.44.858.
+# La exclusión de *.md no alcanza a public/vendor: sus licencias y su nota de procedencia viajan con
+# las librerías (la imagen se construye en el servidor con lo que allí haya).
 EXCL=(-- . ':!docs' ':!tests' ':!docker-compose.yml' ':!*.md' ':!scripts/qa' ':!.gitignore')
-git diff --name-only "v$FROM" "$DST" "${EXCL[@]}" > "$LIST"
-# los archivos borrados no se copian; los que ya no existen localmente se retiran de la lista
-grep -vFf <(git diff --name-only --diff-filter=D "v$FROM" "$DST" 2>/dev/null || true) "$LIST" > "$LIST.keep" || true
-N=$(wc -l < "$LIST.keep")
+# … y public/vendor entra aparte y entera (git no tiene «volver a incluir» después de una exclusión):
+{ git diff --name-only "v$FROM" "$DST" "${EXCL[@]}"; git diff --name-only "v$FROM" "$DST" -- public/vendor; } | awk '!visto[$0]++' > "$LIST"
+# Archivos que el repo YA NO TIENE (borrados, o movidos a otro sitio): no se copian; se respaldan y se
+# retiran del servidor para que quede igual que el repositorio.
+git diff --name-only --no-renames --diff-filter=D "v$FROM" "$DST" -- . ':!docs' ':!tests' ':!*.md' ':!scripts/qa' 2>/dev/null > "$LIST.gone" || true
+# Solo se copian los que existen en el equipo
+: > "$LIST.keep"
+while IFS= read -r f; do [ -n "$f" ] && [ -f "$REPO/$f" ] && printf '%s\n' "$f" >> "$LIST.keep"; done < "$LIST"
+N=$(wc -l < "$LIST.keep"); G=$(wc -l < "$LIST.gone")
 echo "▸ $N archivos a desplegar (v$FROM → $DST):"; sed 's/^/   /' "$LIST.keep"
-[ "$N" -gt 0 ] || { echo "Nada que desplegar."; rm -f "$LIST" "$LIST.keep"; exit 0; }
+if [ "$G" -gt 0 ]; then echo "▸ $G archivo(s) retirado(s) del repositorio (se respaldan y se quitan del servidor):"; sed 's/^/   /' "$LIST.gone"; fi
+[ "$N" -gt 0 ] || { echo "Nada que desplegar."; rm -f "$LIST" "$LIST.keep" "$LIST.gone"; exit 0; }
 
 echo "▸ 0) compuerta local: sintaxis de cada archivo y carga de todos los routers (no se toca el servidor si algo falla)"
 GATE=0
@@ -57,22 +65,29 @@ setTimeout(function(){ process.exit(0); }, 1500);
 [ -n "$LOAD" ] && echo "$LOAD" | sed 's/^/   /'      # muestra "GATE_OK routers=N" o las líneas que no cargan
 echo "$LOAD" | grep -q "GATE_FAIL" && GATE=1
 echo "$LOAD" | grep -q "GATE_OK" || { echo "   ✗ la carga de routers no llegó a completarse"; GATE=1; }
-[ "$GATE" -eq 0 ] || { echo "ABORTO: la compuerta local falló; nada se copió al servidor."; rm -f "$LIST" "$LIST.keep"; exit 1; }
+[ "$GATE" -eq 0 ] || { echo "ABORTO: la compuerta local falló; nada se copió al servidor."; rm -f "$LIST" "$LIST.keep" "$LIST.gone"; exit 1; }
 
 # Ensayo (tercer argumento --dry-run): lista los archivos y pasa la compuerta local, pero NO toca el servidor.
 if [ "$DRY" = "1" ]; then
     echo "✓ ensayo (v$FROM → $DST): lista y compuerta locales correctas; no se tocó el servidor."
-    rm -f "$LIST" "$LIST.keep"; exit 0
+    rm -f "$LIST" "$LIST.keep" "$LIST.gone"; exit 0
 fi
 
 echo "▸ 1) respaldo del código actual en el servidor"
-ssh -o BatchMode=yes contabo "mkdir -p ~/check-backups/v$TO-$TS && cd /opt/check && (rsync -aR --files-from=- . ~/check-backups/v$TO-$TS/ 2>&1 | grep -v 'No such file' || true) && ls ~/check-backups/v$TO-$TS | wc -l" < "$LIST.keep"
+ssh -o BatchMode=yes contabo "mkdir -p ~/check-backups/v$TO-$TS && cd /opt/check && (rsync -aR --files-from=- . ~/check-backups/v$TO-$TS/ 2>&1 | grep -v 'No such file' || true) && ls ~/check-backups/v$TO-$TS | wc -l" < <(cat "$LIST.keep" "$LIST.gone")
 
 echo "▸ 2) respaldo de las bases de datos"
 ssh -o BatchMode=yes contabo "sudo -n docker exec -i -e VER=$TO -e TS=$TS check-app node -" < "$TOOLS/predeploy-snapshot.js" 2>&1 | grep -vE '^\S*\[|✓|✗|🔍|✨' | tail -3
 
 echo "▸ 3) copia de los archivos"
 rsync -aiR --files-from="$LIST.keep" "$REPO/" contabo:/opt/check/ | sed 's/^/   /'
+# Los retirados del repositorio se quitan del servidor (ya respaldados en el paso 1). Una sola sesión,
+# con permisos de administrador (algunos archivos no son del usuario) y comprobando que de verdad faltan.
+if [ "$G" -gt 0 ]; then
+  RET=$($SSH "cd /opt/check && while IFS= read -r f; do [ -n \"\$f\" ] || continue; if [ -e \"\$f\" ]; then sudo -n rm -f -- \"\$f\"; fi; if [ -e \"\$f\" ]; then echo \"NO:\$f\"; else echo \"si:\$f\"; fi; done" < "$LIST.gone")
+  echo "$RET" | grep '^si:' | sed 's/^si:/   - retirado del servidor: /'
+  echo "$RET" | grep '^NO:' | sed 's/^NO:/   ✗ NO SE PUDO RETIRAR: /'
+fi
 
 echo "▸ 4) huella md5 (local vs servidor)"
 BAD=0
@@ -88,7 +103,7 @@ echo "   archivos con huella distinta: $BAD"
 if [ "$SINREINICIAR" = "1" ]; then
     echo "✓ archivos copiados y verificados en el servidor (v$TO); el contenedor NO se reinició."
     echo "  Siguiente paso: scripts/qa/rebuild-image.sh $TO   (reconstruye la imagen, renueva node_modules y recrea el contenedor)"
-    rm -f "$LIST" "$LIST.keep"; exit 0
+    rm -f "$LIST" "$LIST.keep" "$LIST.gone"; exit 0
 fi
 
 echo "▸ 5) reinicio del contenedor"
@@ -97,4 +112,4 @@ for i in $(seq 1 20); do V=$(curl -s -m 10 https://chek.smarteventos.co/api/app-
 echo "▸ versión servida en chek.smarteventos.co: $V (esperada $TO)"
 [ "$V" = "$TO" ] || { echo "ADVERTENCIA: la versión servida no es la esperada."; exit 1; }
 echo "✓ despliegue v$TO completo. Respaldo: ~/check-backups/v$TO-$TS en el servidor."
-rm -f "$LIST" "$LIST.keep"
+rm -f "$LIST" "$LIST.keep" "$LIST.gone"

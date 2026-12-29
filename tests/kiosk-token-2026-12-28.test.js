@@ -69,7 +69,8 @@ describe('C2b — todo evento nuevo nace con clave de kiosco', () => {
         expect(res.body.success).toBe(true);
         eventIds.push(res.body.eventId);
         expect(res.body.kioskToken).toMatch(UUID_RE);
-        expect(res.body.kioskUrlHint).toBe('/kiosk.html?event=' + res.body.eventId + '&kt=' + res.body.kioskToken);
+        // v12.44.858 (A25): la pista de enlace es la dirección que sirve de verdad el kiosco (con «eid»)
+        expect(res.body.kioskUrlHint).toBe('/html/pages/kiosk.html?eid=' + res.body.eventId + '&kt=' + res.body.kioskToken);
         const det = await request(app).get('/api/events/' + res.body.eventId).set('Authorization', 'Bearer ' + tokens.dueno);
         expect(det.status).toBe(200);
         expect(det.body.kiosk_token).toBe(res.body.kioskToken);

@@ -1,0 +1,55 @@
+# Dependencias — antes y después (v12.44.857 → v12.44.858), calculado el 2026-12-29
+# Comandos: `npm audit --omit=dev` y `npm audit` con el package.json + package-lock.json de cada etiqueta
+# (los del tag v12.44.857 se sacaron con `git show v12.44.857:…` en una carpeta temporal).
+
+## Solo producción (lo que entra en la imagen)
+  ANTES   (v12.44.857): 16 avisos · 1 crítica · 11 altas · 4 moderadas
+  DESPUÉS (v12.44.858):  found 0 vulnerabilities
+
+## Los 16 de antes (solo producción), por paquete
+  axios [high] — axios: Prototype-polluted unsubscribe causes an uncaught exception in fetch signal cleanup
+  cross-spawn [critical] — cross-spawn: Command injection on Windows when spawning batch files
+  dompurify [high] — DOMPurify: SAFE_FOR_TEMPLATES bypass: template expressions reassemble when sanitized output is reparsed (nested <form> and orphaned end tags)
+  domutils [high] — domutils: Many nodes from deeply nested or wide documents cause excessive CPU use in removeSubsets()
+  engine.io [high] — Socket.IO: Engine.IO DoS via unhandled upgrade error
+  exceljs [high] (directa) — vía unzipper
+  glob [moderate] — Glob: AbortSignal cancellation bypass allows post-timeout filesystem traversal
+  html-to-text [high] — vía htmlparser2
+  htmlparser2 [high] — vía domutils
+  mailparser [high] (directa) — vía html-to-text
+  minimatch [moderate] — minimatch has potential denial of service via globparts amplification
+  semver [moderate] — node-semver has Regular Expression Denial of Service (ReDoS) in range parsing
+  socket.io-adapter [high] — vía ws
+  swagger-jsdoc [moderate] (directa) — vía glob
+  unzipper [high] — unzipper: Zip Slip Arbitrary File Write via Sibling-Prefix Path Validation Bypass
+  ws [high] — ws: Memory exhaustion DoS via unbounded automatic pong responses
+
+## Con las herramientas de desarrollo (no entran en la imagen)
+  ANTES   (v12.44.857): 38 avisos · críticas 1 · altas 17 · moderadas 20 · bajas 0
+  DESPUÉS (v12.44.858): 22 avisos · críticas 0 · altas 4 · moderadas 18 · bajas 0
+  Los 22 que quedan son todos de la cadena de pruebas (jest, @jest/*, babel-jest, babel-plugin-istanbul,
+  test-exclude, jest-environment-jsdom, jsdom, parse5, @types/jsdom) más glob y minimatch, que esas
+  herramientas arrastran: avisos de uso de memoria/CPU en al analizar archivos de prueba. No hay versión
+  compatible con la configuración del proyecto que los cierre (jest 30.5.2 es la última). Riesgo aceptado:
+  no están en la imagen de producción (`npm ci --omit=dev`) y la construcción falla si alguna herramienta de
+  desarrollo se colara (comprobación dentro del Dockerfile).
+
+## Qué cambió en el manifiesto (package.json)
+  googleapis            ^140.0.0 → ^191.0.0
+  overrides (versiones forzadas en todo el árbol):
+     unzipper           0.12.5      (Zip Slip)
+     swagger-jsdoc.glob ^15.0.20    (glob vulnerable dentro de swagger-jsdoc)
+     uuid               ^11.1.1
+  prepare               "npx --no-install husky || true"   (la imagen no descarga el gancho de git)
+
+## Paquetes de producción que cambiaron de versión en el candado: 88 (dentro de los ranges ya permitidos)
+  axios 1.20.0 → 1.23.0 · ws 8.21.3 → 8.23.4 · engine.io 6.6.10 → 6.6.13 · socket.io-adapter 2.5.8 → 2.5.9
+  unzipper 0.10.14 → 0.12.5 · mailparser 3.14.3 → 3.15.17 · dompurify 3.4.17 → 3.5.2 · node-fetch 2.7.0 → 3.3.2
+  googleapis 140.0.1 → 191.0.0 (con google-auth-library 9.15.1 → 11.4.1 y gaxios 6.7.1 → 8.4.0) · bluebird 3.4.7 → 3.7.2
+  cross-spawn 7.0.6 → 7.1.2 · semver 7.8.5 → 7.8.6 · swagger-jsdoc/glob 11.1.0 → 15.0.20
+  Sin cambio de versión mayor en lo que el código propio usa directamente, salvo googleapis (140 → 191):
+  los clientes se construyen dentro de la imagen (sheets, drive, calendar, gmail) y la suite pasa.
+
+## Comprobación dentro de la imagen (construcción en local y en el servidor)
+  ✅ better-sqlite3 13.0.3 · express 5.2.1 · jsonwebtoken · sharp 0.35.5 (con una imagen real) · googleapis 191.0.0
+  ✅ exceljs 4.4.0 · web-push · jspdf · ✅ sin jest/playwright/eslint/supertest · ✅ sin g++/make/python3

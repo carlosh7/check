@@ -42,6 +42,10 @@ El QR se genera automáticamente y contiene el enlace de registro del evento. Pu
 - [ ] Registro público habilitado en los ajustes del evento
 - [ ] (Opcional) Categorías con precios si el evento requiere pago
 
+> **Versión 12.44.858:** el mapa y el generador del código de esta página se sirven ahora desde el
+> propio servidor (antes venían de un servidor de librerías externo). Para el visitante no cambia nada;
+> la página deja de depender de terceros para dibujarse.
+
 ## Ver también
 - [Crear evento](../01-eventos/01-crear-evento.md)
 - [Configurar evento](../01-eventos/02-configurar-evento.md)

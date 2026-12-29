@@ -1,0 +1,25 @@
+# Producción ANTES del cambio de contenedor (v12.44.857 sirviendo; archivos de la 858 aún no copiados salvo los 4 de la construcción)
+# Comprobaciones con curl pidiendo HTML (como un navegador), 2026-12-29 ~16:48
+
+/kiosk.html?event=x&kt=y                        → HTTP 200 · 19996 bytes · text/html · título: Check Pro   (la pantalla de acceso: ENLACE ROTO, A25)
+/register.html?event=x                          → HTTP 200 · 19996 bytes · text/html · título: Check Pro   (la pantalla de acceso: ENLACE ROTO, A26)
+/html/pages/kiosk.html?eid=x&kt=y               → HTTP 200 ·  4116 bytes · text/html · título: Kiosko | Check Pro
+/registro.html?event=x                          → HTTP 200 · 11977 bytes · text/html · título: Registro | Check Pro
+/vendor/sweetalert2/11.14.5/sweetalert2.min.js  → HTTP 200 · 18882 bytes · text/html · título: Check Pro   (aún no existía /vendor)
+política de contenido: font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net
+                      script-src 'self' https://cdn.jsdelivr.net https://fonts.googleapis.com
+                      style-src 'self' https://fonts.googleapis.com https://cdn.jsdelivr.net
+contenedor: imagen check-check-app 3b8c163938e6 (2,26 GB, sep-2026) · node v22.23.3 · paquetes 366 · g++ PRESENTE · python3 PRESENTE
+estado: {"version":"12.44.857","eventos":[{"id":"d77eb0e3","nombre":"Matrimonio de cami","estado":"ACTIVE","base_propia":1,"kiosco":false},{"id":"8545ec0a","nombre":"TEST-PROMOS-834","estado":"ACTIVE","base_propia":0,"kiosco":false}],"usuarios":["ADMIN:APPROVED=1","ADMIN:PENDING=1","PRODUCTOR:APPROVED=1"],"usuarios_pendientes":1,"usuarios_qa":[]}
+
+# DESPUÉS (v12.44.858, contenedor nuevo, ~16:54)
+/vendor/sweetalert2/11.14.5/sweetalert2.min.js  → HTTP 200 · 46782 bytes · text/javascript · «/*! * sweetalert2 v11.14.5 * Released on…»
+/vendor/jspdf/2.5.2/jspdf.umd.min.js            → HTTP 200 · 365730 bytes · text/javascript · «/** @license  *  * jsPDF - PDF Document…»
+/vendor/                                        → HTTP 200 · 19995 bytes · text/html (la página principal, sin listado ni caché)
+/kiosk.html?event=x&kt=y (sin Accept HTML)     → HTTP 404 · {"error":"Recurso no encontrado"}
+política de contenido: font-src 'self' https://fonts.gstatic.com
+                      script-src 'self' https://cdn.jsdelivr.net
+                      style-src 'self' https://fonts.googleapis.com https://cdn.jsdelivr.net
+contenedor: imagen check-check-app 4921a94830b5 (1,04 GB) · node v22.24.0 · paquetes 338 · volumen check_node_modules renovado
+arranque: ✅ Puerto fijo: 3000 (sin auto-cambio; es el puerto que publica la plantilla) · CHECK PRO v12.44.858
+          Cache: sin REDIS_HOST, se usa la caché en memoria (NodeCache) · Backup Scheduler inicializado (cada 6 horas)
