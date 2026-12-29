@@ -22,6 +22,41 @@ function isPortFree(port) {
     });
 }
 
+// v12.44.858 (auditoría 2026-12-28, M4): detectar si corremos dentro de un contenedor.
+// El PORQUÉ: dentro del contenedor el puerto publicado por Docker es FIJO
+// (127.0.0.1:13000->3000); si la app se cambiara sola a otro puerto, Docker seguiría
+// publicando el original y la app parecería caída sin ningún error claro. Detección
+// por capas, de la señal más barata a la más costosa: variable explícita
+// DOCKER_CONTAINER (permite forzar/simular en cualquier runtime), marcador de Docker
+// (/.dockerenv), marcador de Podman (/run/.containerenv) y cgroup como último recurso
+// (runtimes que no crean marcadores: containerd/k8s/lxc).
+function isRunningInContainer() {
+    if (process.env.DOCKER_CONTAINER === '1' || process.env.DOCKER_CONTAINER === 'true') return true;
+    try {
+        if (fs.existsSync('/.dockerenv') || fs.existsSync('/run/.containerenv')) return true;
+    } catch (_) { /* sin acceso a /: se decide con el resto de señales */ }
+    try {
+        const cgroup = fs.readFileSync('/proc/self/cgroup', 'utf8');
+        if (/(^|[^a-zA-Z])(docker|containerd|kubepods|lxc|crio)[^a-zA-Z]/.test(cgroup)) return true;
+    } catch (_) { /* sin /proc (p. ej. Windows): no es contenedor */ }
+    return false;
+}
+
+// v12.44.858 (M4): política ÚNICA de auto-puerto, espejo exacto de la del
+// docker-entrypoint.sh (mismas variables, mismos valores). Un solo sentido:
+// el entrypoint exporta AUTO_PORT ya decidida y el servidor la respeta; si el
+// servidor arranca a mano (`node server.js` en el portátil), decide solo con
+// la misma regla. AUTO_PORT=1|true fuerza la búsqueda; AUTO_PORT=0|false
+// fuerza el puerto fijo; sin AUTO_PORT el valor por defecto depende del medio:
+// ON fuera del contenedor (comodidad del día a día), OFF dentro (el puerto
+// publicado no se negocia).
+function autoPortEnabled() {
+    const explicit = process.env.AUTO_PORT;
+    if (explicit === '1' || explicit === 'true') return true;
+    if (explicit === '0' || explicit === 'false') return false;
+    return !isRunningInContainer();
+}
+
 // ─── PORTABILIDAD (multi-servidor) ───
 // Recolecta TODOS los orígenes válidos del host: localhost + IPs LAN reales.
 // Así la app funciona igual en un laptop, un servidor LAN o Docker, sin editar .env.
@@ -75,7 +110,12 @@ const corsOriginCheck = function (origin, callback) {
     }
 };
 
-async function findAvailablePort(preferredPort, maxAttempts = 20) {
+// v12.44.858 (auditoría 2026-12-28, M4): la búsqueda histórica pasa a llamarse
+// findAvailablePortLegacy. NO se borra ni cambia su lógica (regla no-borrar): sigue
+// siendo el algoritmo de búsqueda del desarrollo local y conserva su reescritura
+// de .env fuera de producción, que ahí es la comodidad esperada. La decisión de
+// CUÁNDO se usa vive ahora en la versión nueva de más abajo.
+async function findAvailablePortLegacy(preferredPort, maxAttempts = 20) {
     for (let i = 0; i < maxAttempts; i++) {
         const candidatePort = preferredPort + i;
         if (await isPortFree(candidatePort)) {
@@ -106,6 +146,59 @@ async function findAvailablePort(preferredPort, maxAttempts = 20) {
     return preferredPort;
 }
 
+// v12.44.858 (M4): versión nueva. No decide el puerto por su cuenta: aplica la
+// política compartida con el entrypoint (autoPortEnabled/isRunningInContainer) y
+// delega la búsqueda en la función histórica cuando el medio lo permite.
+async function findAvailablePort(preferredPort, maxAttempts = 20) {
+    if (!autoPortEnabled()) {
+        // Modo fijo (contenedor o AUTO_PORT=0): el puerto publicado no se negocia.
+        // ANTES la app se "movía" sola a otro puerto y Docker seguía publicando el
+        // original: caída silenciosa. Ahora aborta con un mensaje accionable y el
+        // reinicio del orquestador lo reintenta cuando el puerto se libere.
+        if (!(await isPortFree(preferredPort))) {
+            const msg = `Puerto ${preferredPort} ocupado y el puerto NO puede cambiarse ` +
+                `(contenedor o AUTO_PORT=0): Docker sigue publicando ${preferredPort}. ` +
+                'Libera el puerto o ajusta PORT en la plantilla del stack.';
+            logger.error(msg);
+            throw new Error(msg);
+        }
+        return preferredPort;
+    }
+    if (!isRunningInContainer()) {
+        // Desarrollo local (o AUTO_PORT=1 fuera de contenedor): la búsqueda de
+        // siempre, intacta, incluida su reescritura de .env fuera de producción.
+        return findAvailablePortLegacy(preferredPort, maxAttempts);
+    }
+    // Contenedor con AUTO_PORT=1 (anulación explícita): se busca libre PERO el .env
+    // NUNCA se reescribe desde un contenedor (M4): la plantilla publica un puerto
+    // fijo y mutar el .env dejaría un puerto "mentiroso" persistido para el próximo
+    // arranque, que es justo el fallo silencioso que este hardening cierra.
+    for (let i = 0; i < maxAttempts; i++) {
+        const candidatePort = preferredPort + i;
+        if (await isPortFree(candidatePort)) {
+            if (i > 0) {
+                logger.warn(`Puerto ${preferredPort} ocupado. Usando puerto ${candidatePort} en su lugar (AUTO_PORT=1; el .env NO se reescribe en contenedor).`);
+            }
+            process.env.PORT = String(candidatePort);
+            return candidatePort;
+        }
+    }
+    const msg = `Sin puerto libre tras ${maxAttempts} intentos desde ${preferredPort} (contenedor, AUTO_PORT=1).`;
+    logger.error(msg);
+    throw new Error(msg);
+}
+
+// v12.44.858 (M4): export mínimo para pruebas — la política de puerto se verifica
+// en Jest sin levantar la app completa (el arranque real quedó protegido con
+// require.main === module en el bloque de ARRANQUE DEL SERVIDOR, más abajo).
+module.exports.__portPolicy = {
+    isPortFree,
+    isRunningInContainer,
+    autoPortEnabled,
+    findAvailablePort,
+    findAvailablePortLegacy
+};
+
 // Middleware de seguridad
 const { csrfMiddleware, securityHeaders, setAllowedOrigins } = require('./src/middleware/csrf');
 // --- GZIP COMPRESSION (Performance) ---
@@ -118,7 +211,14 @@ global.cache = cache;
 
 // --- CACHE UTILITIES ---
 const { init: initCache } = require('./src/utils/cache');
-initCache(cache);
+// v12.44.858 (auditoría 2026-12-28, A24): Redis solo si está CONFIGURADO (REDIS_HOST). Antes, sin esa
+// variable, se intentaba localhost:6379 «por si acaso»: en un equipo con Redis de otro proyecto la app
+// lo usaba como caché sin que nadie lo hubiera decidido (y dejaba reintentos programados para siempre).
+// .env.example siempre prometió «si no se configura, usa NodeCache en memoria»; ahora es cierto.
+const redisConfigurado = Boolean(String(process.env.REDIS_HOST || '').trim());
+initCache(cache, redisConfigurado ? {} : { redis: false });
+if (redisConfigurado) logger.info('Cache: Redis configurado en REDIS_HOST=' + String(process.env.REDIS_HOST).trim());
+else logger.info('Cache: sin REDIS_HOST, se usa la caché en memoria (NodeCache)');
 
 // --- MÓDULOS (Fase 10 - Modularización) ---
 const { registerRoutes } = require('./src/routes');
@@ -207,9 +307,14 @@ app.use(helmet({
         useDefaults: true,
         directives: {
             defaultSrc: ["'self'"],
-            scriptSrc: ["'self'", "https://cdn.jsdelivr.net", "https://fonts.googleapis.com"],
+            // v12.44.858 (auditoría 2026-12-28, M6): SweetAlert2, jsPDF y autoTable se sirven ya desde
+            // /vendor (auto-alojados). cdn.jsdelivr.net queda en scriptSrc/styleSrc SOLO por lo que
+            // aún carga de allí (leaflet, qrcode, html5-qrcode, html2canvas, Quill bajo demanda); y
+            // fonts.googleapis.com sale de scriptSrc y cdn.jsdelivr.net de fontSrc porque ningún script
+            // ni fuente venían de esos orígenes: no se ofrece lo que no se usa.
+            scriptSrc: ["'self'", "https://cdn.jsdelivr.net"],
             styleSrc: ["'self'", "https://fonts.googleapis.com", "https://cdn.jsdelivr.net"],
-            fontSrc: ["'self'", "https://fonts.gstatic.com", "https://cdn.jsdelivr.net"],
+            fontSrc: ["'self'", "https://fonts.gstatic.com"],
             imgSrc: ["'self'", "data:", "https:", "blob:"],
             connectSrc: ["'self'", "wss:", "https:"],
             mediaSrc: ["'self'", "https:"],
@@ -340,6 +445,17 @@ app.use('/html', express.static(path.join(__dirname, 'public/html'), {
     maxAge: '1d',
     etag: true,
     lastModified: true
+}));
+
+// v12.44.858 (auditoría 2026-12-28, M6): librerías de terceros auto-alojadas (SweetAlert2, jsPDF,
+// autoTable) con sus licencias. Antes venían de un CDN: si fallaba o estaba bloqueado, el panel se
+// quedaba sin avisos y sin exportar a PDF. Se sirven SIN index (nunca listado del directorio).
+app.use('/vendor', express.static(path.join(__dirname, 'public/vendor'), {
+    maxAge: '1d',
+    etag: true,
+    lastModified: true,
+    index: false,
+    dotfiles: 'deny'
 }));
 
 // Archivos subidos (logos, etc.)
@@ -503,13 +619,19 @@ app.use((req, res) => {
 });
 
 // ═══ BACKUP AUTOMATIZADO ═══
-// Iniciar scheduler de backups (cada 6 horas)
-try {
-    const { startBackupScheduler } = require('./src/utils/backup');
-    startBackupScheduler();
-    logger.info('Backup Scheduler inicializado (cada 6 horas)');
-} catch (e) {
-    logger.warn('Backup Scheduler no disponible: ' + e.message);
+// v12.44.858 (auditoría 2026-12-28, A24): el planificador de respaldos arranca dentro del bloque
+// «arrancar el servidor» (más abajo), junto al puerto. Antes se lanzaba al CARGAR este archivo: como
+// ya se puede cargar sin arrancar (require.main === module), un simple `require` creaba un respaldo
+// real a los 5 segundos en la carpeta de datos de turno y dejaba un temporizador vivo.
+function iniciarPlanificadorDeRespaldos() {
+    // Scheduler de backups (cada 6 horas)
+    try {
+        const { startBackupScheduler } = require('./src/utils/backup');
+        startBackupScheduler();
+        logger.info('Backup Scheduler inicializado (cada 6 horas)');
+    } catch (e) {
+        logger.warn('Backup Scheduler no disponible: ' + e.message);
+    }
 }
 
 // L-4b (v12.44.820): migrar credenciales Twilio a cifrado en reposo (idempotente)
@@ -544,9 +666,24 @@ try {
 }
 
 // ═══ ARRANQUE DEL SERVIDOR (Auto-Port Detection) ═══
+// v12.44.858 (auditoría 2026-12-28, M4): el arranque solo ocurre cuando server.js es el
+// programa principal (`node server.js`, como hace docker-entrypoint.sh). Un require del
+// módulo NO levanta ya el servidor: antes un simple import arrancaba la app y ocupaba
+// puerto, lo que además impedía probar la política de forma aislada.
+if (require.main === module) {
 (async () => {
     const preferredPort = parseInt(process.env.PORT) || 3000;
-    detectedPort = await findAvailablePort(preferredPort);
+    // M4: si el puerto es fijo y está ocupado, findAvailablePort rechaza con mensaje
+    // claro → salir con error (el restart del orquestador reintenta). Nunca cambiar
+    // de puerto por nuestra cuenta en modo fijo.
+    try {
+        detectedPort = await findAvailablePort(preferredPort);
+    } catch (err) {
+        logger.error('FATAL al asignar puerto de arranque: ' + err.message);
+        try { logger.flushSync(); } catch (_) {} // volcar el log antes de morir
+        process.exit(1);
+        return; // (process.exit ya cortó; por claridad de flujo)
+    }
 
     // Configurar CORS: env del usuario + orígenes locales reales del host (localhost + IPs LAN)
     // Esto elimina la configuración manual por servidor: cualquier host funciona out-of-the-box.
@@ -574,6 +711,9 @@ try {
             logger.warn(`Puerto original ${preferredPort} estaba ocupado. App disponible en ${detectedPort}`);
         }
     });
+
+    // Respaldo automático (cada 6 horas): solo con el servidor arrancado de verdad.
+    iniciarPlanificadorDeRespaldos();
 
     // ═══ GRACEFUL SHUTDOWN ═══
     const gracefulShutdown = (signal) => {
@@ -626,3 +766,4 @@ try {
         logger.error('Unhandled Rejection:', { reason: String(reason) });
     });
 })();
+} // v12.44.858 (M4): cierre del guard require.main === module — importar server.js no arranca nada

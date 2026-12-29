@@ -1,6 +1,13 @@
 #!/bin/sh
 # Universal Entrypoint (v12.44.775) — Auto-port detection
 #
+# v12.44.858 (auditoría 2026-12-28, M4): el puerto ya NO se decide dos veces.
+# Dentro de un contenedor el puerto es FIJO (la plantilla publica 13000->3000):
+# si está ocupado se aborta con error claro; fuera del contenedor se conserva la
+# búsqueda de puerto libre (AUTO_PORT=1|0 fuerza cualquiera de los dos modos).
+# El .env NUNCA se reescribe con otro puerto y server.js respeta la decisión de
+# este script (mismo criterio en los dos lados). Ver el apartado "2. PUERTO".
+#
 # v12.44.847 (auditoría 2026-11-25, I7): este script asumía que corría como root y con bash:
 #   - usaba /dev/tcp (que solo existe en bash) para comprobar puertos: bajo sh la comprobación
 #     fallaba siempre y el puerto "libre" era el primero, fuera o no cierto;
@@ -47,42 +54,134 @@ if [ -f ".env" ] && [ -w ".env" ]; then
     ENV_WRITABLE=1
 fi
 
-# 2. Auto-detección de puerto
-# Buscar un puerto libre empezando desde el configurado
-DESIRED_PORT=${PORT:-3000}
-PORT_FOUND=0
+# ─────────────────────────────────────────────────────────────────────────────
+# 2. PUERTO — BLOQUE VIVO (v12.44.858, auditoría 2026-12-28, M4)
+# POLÍTICA ÚNICA DE PUERTO (espejo exacto de autoPortEnabled() en server.js):
+#   - Dentro de un contenedor el puerto publicado por Docker es FIJO (la plantilla
+#     publica 127.0.0.1:13000->3000). Si la app se cambiara sola a otro puerto,
+#     Docker seguiría publicando el original: la app parecería caída sin ningún
+#     error claro. Aquí el puerto NO cambia JAMÁS: si está ocupado, se aborta con
+#     mensaje claro y el restart del orquestador reintenta.
+#   - Fuera del contenedor (arranque manual de este script en el portátil) se
+#     conserva la búsqueda de puerto libre por comodidad en desarrollo.
+#   - AUTO_PORT=1|true fuerza la búsqueda aunque haya contenedor (anulación
+#     explícita; el .env NO se reescribe nunca desde un contenedor).
+#     AUTO_PORT=0|false fuerza el puerto fijo.
+# Al final este script exporta AUTO_PORT ya decidida: server.js la RESPETA y
+# nadie vuelve a decidir por su lado (un solo sitio decide, el otro obedece).
+# ─────────────────────────────────────────────────────────────────────────────
 
 # Función para verificar si un puerto está ocupado (sale 0 si está ocupado, 1 si está libre)
 check_port() {
     node -e "const s=require('net').createServer();s.once('error',()=>process.exit(0));s.listen({port:Number(process.argv[1]),host:'localhost'},()=>s.close(()=>process.exit(1)));" "$1"
 }
 
-for offset in 0 1 2 3 4 5 6 7 8 9 10; do
-    CANDIDATE=$((DESIRED_PORT + offset))
-    if ! check_port $CANDIDATE; then
-        export PORT=$CANDIDATE
-        PORT_FOUND=1
-        echo "✅ Puerto disponible: $CANDIDATE"
-
-        # Actualizar .env con el puerto encontrado (solo si es escribible)
-        if [ "$ENV_WRITABLE" = "1" ]; then
-            sed -i "s/^PORT=.*/PORT=$CANDIDATE/" .env 2>/dev/null || true
-        fi
-
-        # ANTES se reescribían aquí APP_URL y ALLOWED_ORIGINS a http://localhost:<puerto>, lo que
-        # pisaba la URL real del despliegue en cada arranque. Esos valores se respetan.
-
-        if [ $offset -gt 0 ]; then
-            echo "⚠️  Puerto $DESIRED_PORT ocupado. Usando $CANDIDATE en su lugar."
-        fi
-        break
-    fi
-done
-
-if [ $PORT_FOUND -eq 0 ]; then
-    echo "❌ No se encontró puerto libre. Usando $DESIRED_PORT de todas formas."
-    export PORT=$DESIRED_PORT
+# Detección de contenedor por capas (POSIX sh, sin /dev/tcp ni arrays):
+# marcador de Docker, marcador de Podman, variable explícita y cgroup de último recurso.
+IN_CONTAINER=0
+if [ -f /.dockerenv ] || [ -f /run/.containerenv ]; then
+    IN_CONTAINER=1
+elif [ "${DOCKER_CONTAINER:-}" = "1" ] || [ "${DOCKER_CONTAINER:-}" = "true" ]; then
+    IN_CONTAINER=1
+elif grep -qE '(^|[^a-zA-Z])(docker|containerd|kubepods|lxc|crio)[^a-zA-Z]' /proc/self/cgroup 2>/dev/null; then
+    IN_CONTAINER=1
 fi
+
+# Valor por defecto según el medio, con anulación explícita por AUTO_PORT.
+if [ "${AUTO_PORT:-}" = "1" ] || [ "${AUTO_PORT:-}" = "true" ]; then
+    AUTO_PORT_ENABLED=1
+elif [ "${AUTO_PORT:-}" = "0" ] || [ "${AUTO_PORT:-}" = "false" ]; then
+    AUTO_PORT_ENABLED=0
+elif [ "$IN_CONTAINER" = "1" ]; then
+    AUTO_PORT_ENABLED=0
+else
+    AUTO_PORT_ENABLED=1
+fi
+export AUTO_PORT=$AUTO_PORT_ENABLED
+
+DESIRED_PORT=${PORT:-3000}
+# PORT vacío o no numérico → 3000, mismo resultado que parseInt(PORT)||3000 en server.js.
+case "$DESIRED_PORT" in
+    ''|*[!0-9]*)
+        echo "⚠️  PORT='$DESIRED_PORT' no es un número válido; se usa 3000."
+        DESIRED_PORT=3000
+        export PORT=$DESIRED_PORT
+        ;;
+esac
+
+if [ "$AUTO_PORT_ENABLED" = "1" ]; then
+    # Desarrollo (o anulación explícita): búsqueda del siguiente libre, SIN tocar .env.
+    PORT_FOUND=0
+    for offset in 0 1 2 3 4 5 6 7 8 9 10; do
+        CANDIDATE=$((DESIRED_PORT + offset))
+        if ! check_port "$CANDIDATE"; then
+            export PORT=$CANDIDATE
+            PORT_FOUND=1
+            echo "✅ Puerto disponible: $CANDIDATE (AUTO_PORT=1; el .env NO se reescribe)"
+            if [ $offset -gt 0 ]; then
+                echo "⚠️  Puerto $DESIRED_PORT ocupado. Usando $CANDIDATE en su lugar."
+            fi
+            break
+        fi
+    done
+    if [ $PORT_FOUND -eq 0 ]; then
+        # ANTES seguía "de todas formas" y el fallo aparecía después, dentro de node.
+        # Ahora aborta aquí con el motivo claro.
+        echo "❌ FATAL (M4): sin puerto libre entre $DESIRED_PORT y $((DESIRED_PORT + 10)) (AUTO_PORT=1)."
+        exit 1
+    fi
+else
+    # Contenedor (o AUTO_PORT=0): puerto fijo, inamovible. Ocupado → FATAL claro.
+    if check_port "$DESIRED_PORT"; then
+        echo "❌ FATAL (M4): el puerto $DESIRED_PORT está ocupado y el puerto NO se puede cambiar (contenedor o AUTO_PORT=0)."
+        echo "   Docker sigue publicando $DESIRED_PORT en la plantilla: libera ese puerto dentro del contenedor o ajusta PORT."
+        exit 1
+    fi
+    export PORT=$DESIRED_PORT
+    echo "✅ Puerto fijo: $DESIRED_PORT (sin auto-cambio; es el puerto que publica la plantilla)"
+fi
+
+# ─────────────────────────────────────────────────────────────────────────────
+# BLOQUE RETIRADO (M4) — se conserva COMENTADO por la regla del dueño (no borrar).
+# El bloque VIVO es el de arriba. Por qué se retiró este: decidía el puerto por
+# su cuenta (PORT, PORT+1, … hasta +10) SIEMPRE, y reescribía PORT= en .env;
+# dentro del contenedor eso dejaba la app escuchando en un puerto que Docker no
+# publica (caída silenciosa) y un .env mutado con un puerto "mentiroso" para el
+# próximo arranque. La búsqueda SOLO tiene sentido fuera del contenedor y la
+# decisión ahora es compartida con server.js vía AUTO_PORT.
+# ─────────────────────────────────────────────────────────────────────────────
+# # 2. Auto-detección de puerto
+# # Buscar un puerto libre empezando desde el configurado
+# DESIRED_PORT=${PORT:-3000}
+# PORT_FOUND=0
+#
+# for offset in 0 1 2 3 4 5 6 7 8 9 10; do
+#     CANDIDATE=$((DESIRED_PORT + offset))
+#     if ! check_port $CANDIDATE; then
+#         export PORT=$CANDIDATE
+#         PORT_FOUND=1
+#         echo "✅ Puerto disponible: $CANDIDATE"
+#
+#         # Actualizar .env con el puerto encontrado (solo si es escribible)
+#         if [ "$ENV_WRITABLE" = "1" ]; then
+#             sed -i "s/^PORT=.*/PORT=$CANDIDATE/" .env 2>/dev/null || true
+#         fi
+#
+#         # ANTES se reescribían aquí APP_URL y ALLOWED_ORIGINS a http://localhost:<puerto>, lo que
+#         # pisaba la URL real del despliegue en cada arranque. Esos valores se respetan.
+#
+#         if [ $offset -gt 0 ]; then
+#             echo "⚠️  Puerto $DESIRED_PORT ocupado. Usando $CANDIDATE en su lugar."
+#         fi
+#         break
+#     fi
+# done
+#
+# if [ $PORT_FOUND -eq 0 ]; then
+#     echo "❌ No se encontró puerto libre. Usando $DESIRED_PORT de todas formas."
+#     export PORT=$DESIRED_PORT
+# fi
+# ─────────────────────────────────────────────────────────────────────────────
 
 # 3. Auto-verificación de dependencias
 echo "🔍 Verificando dependencias..."

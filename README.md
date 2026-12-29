@@ -67,220 +67,78 @@ npm start
 
 ### 🐳 Instalación con Docker (Recomendada)
 
-Para una instalación completamente automática con Docker:
+Para una instalación con Docker (receta única, v12.44.858, auditoría 2026-12-28, B6/M12):
 
 ```bash
 # 1. Clonar repositorio
 git clone https://github.com/carlosh7/check.git
 cd check
 
-# 2. Construir y ejecutar
-docker-compose up --build
+# 2. Crear el .env (OBLIGATORIO: sin él el arranque falla) y rellenar los secretos
+cp .env.example .env
+
+# 3. Construir y ejecutar
+docker compose up -d --build
 ```
 
-El contenedor Docker hará todo automáticamente:
+El contenedor hará el resto automáticamente:
 - ✅ Construirá la imagen con todas las dependencias
-- ✅ Creará archivo `.env` si no existe
 - ✅ Inicializará la base de datos automáticamente
-- ✅ Iniciará el servidor en http://localhost:3000
+- ✅ Publicará la app SOLO en `127.0.0.1` del host, puerto 13000 por defecto (variable `HOST_PORT`; M12: nunca `3000:3000` abierto a todas las interfaces)
 
 **Primer acceso (seguro por defecto):**
-- **URL:** http://localhost:3000
+- **URL:** http://localhost:13000
 - La app detecta que no hay usuarios y muestra el **asistente de primer arranque**: creas ahí tu cuenta de administrador con contraseña fuerte (mínimo 10 caracteres, mayúscula, minúscula y número).
 - **No existen credenciales precargadas.** Las antiguas (`admin@check.com`/`admin123`) fueron retiradas en v12.44.802 y están prohibidas como contraseña nueva.
 - Alternativa headless: define `ADMIN_EMAIL` y `ADMIN_PASSWORD` en el entorno y el primer arranque creará ese admin sin wizard.
 
 Para más detalles, consulta [DOCKER_INSTALL.md](DOCKER_INSTALL.md).
 
-### 🚀 Auto-Deploy con Webhooks
+### 🚀 Despliegue
 
-Cada vez que hagas `git push` al repositorio, la app se redeploya sola en Portainer.
-Sigue estos pasos en orden. Si algo no entiendes, pregunta a tu administrador.
+Hay **una sola receta de despliegue** (v12.44.858, auditoría 2026-12-28, B6/M12):
 
----
-
-#### Paso 1: Revisa el archivo `.env`
-
-**¿Qué es `.env`?** Es un archivo de texto donde se guardan configuraciones secretas
-de la app (contraseñas, claves, URLs). Está en la carpeta raíz del proyecto.
-
-**¿Dónde está?** En la misma carpeta donde están los archivos `server.js` y `package.json`.
-Si ves archivos como `database.js`, `index.html`, `README.md`, el `.env` está ahí.
-
-**¿Cómo lo abro?**
-
-- **En Windows:**
-  1. Abre el explorador de archivos
-  2. Navega hasta la carpeta del proyecto
-  3. Busca un archivo llamado `.env` (arranca con un punto)
-     - Si no lo ves: haz clic en **Ver** (arriba) → marca la casilla **Elementos ocultos**
-  4. Haz clic derecho sobre el archivo `.env` → **Abrir con** → **Bloc de notas**
-
-- **En Linux o Mac:**
-  1. Abre la terminal
-  2. Escribe el siguiente comando y presiona Enter:
-     ```bash
-     nano .env
-     ```
-
-**¿Qué busco adentro?** Dentro del archivo busca una línea que diga:
-
-```
-DEPLOY_WEBHOOK_SECRET=...
-```
-
-Si ves esa línea, el secreto ya está generado. **No lo modifiques.**
-Más abajo también verás:
-
-```
-# PORTAINER_WEBHOOK_URL=https://...
-```
-
-Esa línea empieza con `#` (está "comentada", la app no la lee). La vamos a activar en el Paso 3.
-
----
-
-#### Paso 2: Activa el webhook en Portainer
-
-**¿Qué es Portainer?** Es una aplicación web que administra los contenedores de tu servidor.
-Normalmente se accede desde el navegador escribiendo una dirección como `https://tuservidor:9443`
-(tu administrador te dará la dirección exacta).
-
-1. Abre tu navegador (Chrome, Edge, Firefox, etc.)
-2. Escribe la dirección de Portainer en la barra de direcciones (pregunta a tu administrador)
-3. Inicia sesión con usuario y contraseña (si no los tienes, pídelos)
-4. En el menú de la izquierda, haz clic en **Stacks**
-5. Busca en la lista el stack de esta app (pregunta el nombre a tu administrador)
-6. Haz clic en el nombre del stack para ver sus detalles
-7. Desplázate hacia abajo con la rueda del mouse hasta ver una sección que dice **Webhook**
-8. Haz clic en el botón **Enable**
-9. Aparecerá una URL larga parecida a esta:
-   ```
-   https://tuservidor:9443/api/stacks/webhooks/abc123-456-def-789
-   ```
-10. **Copia esa URL completa** (la necesitas en el siguiente paso)
-    - Selecciona toda la URL con el mouse
-    - Presiona Ctrl+C (o clic derecho → Copiar)
-
----
-
-#### Paso 3: Agrega la URL de Portainer al `.env`
-
-1. Vuelve a abrir el archivo `.env` (igual que en el Paso 1)
-2. Busca la línea que empieza con `# PORTAINER_WEBHOOK_URL=`
-3. Borra el símbolo `#` (almohadilla) del inicio de esa línea
-   - Así: `# PORTAINER_WEBHOOK_URL=https://...` → `PORTAINER_WEBHOOK_URL=https://...`
-4. Reemplaza la URL de ejemplo con la URL que copiaste en el Paso 2
-   - Borra `https://tuservidor:9443/api/stacks/webhooks/ID_WEBHOOK` y pega la tuya (Ctrl+V)
-5. Guarda los cambios:
-   - **Bloc de notas:** Ctrl+G (o Archivo → Guardar)
-   - **nano:** Ctrl+O, luego Enter, luego Ctrl+X para salir
-6. Debe verse así (con tu URL real):
-   ```
-   PORTAINER_WEBHOOK_URL=https://tuservidor:9443/api/stacks/webhooks/abc123-456-def-789
-   ```
-
----
-
-#### Paso 4: Configura el webhook en GitHub
-
-GitHub necesita saber a qué dirección avisar cuando hagas push. Vamos a decírselo.
-
-1. Abre tu navegador y ve a tu repositorio en GitHub (`https://github.com/tu-usuario/tu-repositorio`)
-2. Haz clic en la pestaña **Settings** (arriba a la derecha, al lado de "Insights")
-3. En el menú de la izquierda, haz clic en **Webhooks** (está en la sección "Code and automation")
-4. Haz clic en el botón verde **Add webhook**
-5. Completa el formulario con estos datos:
-
-   | Campo | Qué poner |
-   |-------|-----------|
-   | **Payload URL** | `https://tudominio.com/api/deploy/webhook` (reemplaza `tudominio.com` con la URL real de tu app) |
-   | **Content type** | Selecciona `application/json` |
-   | **Secret** | Copia el valor de `DEPLOY_WEBHOOK_SECRET` que está en tu `.env` (el texto largo después del `=`) |
-   | **SSL verification** | Deja marcado "Enable SSL verification" |
-   | **Which events** | Selecciona **"Just the push event"** (la segunda opción) |
-   | **Active** | Debe estar marcado (lo está por defecto) |
-
-   > ⚠️ **Importante:** El "Secret" debe ser **exactamente igual** al que está en tu `.env`.
-   > Abre el `.env`, selecciona el texto después del `=` en la línea `DEPLOY_WEBHOOK_SECRET=...`,
-   > cópialo (Ctrl+C) y pégalo en el campo "Secret" de GitHub (Ctrl+V).
-
-6. Haz clic en el botón verde **Add webhook** (al final del formulario)
-
----
-
-#### Paso 5: Prueba que funciona
-
-Vamos a simular un cambio y verificar que todo el proceso funcione.
-
-1. Abre el archivo `README.md` (este mismo archivo) con un editor de texto
-2. Agrega un espacio o una línea en blanco al final (no importa qué cambio, solo queremos activar el proceso)
-3. Guarda el archivo
-4. Abre la terminal (o símbolo del sistema en Windows)
-5. Navega hasta la carpeta del proyecto escribiendo:
-   ```bash
-   cd ruta/del/proyecto
-   ```
-   (reemplaza `ruta/del/proyecto` con la ubicación real de tu proyecto)
-6. Ejecuta estos comandos uno por uno:
-   ```bash
-   git add .
-   git commit -m "prueba auto-deploy"
-   git push
-   ```
-7. Ve a GitHub: **Settings** → **Webhooks** → haz clic en el webhook que creaste
-8. Deberías ver un **checkmark verde (✅)** en la lista de entregas (Recent Deliveries)
-9. En Portainer, abre el stack de la app y verás que se está redeployando solo
-10. Espera unos segundos (30-60) y la app estará actualizada con tus cambios
-
----
-
-#### Paso 6: Revisa los logs si algo falla
-
-Si el auto-deploy no funciona, revisa el historial de intentos:
-
-1. Abre la terminal
-2. Ejecuta:
-   ```bash
-   curl https://tudominio.com/api/deploy/logs
-   ```
-   (reemplaza `tudominio.com` con tu dominio real)
-
-Esto mostrará una lista con cada intento de deploy. Cada intento tiene un estado:
-
-| Estado | Significado |
-|--------|-------------|
-| `received` | Llegó el aviso, se está procesando |
-| `skipped` | El push no fue a la rama principal (main/master) |
-| `deploying` | Se llamó a Portainer correctamente |
-| `error` | Algo falló (revisa el mensaje de error) |
-
----
-
-**Resumen final:** Una vez seguidos estos 6 pasos, tu flujo diario será solo:
-```bash
-git add .
-git commit -m "descripción del cambio"
-git push
-```
-
-Y la app se actualiza sola. Ya no necesitas abrir Portainer para redeployar.
+- **Plantilla única:** el `docker-compose.yml` de la raíz del repositorio, fiel en forma
+  al de producción (`/opt/check/docker-compose.yml` del servidor): el puerto solo se
+  publica en `127.0.0.1` (default del host: 13000), mismos volúmenes, mismo usuario
+  (`10001:10001`), healthcheck a `/api/health` y límites 1G / 1 CPU. Los secretos van en
+  el `.env` (obligatorio, se copia de `.env.example`), nunca dentro del YAML.
+- **Publicación del día a día:** `scripts/qa/deploy.sh` — respalda código y bases en el
+  servidor, copia solo los archivos que cambiaron, compara huellas y reinicia el
+  contenedor esperando a que esté sano.
+- **Documento único de la receta** (arranque, ciclo de trabajo y reconstrucción de la
+  imagen): [WORKFLOW.md](WORKFLOW.md).
+- Las antiguas plantillas de Portainer (`portainer-stack.yml`, `portainer-stack-v2.yml`)
+  y `nginx-stack.yml` **están retiradas**: quedan como referencia histórica en
+  `docs/legacy/deploys/` y no deben usarse (publicaban `3000:3000` a todas las
+  interfaces y usaban volúmenes y mecanismo distintos a producción).
+- El endpoint de auto-deploy con webhook (`/api/deploy/webhook`) sigue existiendo en la
+  aplicación, pero su flujo original (redeploy del stack de Portainer al llegar un push
+  de GitHub) pertenecía a la receta retirada; hoy el despliegue oficial es
+  `scripts/qa/deploy.sh`. La guía del endpoint está en
+  [docs/user/07-administracion/08-auto-deploy.md](docs/user/07-administracion/08-auto-deploy.md).
 
 ### Acceso
 
-Abre tu navegador en: `http://localhost:3000`
+Abre tu navegador en: `http://localhost:13000` (puerto del host por defecto de la plantilla única; cámbialo con `HOST_PORT` en el `.env`)
 
 ## 🔐 Seguridad
 
 ### Configuración de Variables de Entorno
 
-Crea un archivo `.env` basado en `.env.example`:
+Crea un archivo `.env` basado en `.env.example` (obligatorio para el despliegue con
+Docker; sin `.env` el arranque falla):
 
 ```env
+HOST_PORT=13000
 PORT=3000
 JWT_SECRET=genera_una_clave_unica
-ALLOWED_ORIGINS=http://localhost:3000
+ALLOWED_ORIGINS=http://localhost:13000
 ```
+
+`PORT` es el puerto INTERNO del contenedor (lo fija la plantilla en 3000, como
+producción); `HOST_PORT` es el que se abre en el host, solo en `127.0.0.1`.
+`ALLOWED_ORIGINS` debe incluir la URL con la que abres la app en el navegador.
 
 ### Credenciales de Administrador
 
@@ -336,8 +194,8 @@ npm install
 ### Error de puerto en uso
 **Solución:**
 ```bash
-# Cambia el puerto en .env
-PORT=3001
+# Cambia el puerto del HOST en .env (solo escucha en 127.0.0.1; el interno PORT=3000 lo fija la plantilla)
+HOST_PORT=13001
 ```
 
 ### Problemas con la base de datos

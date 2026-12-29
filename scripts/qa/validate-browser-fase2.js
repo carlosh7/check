@@ -229,9 +229,12 @@ async function irAUsuarios() {
         // Errores de consola. Quedan fuera los ajenos a esta versión (estilos en línea de sweetalert2 desde CDN y el
         // contador de Cloudflare): se resuelven en la Fase 3, al alojar la librería.
         // También queda fuera el 400 de /api/signup que el propio guion provoca en A5 (desafío mal resuelto a propósito).
-        const externos = /favicon|ERR_BLOCKED_BY_CLIENT|net::ERR_|sourcemap|Applying inline style violates|cloudflareinsights|Executing inline script violates|cdn-cgi|beacon|status of 400 \([^)]*\) @ \/api\/signup:/i;
+        // v12.44.858: en producción la URL del aviso es absoluta (https://…/api/signup) y el texto cambia; el patrón
+        // acepta ambas formas. El aviso de estilos en línea de sweetalert2 YA NO queda fuera: con la librería
+        // auto-alojada no debe aparecer, y si reaparece es un error propio.
+        const externos = /favicon|ERR_BLOCKED_BY_CLIENT|net::ERR_|sourcemap|cloudflareinsights|Executing inline script violates|cdn-cgi|beacon|status of 400 \([^)]*\)[^|]*\/api\/signup[:?]/i;
         const propios = errors.filter(x => !externos.test(x));
-        check(propios.length === 0, 'D1. consola del navegador sin errores de la aplicación (quedan fuera los avisos de estilo de sweetalert2 y el contador de Cloudflare)', errors.length ? '(' + errors.length + ' avisos en total, ' + propios.length + ' propios)' : '');
+        check(propios.length === 0, 'D1. consola del navegador sin errores de la aplicación (queda fuera el 400 de /api/signup que la propia prueba provoca y el contador de Cloudflare)', errors.length ? '(' + errors.length + ' avisos en total, ' + propios.length + ' propios)' : '');
         if (propios.length) console.log(propios.slice(0, 8).join('\n'));
     } catch (e) {
         ko('guion interrumpido', String((e && e.message) || e).slice(0, 300));

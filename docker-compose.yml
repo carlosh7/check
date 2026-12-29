@@ -1,35 +1,65 @@
-# PLANTILLA DE DESARROLLO LOCAL. El compose de PRODUCCIÓN es distinto (puerto, URLs, NODE_ENV,
-# .env obligatorio) y vive solo en el servidor. NUNCA copiar este archivo encima del
-# docker-compose.yml de producción: arrancaría en modo desarrollo y con otro puerto.
+# PLANTILLA ÚNICA DE DESPLIEGUE — v12.44.858 (auditoría 2026-12-28, B6/M12)
+#
+# POR QUÉ (B6): antes había tres recetas de despliegue distintas en el repo
+# (docker-compose.yml de desarrollo + portainer-stack.yml / portainer-stack-v2.yml /
+# nginx-stack.yml). Las alternativas se retiraron a docs/legacy/deploys/ y esta es la
+# única: misma FORMA que el docker-compose.yml real de producción del servidor
+# (/opt/check/docker-compose.yml) — mismo puerto publicado solo en 127.0.0.1 (M12),
+# mismos volúmenes, mismo usuario, mismo healthcheck y mismos límites. Sin secretos
+# dentro: la configuración vive en el archivo .env (véase .env.example).
+#
+# M12: el puerto NO se publica a todas las interfaces (antes "3000:3000"). Solo escucha
+# en 127.0.0.1 del host y el proxy nginx-proxy-manager del mismo servidor es quien lo
+# publica a internet.
+#
+# Diferencias permitidas frente a producción (por variables, no por recetas):
+#   - HOST_PORT: puerto del HOST. Default 13000 (igual que producción). En local se
+#     puede cambiar en el .env (p. ej. HOST_PORT=3000).
+#   - NODE_ENV: default production (igual que producción). En local, poner
+#     NODE_ENV=development en el .env si se quiere modo desarrollo.
+#   - ALLOWED_ORIGINS / APP_URL: defaults de localhost:13000; en producción los define
+#     el .env del servidor con el dominio real.
+#
+# Receta completa (arranque, .env, reconstrucción de imagen): ver WORKFLOW.md.
+# El .env es OBLIGATORIO (como en producción): si no existe, copiar .env.example.
 version: '3.8'
 
 services:
   check-app:
     build: .
+    # v12.44.858 (auditoría 2026-12-28, B6): nombre fijo, igual que en producción. Los guiones de
+    # despliegue y verificación (scripts/qa/deploy.sh) reinician e inspeccionan `check-app`.
+    container_name: check-app
     # v12.44.847 (auditoría 2026-11-25, I2): la app no corre como root. Requisito previo, una sola vez en el host:
     #   chown -R 10001:10001 <directorio montado como /usr/src/app/persistence>
     user: "10001:10001"
     working_dir: /usr/src/app
+    # v12.44.858 (auditoría 2026-12-28, M12): publicación SOLO en 127.0.0.1 (default 13000
+    # en el host, como producción); antes quedaba a la escucha en todas las interfaces.
     ports:
-      - "${PORT:-3000}:${PORT:-3000}"
+      - "127.0.0.1:${HOST_PORT:-13000}:3000"
     volumes:
       - ./data:/usr/src/app/persistence
       - .:/usr/src/app
       - node_modules:/usr/src/app/node_modules
+    # v12.44.858 (auditoría 2026-12-28, B6): forma de producción — el .env es obligatorio.
+    # Antes (modo desarrollo) era opcional (required:false) y la app podía arrancar sin secretos.
     env_file:
-      - path: .env
-        required: false
+      - .env
     environment:
-      - NODE_ENV=development
+      # Default producción para que esta plantilla sea copiable 1:1 al servidor; en local
+      # se pone NODE_ENV=development en el .env si se quiere otro modo.
+      - NODE_ENV=${NODE_ENV:-production}
       # HOME escribible para el usuario sin entrada en /etc/passwd
       - HOME=/tmp
-      - PORT=${PORT:-3000}
+      # Puerto INTERNO del contenedor: fijo a 3000 como producción (el del host es HOST_PORT).
+      - PORT=3000
       - DATA_PATH=${DATA_PATH:-/usr/src/app/persistence}
-      - ALLOWED_ORIGINS=http://localhost:${PORT:-3000}
-      - APP_URL=http://localhost:${PORT:-3000}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:13000}
+      - APP_URL=${APP_URL:-http://localhost:13000}
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "node -e \"require('http').get('http://localhost:${PORT:-3000}/api/health', (r) => { process.exit(r.statusCode === 200 ? 0 : 1) }).on('error', () => process.exit(1))\""]
+      test: ["CMD-SHELL", "node -e \"require('http').get('http://localhost:3000/api/health', (r) => { process.exit(r.statusCode === 200 ? 0 : 1) }).on('error', () => process.exit(1))\""]
       interval: 30s
       timeout: 5s
       start_period: 30s

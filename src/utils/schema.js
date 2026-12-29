@@ -309,6 +309,10 @@ function initSchema(db) {
     )`);
     try { db.exec("CREATE INDEX IF NOT EXISTS idx_sessions_event ON sessions(event_id)"); } catch (_) {}
     try { db.exec("ALTER TABLE sessions ADD COLUMN layout_id TEXT"); } catch (_) {}
+    // v12.44.858 (auditoría 2026-12-28, A23): `stream_url` solo la añadía el esquema de las bases de
+    // evento (database-manager.js). En una base general creada desde cero faltaba, y crear o editar una
+    // sesión de un evento sin base propia respondía 500 («no such column: stream_url»).
+    try { db.exec("ALTER TABLE sessions ADD COLUMN stream_url TEXT"); } catch (_) {}
     
     // Tabla de registro de invitados a sesiones
     db.exec(`CREATE TABLE IF NOT EXISTS session_guests (

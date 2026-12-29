@@ -1,0 +1,205 @@
+/**
+ * Fase 3 — servidor REAL en un proceso aparte (auditoría 2026-12-28, v12.44.858): librerías
+ * auto-alojadas (M6) y política de contenido ajustada.
+ *
+ * server.js no exporta la app; aquí se arranca tal como corre en producción (`node server.js`) con
+ * una base temporal y se le hacen peticiones HTTP de verdad. Así se comprueba el montaje de
+ * /vendor y las cabeceras que emite, no una reconstrucción del servidor.
+ */
+// Las esperas de este archivo son secuenciales a propósito (se sondea al servidor hasta que responde)
+// y `salio` cambia desde el evento 'exit' del proceso hijo.
+/* eslint-disable no-await-in-loop, no-unmodified-loop-condition */
+const path = require('path');
+const os = require('os');
+const fs = require('fs');
+const net = require('net');
+const crypto = require('crypto');
+const { spawn } = require('child_process');
+
+const ROOT = path.join(__dirname, '..');
+
+function puertoLibre() {
+    return new Promise(function(res, rej) {
+        const s = net.createServer();
+        s.once('error', rej);
+        s.listen(0, '127.0.0.1', function() { const p = s.address().port; s.close(function() { res(p); }); });
+    });
+}
+
+describe('Fase 3 — servidor real: librerías auto-alojadas y política de contenido', function() {
+    let hijo = null;
+    let dir = '';
+    let base = '';
+    let salio = null;
+    let salida = '';
+
+    beforeAll(async function() {
+        dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-f3-srv-'));
+        const puerto = await puertoLibre();
+        const env = Object.assign({}, process.env, {
+            NODE_ENV: 'test',
+            DATA_PATH: dir,
+            PORT: String(puerto),
+            JWT_SECRET: crypto.randomBytes(32).toString('hex'),
+            ENCRYPTION_KEY: crypto.randomBytes(32).toString('hex')
+        });
+        delete env.REDIS_URL;
+        hijo = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
+        salida = '';
+        hijo.stdout.on('data', function(d) { salida += String(d); });
+        hijo.stderr.on('data', function(d) { salida += String(d); });
+        hijo.on('exit', function(code) { salio = code; });
+        // Sin REDIS_HOST el servidor NO debe conectarse a ningún Redis (A24): se le quita por si el
+        // entorno del equipo la tuviera. (En este equipo hay un Redis de otro proyecto en localhost.)
+        delete env.REDIS_HOST;
+        delete env.REDIS_URL;
+        // El servidor dice en su registro la URL real donde escuchó (el puerto puede cambiar fuera de un contenedor).
+        const t0 = Date.now();
+        while (Date.now() - t0 < 60000) {
+            const m = salida.match(/URL: http:\/\/localhost:(\d+)/);
+            if (m) { base = 'http://127.0.0.1:' + m[1]; break; }
+            if (salio !== null) break;
+            await new Promise(function(r) { setTimeout(r, 250); });
+        }
+        if (!base) throw new Error('el servidor no llegó a arrancar. Salida:\n' + salida.slice(-1200));
+        // y espera a que responda
+        for (let i = 0; i < 60; i++) {
+            try { const r = await fetch(base + '/api/health', { signal: AbortSignal.timeout(3000) }); if (r.ok) return; } catch (e) {}
+            await new Promise(function(r) { setTimeout(r, 500); });
+        }
+        throw new Error('el servidor no respondió /api/health a tiempo. Salida:\n' + salida.slice(-1200));
+    }, 90000);
+
+    afterAll(async function() {
+        if (hijo && salio === null) {
+            hijo.kill('SIGTERM');
+            const t0 = Date.now();
+            while (salio === null && Date.now() - t0 < 15000) await new Promise(function(r) { setTimeout(r, 200); });
+            if (salio === null) hijo.kill('SIGKILL');
+        }
+        try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {}
+    });
+
+    function csp() {
+        const reglas = {};
+        return fetch(base + '/', { signal: AbortSignal.timeout(8000) }).then(function(r) {
+            const c = r.headers.get('content-security-policy') || '';
+            c.split(';').forEach(function(d) {
+                const p = d.trim().split(/\s+/);
+                if (p[0]) reglas[p[0]] = p.slice(1);
+            });
+            return reglas;
+        });
+    }
+
+    test('M6-1 el servidor real sirve SweetAlert2, jsPDF y autoTable desde /vendor', async function() {
+        for (const f of ['sweetalert2/11.14.5/sweetalert2.min.js', 'sweetalert2/11.14.5/sweetalert2.min.css',
+                         'jspdf/2.5.2/jspdf.umd.min.js', 'jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js']) {
+            const r = await fetch(base + '/vendor/' + f + '?v=12.44.857', { signal: AbortSignal.timeout(8000) });
+            expect([f, r.status]).toEqual([f, 200]);
+            expect(r.headers.get('content-type') || '').toMatch(/(java|ecma)script|text\/css/);
+            expect(r.headers.get('cache-control') || '').toMatch(/max-age/);
+        }
+    });
+
+    test('M6-2 las licencias de esas librerías viajan con ellas', async function() {
+        for (const f of ['sweetalert2/11.14.5/LICENSE.md', 'jspdf/2.5.2/LICENSE', 'jspdf-autotable/3.8.2/LICENSE.txt']) {
+            const r = await fetch(base + '/vendor/' + f, { signal: AbortSignal.timeout(8000) });
+            expect([f, r.status]).toEqual([f, 200]);
+            expect(await r.text()).toMatch(/MIT|Permission is hereby granted/i);
+        }
+    });
+
+    test('M6-3 /vendor no lista su contenido, no sirve archivos ocultos y los que no existen dan 404', async function() {
+        for (const u of ['/vendor/noexiste.min.js', '/vendor/sweetalert2/11.14.5/noexiste.js', '/vendor/.env', '/vendor/.git/config']) {
+            const r = await fetch(base + u, { signal: AbortSignal.timeout(8000), redirect: 'manual' });
+            expect([u, r.status]).toEqual([u, 404]);
+        }
+        // Un directorio sin nombre de archivo nunca es un listado: el servidor responde con la página
+        // principal (igual que en cualquier otra ruta de página, y sin caché) o con 404. Un listado de
+        // directorio se reconoce por su cabecera «Index of» o por enlaces directos a los archivos.
+        for (const u of ['/vendor/', '/vendor/sweetalert2/', '/vendor/sweetalert2/11.14.5/']) {
+            const r = await fetch(base + u, { signal: AbortSignal.timeout(8000), redirect: 'manual' });
+            expect([u, [200, 404].includes(r.status)]).toEqual([u, true]);
+            const cuerpo = await r.text();
+            expect(cuerpo).not.toMatch(/Index of|<a href="[^"]*(LICENSE|sweetalert2\.min\.css)/);
+            if (r.status === 200) {
+                expect(r.headers.get('content-type') || '').toMatch(/text\/html/);
+                expect(r.headers.get('cache-control') || '').toMatch(/no-store/);
+            }
+        }
+    });
+
+    test('M6-4 la política de contenido no ofrece orígenes que ya no se usan', async function() {
+        const r = await csp();
+        expect(r['font-src'] || []).not.toContain('https://cdn.jsdelivr.net');
+        expect(r['script-src'] || []).not.toContain('https://fonts.googleapis.com');
+        expect(r['script-src'] || []).toContain("'self'");
+        // Lo que todavía se carga de jsdelivr sigue permitido (páginas públicas: mapas, códigos QR, Quill)
+        expect(r['script-src'] || []).toContain('https://cdn.jsdelivr.net');
+        expect(r['style-src'] || []).toContain('https://cdn.jsdelivr.net');
+        expect(r['font-src'] || []).toContain('https://fonts.gstatic.com');
+    });
+
+    test('M6-5 salud y versión del servidor real', async function() {
+        const h = await (await fetch(base + '/api/health', { signal: AbortSignal.timeout(8000) })).json();
+        expect(h.status).toBe('ok');
+        const v = await (await fetch(base + '/api/app-version', { signal: AbortSignal.timeout(8000) })).json();
+        expect(v.version).toBe(require(path.join(ROOT, 'package.json')).version);
+    });
+
+    test('A24 sin REDIS_HOST configurado el servidor no se conecta a ningún Redis (ni aunque haya uno en localhost)', function() {
+        // .env.example promete «si no se configura, usa NodeCache en memoria». Antes se intentaba
+        // localhost:6379 por si acaso y en un equipo con Redis de otro proyecto la app lo usaba de caché.
+        expect(salida).not.toMatch(/\[Redis\] Connected|Cache: Using Redis/);
+        expect(salida).toMatch(/sin REDIS_HOST, se usa la caché en memoria/);
+    });
+
+    test('A24-b el servidor arrancado de verdad sí enciende el planificador de respaldos automáticos', function() {
+        // Se movió dentro del bloque de arranque (cargar el archivo ya no crea respaldos). Aquí el
+        // servidor corre de verdad, así que el planificador debe estar encendido igual que siempre.
+        expect(salida).toMatch(/Backup Scheduler inicializado/);
+    });
+
+    test('A25-1 el kiosco y el registro público se sirven en sus direcciones reales', async function() {
+        const h = { Accept: 'text/html,application/xhtml+xml' };
+        const kiosco = await fetch(base + '/html/pages/kiosk.html?eid=x&kt=y', { headers: h, signal: AbortSignal.timeout(8000) });
+        expect(kiosco.status).toBe(200);
+        expect(await kiosco.text()).toMatch(/<title>Kiosko/i);
+        const registro = await fetch(base + '/registro.html?event=x', { headers: h, signal: AbortSignal.timeout(8000) });
+        expect(registro.status).toBe(200);
+        expect(await registro.text()).toMatch(/<title>Registro/i);
+    });
+
+    test('A25-2 ningún enlace que el panel construye lleva a la pantalla de acceso', async function() {
+        // El servidor responde la pantalla de acceso a cualquier dirección de página que no existe.
+        // El enlace del kiosco (`/kiosk.html?event=…`) y el del QR de registro (`/register.html?…`)
+        // apuntaban a direcciones que no existen desde que las páginas viven en public/html/pages/.
+        // Se toman TODOS los enlaces que app.js arma con window.location.origin y se piden al servidor real.
+        // (QA_APPJS permite repetir la prueba contra otra copia del archivo, p. ej. la anterior.)
+        const fuente = fs.readFileSync(process.env.QA_APPJS || path.join(ROOT, 'public/js/app.js'), 'utf8');
+        const enlaces = Array.from(fuente.matchAll(/\$\{window\.location\.origin\}([^\s`"']*?)(?=[`"'\s])/g)).map(function(m) { return m[1]; });
+        expect(enlaces.length).toBeGreaterThanOrEqual(4);
+        const h = { Accept: 'text/html,application/xhtml+xml' };
+        const rotos = [];
+        for (const e of enlaces) {
+            const url = e.replace(/\$\{[^}]*\}/g, 'x').split('?')[0];
+            if (url === '/' || url === '/index.html') continue;
+            const r = await fetch(base + url, { headers: h, signal: AbortSignal.timeout(8000) });
+            const cuerpo = await r.text();
+            // La pantalla de acceso es la única que trae el botón «Ingresar»
+            if (r.status !== 200 || /id="login-btn"/.test(cuerpo)) rotos.push(url + ' → ' + r.status);
+        }
+        expect(rotos).toEqual([]);
+    });
+
+    test('A25-3 el enlace del kiosco usa la dirección real y el parámetro que lee la página (eid)', function() {
+        // Se miran los enlaces completos (con el origen delante), no cualquier mención: los comentarios
+        // del código explican cómo era el enlace viejo y también lo nombran.
+        const fuente = fs.readFileSync(path.join(ROOT, 'public/js/app.js'), 'utf8');
+        const enlaces = Array.from(fuente.matchAll(/\$\{window\.location\.origin\}([^\s`"']*?)(?=[`"'\s])/g)).map(function(m) { return m[1]; });
+        expect(enlaces).toContain('/html/pages/kiosk.html?eid=${eventId}&kt=${token}');
+        expect(enlaces).toContain('/registro.html?event=${this.state.event.id}');
+        expect(enlaces.filter(function(e) { return /^\/(kiosk|register)\.html/.test(e); })).toEqual([]);
+    });
+}, 120000);

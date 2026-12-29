@@ -177,7 +177,11 @@ La version actual esta en `package.json` campo `version` (formato: X.Y.Z)
 | `app-shell.html` | Texto version visible | `Check Pro v12.16.8` |
 | `index.html` | `v=X.Y.Z` en CSS / texto version | `v=12.16.8` |
 
-**NOTA:** `portainer-stack.yml` se modifica solo cuando hay necesidades especificas del stack.
+**NOTA (v12.44.858, auditoria 2026-12-28, B6/M12):** la plantilla unica de despliegue es `docker-compose.yml`
+(misma forma que la de produccion: puerto publicado solo en `127.0.0.1`, usuario 10001, healthcheck, limites;
+secretos por `.env`, nunca en el YAML). Se modifica solo cuando hay necesidades especificas del stack.
+Las antiguas `portainer-stack*.yml` y `nginx-stack.yml` estan retiradas en `docs/legacy/deploys/` (no usarlas);
+la receta completa vive en `WORKFLOW.md`.
 
 **SIN este version bump, el navegador usa cache y NO ve los cambios.**
 

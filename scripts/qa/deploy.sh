@@ -1,7 +1,11 @@
 #!/bin/bash
 # deploy.sh — ciclo de despliegue a producción de Check (Contabo).
-# Uso: scripts/qa/deploy.sh <versión-origen> <versión-destino> [--dry-run]
+# Uso: scripts/qa/deploy.sh <versión-origen> <versión-destino> [--dry-run] [--sin-reiniciar]
 #   --dry-run: solo lista los archivos y pasa la compuerta local; no toca el servidor
+#   --sin-reiniciar: hace los pasos 1 a 4 y NO reinicia el contenedor. Se usa cuando cambian
+#     package.json / package-lock.json / Dockerfile: después hay que reconstruir la imagen con
+#     scripts/qa/rebuild-image.sh (copiar y reiniciar no basta: el volumen node_modules tapa el de
+#     la imagen).
 #   1) respalda en el servidor el código que se va a pisar (~/check-backups/v<dest>-<ts>)
 #   2) respalda las bases de datos (dentro del contenedor)
 #   3) copia SOLO los archivos que cambiaron entre los dos tags (nunca docker-compose.yml)
@@ -9,6 +13,14 @@
 #   5) reinicia el contenedor y espera a que esté sano y sirva la versión nueva
 set -euo pipefail
 FROM=$1; TO=$2
+DRY=0; SINREINICIAR=0
+for arg in "${@:3}"; do
+  case "$arg" in
+    --dry-run) DRY=1 ;;
+    --sin-reiniciar) SINREINICIAR=1 ;;
+    *) echo "opción desconocida: $arg"; exit 2 ;;
+  esac
+done
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 TOOLS=$(cd "$(dirname "$0")" && pwd)
 TS=$(date +%Y%m%d-%H%M%S)
@@ -16,7 +28,10 @@ LIST=$(mktemp)
 cd "$REPO"
 # destino: una etiqueta (vX.Y.Z) o HEAD (lo último confirmado en la rama)
 DST="v$TO"; [ "$TO" = "HEAD" ] && DST="HEAD"
-EXCL=(-- . ':!docs' ':!tests' ':!docker-compose.yml' ':!portainer-stack*.yml' ':!nginx-stack.yml' ':!*.md' ':!package-lock.json' ':!scripts/qa' ':!.gitignore')
+# v12.44.858 (auditoría 2026-12-28, M5): package-lock.json YA se copia — es el candado de versiones
+# con el que se reconstruye la imagen en el servidor (docker compose build lee el del directorio).
+# Las plantillas retiradas (portainer-stack*.yml, nginx-stack.yml) viven en docs/ desde la v12.44.858.
+EXCL=(-- . ':!docs' ':!tests' ':!docker-compose.yml' ':!*.md' ':!scripts/qa' ':!.gitignore')
 git diff --name-only "v$FROM" "$DST" "${EXCL[@]}" > "$LIST"
 # los archivos borrados no se copian; los que ya no existen localmente se retiran de la lista
 grep -vFf <(git diff --name-only --diff-filter=D "v$FROM" "$DST" 2>/dev/null || true) "$LIST" > "$LIST.keep" || true
@@ -45,7 +60,7 @@ echo "$LOAD" | grep -q "GATE_OK" || { echo "   ✗ la carga de routers no llegó
 [ "$GATE" -eq 0 ] || { echo "ABORTO: la compuerta local falló; nada se copió al servidor."; rm -f "$LIST" "$LIST.keep"; exit 1; }
 
 # Ensayo (tercer argumento --dry-run): lista los archivos y pasa la compuerta local, pero NO toca el servidor.
-if [ "${3:-}" = "--dry-run" ]; then
+if [ "$DRY" = "1" ]; then
     echo "✓ ensayo (v$FROM → $DST): lista y compuerta locales correctas; no se tocó el servidor."
     rm -f "$LIST" "$LIST.keep"; exit 0
 fi
@@ -69,6 +84,12 @@ while IFS= read -r f; do
 done < "$LIST.keep"
 echo "   archivos con huella distinta: $BAD"
 [ "$BAD" -eq 0 ] || { echo "ABORTO antes de reiniciar: hay archivos que no coinciden."; exit 1; }
+
+if [ "$SINREINICIAR" = "1" ]; then
+    echo "✓ archivos copiados y verificados en el servidor (v$TO); el contenedor NO se reinició."
+    echo "  Siguiente paso: scripts/qa/rebuild-image.sh $TO   (reconstruye la imagen, renueva node_modules y recrea el contenedor)"
+    rm -f "$LIST" "$LIST.keep"; exit 0
+fi
 
 echo "▸ 5) reinicio del contenedor"
 ssh -o BatchMode=yes contabo 'sudo -n docker restart check-app >/dev/null && for i in $(seq 1 40); do S=$(sudo -n docker inspect -f "{{.State.Health.Status}}" check-app 2>/dev/null); [ "$S" = "healthy" ] && { echo "   contenedor sano a los ~$((i*3)) s"; break; }; sleep 3; done; sudo -n docker inspect -f "   estado={{.State.Status}} salud={{.State.Health.Status}} usuario={{.Config.User}}" check-app; echo "   errores de arranque en la bitácora:"; sudo -n docker logs --since 90s check-app 2>&1 | grep -ciE "error|uncaught|fatal" | sed "s/^/      líneas con error: /"'

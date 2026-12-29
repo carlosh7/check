@@ -94,3 +94,6 @@ scripts/qa/.seed.json
 scripts/qa/shots/
 scripts/qa/results-*.txt
 scripts/qa/_gate.mjs
+
+# v12.44.858: semillas de datos de prueba de los guiones (credenciales locales de QA)
+scripts/qa/.seed-*.json

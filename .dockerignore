@@ -15,8 +15,9 @@ npm-debug.log*
 .DS_Store
 docker-compose.yml
 docker-compose.override.yml
-portainer-stack.yml
-nginx-stack.yml
+# v12.44.858 (auditoría 2026-12-28, B6/M12): las plantillas alternativas de despliegue
+# (portainer-stack.yml, portainer-stack-v2.yml, nginx-stack.yml) se retiraron a
+# docs/legacy/deploys/, que ya queda fuera de la imagen por la entrada docs/ de arriba.
 Makefile
 eslint.config.js
 install.sh
@@ -25,4 +26,11 @@ coverage/
 .zcode/
 .agent/
 .gemini/
-portainer-stack-v2.yml
+# v12.44.858 (auditoría 2026-12-28, M6): los *.md de arriba no deben excluir el vendor
+# auto-alojado — su README de procedencia y las LICENCIAS .md deben viajar en la imagen.
+!public/vendor/README.md
+!public/vendor/**/LICENSE.md
+
+# v12.44.858 (auditoría 2026-12-28, M5): los guiones de verificación (con credenciales de prueba locales
+# y capturas) no entran en la imagen; solo se usa scripts/bootstrap-env.js, copiado aparte en la receta.
+scripts/qa

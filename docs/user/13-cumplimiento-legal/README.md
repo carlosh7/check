@@ -45,10 +45,16 @@ kiosco va protegido con una **clave propia de cada evento** que viaja dentro del
 
 1. Abre el evento → **Configuración del Evento** → pestaña **Ajustes**.
 2. Bajo el enlace de registro está la tarjeta **"Kiosco de auto-registro"**, con el
-   enlace ya preparado: `…/kiosk.html?event=<ID>&kt=<CLAVE>`.
+   enlace ya preparado: `…/html/pages/kiosk.html?eid=<ID>&kt=<CLAVE>`.
 3. Pulsa el botón de **copiar** y pégalo en el navegador de la tablet. La tablet
    recuerda la clave; no hace falta volver a pegarla.
 4. El botón de **abrir** levanta el kiosco en otra pestaña para probarlo.
+
+> **Novedad de la versión 12.44.858.** El enlace de esa tarjeta estaba roto: apuntaba a
+> `…/kiosk.html?event=…`, una dirección que ya no existe, así que al abrirlo aparecía la pantalla
+> de acceso en vez del kiosco (y la página del kiosco no entendía el nombre del parámetro). Ahora
+> lleva a la dirección que sirve de verdad el kiosco. Si copiaste el enlace antes de esta versión,
+> vuelve a copiarlo: el antiguo no funciona.
 
 **Renovar la clave** (botón ↻): genera una clave nueva. Úsalo si el enlace se filtró o
 al prestárselo a alguien que ya no debe entrar. Las tablets que quedaron con el enlace

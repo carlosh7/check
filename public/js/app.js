@@ -7,43 +7,43 @@ window.escapeHtml = function(str) {
 };
 
 
-import { CSSManagerInstance } from './modules/core/CSSManager.js?v=12.44.857';
-import { Config } from './modules/core/Config.js?v=12.44.857';
-import { ThemeManagerInstance } from './modules/core/Theme.js?v=12.44.857';
-import { AppStateManager } from './modules/core/State.js?v=12.44.857';
-import { Constants } from './modules/utils/Constants.js?v=12.44.857';
-import { RouterManager } from './modules/navigation/Router.js?v=12.44.857';
-import { PersistenceManager } from './modules/navigation/Persistence.js?v=12.44.857';
-import { ToastManager } from './modules/components/Toast.js?v=12.44.857';
-import { ModalManager, hideModal } from './modules/components/Modal.js?v=12.44.857';
-import { TableManager } from './modules/components/Table.js?v=12.44.857';
-import { SidebarManager } from './modules/components/Sidebar.js?v=12.44.857';
-import { FormManager } from './modules/components/Form.js?v=12.44.857';
-import { DropdownManager } from './modules/components/Dropdown.js?v=12.44.857';
-import { ViewManagerInstance } from './modules/views/ViewManager.js?v=12.44.857';
-import { MyEventsViewInstance } from './modules/views/MyEvents.js?v=12.44.857';
-import { AdminViewInstance } from './modules/views/Admin.js?v=12.44.857';
-import { EventConfigViewInstance } from './modules/views/EventConfig.js?v=12.44.857';
-import { SystemViewInstance } from './modules/views/System.js?v=12.44.857';
-import { ApiServiceInstance } from './modules/services/ApiService.js?v=12.44.857';
-import { AuthServiceInstance } from './modules/services/AuthService.js?v=12.44.857';
-import { EventServiceInstance } from './modules/services/EventService.js?v=12.44.857';
-import { GuestServiceInstance } from './modules/services/GuestService.js?v=12.44.857';
+import { CSSManagerInstance } from './modules/core/CSSManager.js?v=12.44.858';
+import { Config } from './modules/core/Config.js?v=12.44.858';
+import { ThemeManagerInstance } from './modules/core/Theme.js?v=12.44.858';
+import { AppStateManager } from './modules/core/State.js?v=12.44.858';
+import { Constants } from './modules/utils/Constants.js?v=12.44.858';
+import { RouterManager } from './modules/navigation/Router.js?v=12.44.858';
+import { PersistenceManager } from './modules/navigation/Persistence.js?v=12.44.858';
+import { ToastManager } from './modules/components/Toast.js?v=12.44.858';
+import { ModalManager, hideModal } from './modules/components/Modal.js?v=12.44.858';
+import { TableManager } from './modules/components/Table.js?v=12.44.858';
+import { SidebarManager } from './modules/components/Sidebar.js?v=12.44.858';
+import { FormManager } from './modules/components/Form.js?v=12.44.858';
+import { DropdownManager } from './modules/components/Dropdown.js?v=12.44.858';
+import { ViewManagerInstance } from './modules/views/ViewManager.js?v=12.44.858';
+import { MyEventsViewInstance } from './modules/views/MyEvents.js?v=12.44.858';
+import { AdminViewInstance } from './modules/views/Admin.js?v=12.44.858';
+import { EventConfigViewInstance } from './modules/views/EventConfig.js?v=12.44.858';
+import { SystemViewInstance } from './modules/views/System.js?v=12.44.858';
+import { ApiServiceInstance } from './modules/services/ApiService.js?v=12.44.858';
+import { AuthServiceInstance } from './modules/services/AuthService.js?v=12.44.858';
+import { EventServiceInstance } from './modules/services/EventService.js?v=12.44.858';
+import { GuestServiceInstance } from './modules/services/GuestService.js?v=12.44.858';
 
 // Módulos cableados en v12.44.804 (respaldo de v12.44.802, antes sin usar)
-import { SessionManagerInstance } from './modules/auth/SessionManager.js?v=12.44.857';
-import { EventManagerInstance } from './modules/views/EventManager.js?v=12.44.857';
-import { GuestManagerInstance } from './modules/views/GuestManager.js?v=12.44.857';
+import { SessionManagerInstance } from './modules/auth/SessionManager.js?v=12.44.858';
+import { EventManagerInstance } from './modules/views/EventManager.js?v=12.44.858';
+import { GuestManagerInstance } from './modules/views/GuestManager.js?v=12.44.858';
 
-import ImportExportModule from './modules/app-import.js?v=12.44.857';
-import PushModule from './modules/app-push.js?v=12.44.857';
-import ThemeModule from './modules/app-theme.js?v=12.44.857';
-import { AiSecurity } from './modules/features/ai-security.js?v=12.44.857';
-import './modules/core/DelegatedEvents.js?v=12.44.857';
+import ImportExportModule from './modules/app-import.js?v=12.44.858';
+import PushModule from './modules/app-push.js?v=12.44.858';
+import ThemeModule from './modules/app-theme.js?v=12.44.858';
+import { AiSecurity } from './modules/features/ai-security.js?v=12.44.858';
+import './modules/core/DelegatedEvents.js?v=12.44.858';
 
 window.LS = LS;
 window.lazyLoad = lazyLoad;
-const VERSION = '12.44.857';
+const VERSION = '12.44.858';
 
 if ('caches' in window) {
     const v = LS.get('check_app_version');
@@ -11490,7 +11490,7 @@ navigate(viewName, params = {}, push = true) {
     _gm: null,
     async _g() {
         if (!this._gm) {
-            const m = await import('./modules/app-gamification.js?v=12.44.857');
+            const m = await import('./modules/app-gamification.js?v=12.44.858');
             this._gm = m.default || window.GamificationModule || {};
             // Bind App reference for module functions that use window.App
             if (this._gm._init) this._gm._init();
@@ -12327,7 +12327,7 @@ navigate(viewName, params = {}, push = true) {
         if (!container || !container.innerHTML.trim()) return;
         const win = window.open('', '_blank', 'width=400,height=600');
         if (!win) { alert('Permite ventanas emergentes para imprimir'); return; }
-        win.document.write('<!DOCTYPE html><html><head><title>Gafete</title><link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.857"></head><body>' + container.innerHTML + '</body></html>');
+        win.document.write('<!DOCTYPE html><html><head><title>Gafete</title><link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.858"></head><body>' + container.innerHTML + '</body></html>');
         win.document.close();
         try { win.document.querySelectorAll('[data-style]').forEach(el => { el.style.cssText = el.dataset.style; }); } catch(e) {}
         win.focus();
@@ -12362,7 +12362,7 @@ navigate(viewName, params = {}, push = true) {
         const html = this.renderBadgeHtml(config.elements, config.background?.url, config.badgeWidth, config.badgeHeight, qrUrls, guestData);
         const win = window.open('', '_blank', 'width=400,height=600');
         if (!win) { alert('Permite ventanas emergentes para imprimir'); return; }
-        win.document.write('<!DOCTYPE html><html><head><title>Gafete</title><link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.857"></head><body>' + html + '</body></html>');
+        win.document.write('<!DOCTYPE html><html><head><title>Gafete</title><link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.858"></head><body>' + html + '</body></html>');
         win.document.close();
         try { win.document.querySelectorAll('[data-style]').forEach(el => { el.style.cssText = el.dataset.style; }); } catch(e) {}
         win.focus();
@@ -12476,7 +12476,7 @@ navigate(viewName, params = {}, push = true) {
             const win = window.open('', '_blank', 'width=400,height=600');
             if (!win) { alert('Permite ventanas emergentes para imprimir'); return; }
             win.document.write('<!DOCTYPE html><html><head><title>Gafetes</title>'
-                + '<link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.857">'
+                + '<link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.858">'
                 + '</head><body class="batch">' + allHtml + '</body></html>');
             win.document.close();
         try { win.document.querySelectorAll('[data-style]').forEach(el => { el.style.cssText = el.dataset.style; }); } catch(e) {}
@@ -13005,11 +13005,15 @@ navigate(viewName, params = {}, push = true) {
     },
 
     // Pinta el enlace del kiosco; sin clave (evento antiguo o clave revocada) se muestra el aviso
+    // v12.44.858 (auditoría 2026-12-28, A25): el enlace era `/kiosk.html?event=…`. Esa dirección no existe
+    // desde que las páginas viven en public/html/pages/ (el servidor responde con la pantalla de acceso) y
+    // la página del kiosco lee el evento en `eid`, no en `event`. Comprobado en navegador: el enlace de
+    // antes abría el acceso; este abre el kiosco del evento.
     paintKioskCard(token, eventId) {
         const input = document.getElementById('evs-kiosk-link');
         const warning = document.getElementById('kiosk-warning');
         if (warning) warning.classList.toggle('hidden', !!token);
-        if (input) input.value = token ? `${window.location.origin}/kiosk.html?event=${eventId}&kt=${token}` : '';
+        if (input) input.value = token ? `${window.location.origin}/html/pages/kiosk.html?eid=${eventId}&kt=${token}` : '';
     },
 
     // Cargar configuración del evento en formulario
@@ -17309,7 +17313,10 @@ navigate(viewName, params = {}, push = true) {
 
     async showQR() {
         if (!this.state.event) return alert("Selecciona un evento primero.");
-        const url = `${window.location.origin}/register.html?event=${this.state.event.id}`;
+        // v12.44.858 (auditoría 2026-12-28, A26): apuntaba a `/register.html`, que no existe (el servidor
+        // responde con la pantalla de acceso): quien escaneaba este QR llegaba al login. El registro
+        // público es `/registro.html?event=…`, la misma dirección que usan los demás enlaces del panel.
+        const url = `${window.location.origin}/registro.html?event=${this.state.event.id}`;
         const qrEl = document.getElementById('qr-display');
         const dark = this.state.event.qr_color_dark || '#000000';
         const light = this.state.event.qr_color_light || '#ffffff';
@@ -19886,9 +19893,12 @@ navigate(viewName, params = {}, push = true) {
         if (typeof window.jspdf !== 'undefined') return;
         const lazy = window.lazyLoad;
         if (!lazy || typeof lazy.loadScript !== 'function') throw new Error('No se pudo cargar el generador de PDF');
-        await lazy.loadScript('https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js');
+        // v12.44.858 (auditoría 2026-12-28, M6): antes venían de jsDelivr — si el CDN fallaba o
+        // estaba bloqueado, todas las exportaciones PDF morían. Copias exactas (mismas versiones
+        // 2.5.2 y 3.8.2, con licencia) en public/vendor/ (ver public/vendor/README.md).
+        await lazy.loadScript('/vendor/jspdf/2.5.2/jspdf.umd.min.js?v=12.44.858');
         try {
-            await lazy.loadScript('https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js');
+            await lazy.loadScript('/vendor/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js?v=12.44.858');
         } catch (e) {
             console.warn('[PDF] autoTable opcional no disponible:', e && e.message);
         }

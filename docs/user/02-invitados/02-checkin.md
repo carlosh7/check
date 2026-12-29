@@ -27,6 +27,7 @@ Registrar la asistencia de los invitados al evento, ya sea manualmente o mediant
 Un asistente también puede registrarse él mismo desde una tablet:
 1. Abre el evento → **Configuración del Evento** → **Ajustes** → tarjeta **"Kiosco de auto-registro"**
 2. Pulsa **copiar** y pega ese enlace en el navegador de la tablet (lleva la clave del evento dentro)
+   — desde la versión 12.44.858 el enlace abre el kiosco de verdad; si tienes uno copiado antes, vuelve a copiarlo
 3. En el kiosco, el asistente se busca por nombre o escanea su código QR y queda marcado como presente
 
 El enlace solo funciona para ese evento. Si se filtra, pulsa **renovar clave** (↻) en la
