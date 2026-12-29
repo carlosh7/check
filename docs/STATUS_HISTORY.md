@@ -51,6 +51,13 @@ respaldos en el servidor                ~/check-backups/v12.44.854-20261228-2101
 producción al cerrar                     v12.44.855 · 2 eventos y 3 usuarios (los de siempre) · 0 usuarios de prueba · 0 restos
 ```
 
+Nota de transparencia: al probar el `deploy.sh` recién copiado al repo se ejecutó por error un despliegue real de la v12.44.855
+sobre sí misma (21:32, mismos archivos, huellas idénticas): producción pasó por un reinicio no previsto. Verificado después:
+versión 12.44.855, estado sano, usuario 10001, 0 errores desde el arranque, datos intactos. Dejó un respaldo extra
+(`~/check-backups/v12.44.855-20261228-213226` y su `predeploy-v12.44.855-20261228-213226`). Desde entonces el script tiene
+`--dry-run` (lista y compuerta sin tocar el servidor) y `scripts/qa/test-deploy-gate.sh` demuestra que la compuerta aborta
+con archivos rotos.
+
 Avisos de consola en producción que **no** son de la aplicación: sweetalert2 (CDN) aplica estilos en línea que la CSP bloquea, y el contador
 de Cloudflare Insights (inyectado por Cloudflare, no está en el repo) también la viola. Existen desde antes de esta versión.
 

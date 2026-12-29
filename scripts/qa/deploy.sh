@@ -1,6 +1,7 @@
 #!/bin/bash
 # deploy.sh — ciclo de despliegue a producción de Check (Contabo).
-# Uso: scripts/qa/deploy.sh <versión-origen> <versión-destino>
+# Uso: scripts/qa/deploy.sh <versión-origen> <versión-destino> [--dry-run]
+#   --dry-run: solo lista los archivos y pasa la compuerta local; no toca el servidor
 #   1) respalda en el servidor el código que se va a pisar (~/check-backups/v<dest>-<ts>)
 #   2) respalda las bases de datos (dentro del contenedor)
 #   3) copia SOLO los archivos que cambiaron entre los dos tags (nunca docker-compose.yml)
@@ -13,13 +14,15 @@ TOOLS=$(cd "$(dirname "$0")" && pwd)
 TS=$(date +%Y%m%d-%H%M%S)
 LIST=$(mktemp)
 cd "$REPO"
-git diff --name-only "v$FROM" "v$TO" -- . ':!docs' ':!tests' ':!docker-compose.yml' ':!portainer-stack*.yml' ':!nginx-stack.yml' ':!*.md' ':!package-lock.json' > "$LIST" || true
-if [ "$TO" = "HEAD" ]; then git diff --name-only "v$FROM" HEAD -- . ':!docs' ':!tests' ':!docker-compose.yml' ':!portainer-stack*.yml' ':!nginx-stack.yml' ':!*.md' ':!package-lock.json' > "$LIST"; fi
+# destino: una etiqueta (vX.Y.Z) o HEAD (lo último confirmado en la rama)
+DST="v$TO"; [ "$TO" = "HEAD" ] && DST="HEAD"
+EXCL=(-- . ':!docs' ':!tests' ':!docker-compose.yml' ':!portainer-stack*.yml' ':!nginx-stack.yml' ':!*.md' ':!package-lock.json' ':!scripts/qa' ':!.gitignore')
+git diff --name-only "v$FROM" "$DST" "${EXCL[@]}" > "$LIST"
 # los archivos borrados no se copian; los que ya no existen localmente se retiran de la lista
-grep -vFf <(git diff --name-only --diff-filter=D "v$FROM" "v$TO" 2>/dev/null || true) "$LIST" > "$LIST.keep" || true
+grep -vFf <(git diff --name-only --diff-filter=D "v$FROM" "$DST" 2>/dev/null || true) "$LIST" > "$LIST.keep" || true
 N=$(wc -l < "$LIST.keep")
-echo "▸ $N archivos a desplegar (v$FROM → v$TO):"; sed 's/^/   /' "$LIST.keep"
-[ "$N" -gt 0 ] || { echo "Nada que desplegar."; exit 0; }
+echo "▸ $N archivos a desplegar (v$FROM → $DST):"; sed 's/^/   /' "$LIST.keep"
+[ "$N" -gt 0 ] || { echo "Nada que desplegar."; rm -f "$LIST" "$LIST.keep"; exit 0; }
 
 echo "▸ 0) compuerta local: sintaxis de cada archivo y carga de todos los routers (no se toca el servidor si algo falla)"
 GATE=0
@@ -36,9 +39,16 @@ for(const f of fs.readdirSync('src/routes')){ if(!f.endsWith('.js')) continue; n
 console.log(mal?('GATE_FAIL '+mal):('GATE_OK routers='+n));
 setTimeout(function(){ process.exit(0); }, 1500);
 " 2>&1 | grep -aE "GATE_|NO CARGA" | tail -8)
+[ -n "$LOAD" ] && echo "$LOAD" | sed 's/^/   /'      # muestra "GATE_OK routers=N" o las líneas que no cargan
 echo "$LOAD" | grep -q "GATE_FAIL" && GATE=1
 echo "$LOAD" | grep -q "GATE_OK" || { echo "   ✗ la carga de routers no llegó a completarse"; GATE=1; }
 [ "$GATE" -eq 0 ] || { echo "ABORTO: la compuerta local falló; nada se copió al servidor."; rm -f "$LIST" "$LIST.keep"; exit 1; }
+
+# Ensayo (tercer argumento --dry-run): lista los archivos y pasa la compuerta local, pero NO toca el servidor.
+if [ "${3:-}" = "--dry-run" ]; then
+    echo "✓ ensayo (v$FROM → $DST): lista y compuerta locales correctas; no se tocó el servidor."
+    rm -f "$LIST" "$LIST.keep"; exit 0
+fi
 
 echo "▸ 1) respaldo del código actual en el servidor"
 ssh -o BatchMode=yes contabo "mkdir -p ~/check-backups/v$TO-$TS && cd /opt/check && (rsync -aR --files-from=- . ~/check-backups/v$TO-$TS/ 2>&1 | grep -v 'No such file' || true) && ls ~/check-backups/v$TO-$TS | wc -l" < "$LIST.keep"
