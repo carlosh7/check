@@ -100,6 +100,33 @@ function getClientBucketKey(req) {
     return 'ip:' + (req.ip || (req.socket && req.socket.remoteAddress) || 'unknown');
 }
 
+// LEGACY — sustituida en v12.44.857 por getClientBucketKey() en el limitador de la API por clave.
+// Se conserva sin cambios y SIN conectar (regla de no borrado). Usaba la cabecera x-api-key tal cual
+// la manda el cliente como clave del cubo: bastaba cambiarla en cada petición para empezar un cubo
+// nuevo (el límite no existía) y, además, el limitador guardaba la clave secreta en su almacén.
+// eslint-disable-next-line no-unused-vars -- se conserva a propósito (regla no-borrar): LEGACY: sustituida en v12.44.857; se conserva sin conectar
+function legacyApiKeyBucketKey(req) {
+    return req.headers['x-api-key'] || req.ip;
+}
+
+// v12.44.857 (auditoría 2026-12-28, M11): techo del limitador de la API por clave, configurable.
+// Es un techo ANTIABUSO por dirección de cliente, no el límite de cada cliente: el límite por clave
+// (60 peticiones por minuto) lo aplica apiKeyAuth() en src/routes/apikeys.routes.js una vez
+// comprobada la clave.
+function apiLimitMax() {
+    const n = parseInt(process.env.API_RATE_LIMIT_MAX, 10);
+    return Number.isInteger(n) && n > 0 ? n : 1000;
+}
+function apiLimitWindowMs() {
+    const n = parseInt(process.env.API_RATE_LIMIT_WINDOW_MS, 10);
+    return Number.isInteger(n) && n > 0 ? n : 15 * 60 * 1000;
+}
+
+// v12.44.857 (auditoría 2026-12-28, hallazgo al probar M11): express-rate-limit 7 ya no expone
+// `.max` ni `.windowMs` en el middleware, así que el estado de los límites (getRateLimitStatus, que
+// sirve la pantalla de seguridad) los devolvía vacíos. Se guardan aquí las opciones reales de cada uno.
+const LIMITER_OPTS = new Map();
+
 function createLimiter(opts) {
     const config = {
         windowMs: opts.windowMs || 15 * 60 * 1000,
@@ -116,7 +143,9 @@ function createLimiter(opts) {
         keyGenerator: opts.keyGenerator || getClientBucketKey,
         ...opts.extra
     };
-    return rateLimit(config);
+    const limiter = rateLimit(config);
+    LIMITER_OPTS.set(limiter, { max: config.max, windowMs: config.windowMs });
+    return limiter;
 }
 
 const limiters = {
@@ -140,10 +169,13 @@ const limiters = {
     chatbot: createLimiter({ max: 50, message: { error: 'Demasiadas peticiones al chatbot' } }),
     apikeys: createLimiter({ max: 50, message: { error: 'Demasiadas peticiones de API keys' } }),
 
+    // v12.44.857 (auditoría 2026-12-28, M11): antes la clave del cubo era la cabecera x-api-key (véase
+    // legacyApiKeyBucketKey), así que rotarla dejaba sin límite a quien no tiene una clave válida.
+    // Ahora el cubo es la dirección del cliente: rotar la cabecera no abre cubos nuevos.
     apiKeyLimit: createLimiter({
-        max: 1000,
-        message: { error: 'Demasiadas peticiones via API key' },
-        keyGenerator: (req) => req.headers['x-api-key'] || req.ip
+        max: apiLimitMax(),
+        windowMs: apiLimitWindowMs(),
+        message: { error: 'Demasiadas peticiones via API key' }
     }),
 
     // Granular limiters for specific endpoints
@@ -172,8 +204,10 @@ const limiters = {
 function getRateLimitStatus() {
     const entries = Object.entries(limiters).map(([name, limiter]) => ({
         name,
-        max: limiter.max,
-        windowMs: limiter.windowMs
+        // v12.44.857: techo y ventana tomados de las opciones con las que se creó (LIMITER_OPTS); el
+        // middleware ya no expone esas propiedades. Se conserva la lectura directa por si vuelven.
+        max: (LIMITER_OPTS.get(limiter) || {}).max != null ? LIMITER_OPTS.get(limiter).max : limiter.max,
+        windowMs: (LIMITER_OPTS.get(limiter) || {}).windowMs != null ? LIMITER_OPTS.get(limiter).windowMs : limiter.windowMs
     }));
     // v12.44.846 (auditoría 2026-11-25, S10a): el informe decía `skipLocal: true` en duro, lo cual
     // ya no es cierto. Ahora refleja la realidad: la exención local está apagada y se listan los
@@ -181,4 +215,4 @@ function getRateLimitStatus() {
     return { limiters: entries, skipLocal: false, exemptCidrs: EXEMPT.entries.slice() };
 }
 
-module.exports = { limiters, getRateLimitStatus, createLimiter };
+module.exports = { limiters, getRateLimitStatus, createLimiter, getClientBucketKey };

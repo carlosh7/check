@@ -35,10 +35,131 @@ const { authMiddleware } = require('../middleware/auth');
 const { blacklistToken } = require('../security/jwt');
 // v12.44.846 (auditoría 2026-11-25, revocación JWT): cierra las sesiones emitidas antes de un cambio de clave
 const { revokeUserTokens } = require('../security/jwt');
-const { limiters } = require('../middleware/rate-limiter');
+// v12.44.857 (auditoría 2026-12-28, M9): createLimiter se importa para poder definir AQUÍ un
+// limitador propio del registro, separado del de acceso (rate-limiter.js lo edita otro paquete
+// de esta fase, así que el límite nuevo nace en este archivo con la fábrica existente).
+const { limiters, createLimiter } = require('../middleware/rate-limiter');
+// v12.44.857 (auditoría 2026-12-28, M9): el captcha aritmético ya existía para el registro
+// público de asistentes (src/security/captcha.js, usado por public.routes.js). Se reutiliza el
+// MISMO verificador y el MISMO almacén de tokens (un solo uso, 5 min de caducidad) para no
+// inventar un segundo sistema de captcha con reglas distintas.
+const { verifyCaptcha } = require('../security/captcha');
 
 const logger = require("../utils/logger");
 const router = express.Router();
+
+// ─── v12.44.857 (auditoría 2026-12-28, M9/M10): configuración por variables de entorno ───
+// La causa raíz de M9/M10b es "no hay control configurado"; los umbrales NO se dejan a fuego
+// en el código: se leen de variables de entorno con estos valores por defecto.
+function parseIntEnv(name, defaultValue) {
+    const raw = process.env[name];
+    const parsed = Number.parseInt(raw, 10);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : defaultValue;
+}
+
+// M9: límite PROPIO del registro de cuentas (10 solicitudes por hora por IP por defecto),
+// independiente del authLimiter (5/min) que sigue aplicando debajo a toda la ruta.
+const SIGNUP_RATE_MAX = parseIntEnv('SIGNUP_RATE_MAX', 10);
+const SIGNUP_RATE_WINDOW_MS = parseIntEnv('SIGNUP_RATE_WINDOW_MS', 60 * 60 * 1000);
+const signupRateLimiter = createLimiter({
+    windowMs: SIGNUP_RATE_WINDOW_MS,
+    max: SIGNUP_RATE_MAX,
+    message: { error: 'Demasiadas solicitudes de registro desde esta conexión. Inténtalo de nuevo más tarde.' }
+});
+
+// M10b: bloqueo por cuenta. Tras AUTH_LOCKOUT_MAX_ATTEMPTS fallos en una ventana de
+// AUTH_LOCKOUT_WINDOW_MS, la cuenta (por nombre intentado, exista o no) queda bloqueada
+// durante AUTH_LOCKOUT_DURATION_MS. Contadores EN MEMORIA del proceso (Map con limpieza
+// de entradas viejas): suficientes para frenar fuerza bruta dirigida y sin escrituras en
+// disco por cada intento; al reiniciar el proceso se limpia solo (peor caso: un atacante
+// espera un reinicio, pero el authLimiter por IP de 5/min sigue actuando siempre).
+const AUTH_LOCKOUT_MAX_ATTEMPTS = parseIntEnv('AUTH_LOCKOUT_MAX_ATTEMPTS', 8);
+const AUTH_LOCKOUT_WINDOW_MS = parseIntEnv('AUTH_LOCKOUT_WINDOW_MS', 15 * 60 * 1000);
+const AUTH_LOCKOUT_DURATION_MS = parseIntEnv('AUTH_LOCKOUT_DURATION_MS', 15 * 60 * 1000);
+const loginFailures = new Map(); // username intentado -> { count, windowStart, lockedUntil }
+
+function pruneLoginFailures(now) {
+    // Limpieza oportunista: se ejecuta cuando el Map crece, borra entradas sin bloqueo
+    // activo cuya ventana ya venció (no hay información que conservar a largo plazo).
+    for (const [key, entry] of loginFailures) {
+        if ((!entry.lockedUntil || entry.lockedUntil <= now) && now - entry.windowStart > AUTH_LOCKOUT_WINDOW_MS) {
+            loginFailures.delete(key);
+        }
+    }
+}
+
+function isLoginLocked(username) {
+    const entry = loginFailures.get(username);
+    if (!entry) return false;
+    const now = Date.now();
+    return !!(entry.lockedUntil && entry.lockedUntil > now);
+}
+
+function registerLoginFailure(username) {
+    const now = Date.now();
+    let entry = loginFailures.get(username);
+    // Si la ventana anterior venció, el conteo empieza de cero (ventana deslizante simple).
+    if (!entry || now - entry.windowStart > AUTH_LOCKOUT_WINDOW_MS) {
+        entry = { count: 0, windowStart: now, lockedUntil: 0 };
+    }
+    entry.count += 1;
+    if (entry.count >= AUTH_LOCKOUT_MAX_ATTEMPTS) {
+        entry.lockedUntil = now + AUTH_LOCKOUT_DURATION_MS;
+        entry.count = 0; // al expirar el bloqueo la cuenta arranca limpia
+        entry.windowStart = now;
+    }
+    loginFailures.set(username, entry);
+    if (loginFailures.size > 10000) pruneLoginFailures(now);
+}
+
+function clearLoginFailures(username) {
+    loginFailures.delete(username);
+}
+
+// M9: interruptor de registro. Guardado en la tabla `settings` (clave-valor, el mismo
+// patrón que usan settings.routes.js y schema.js) con la clave 'signup_enabled'. POR
+// DEFECTO ENCENDIDO: si la fila no existe (o llega vacía) el registro funciona, tal
+// como exige el hallazgo. Un ADMIN lo conmuta con PUT /api/settings (ruta genérica ya
+// existente) sin cambios nuevos en settings.routes.js.
+function isSignupEnabled() {
+    try {
+        const row = db.prepare("SELECT setting_value FROM settings WHERE setting_key = 'signup_enabled'").get();
+        if (!row || row.setting_value === null || row.setting_value === undefined || String(row.setting_value).trim() === '') return true;
+        const value = String(row.setting_value).trim().toLowerCase();
+        return !(['false', '0', 'off', 'no', 'disabled'].includes(value));
+    } catch (_) {
+        return true; // si la tabla no está lista, no bloqueamos el registro
+    }
+}
+
+// M10c: códigos TOTP de UN SOLO USO en el acceso. Antes `speakeasy.totp.verify({window:1})`
+// aceptaba el mismo código durante ~90 s y un código interceptado servía dos veces. Ahora,
+// tras verificar con la MISMA ventana bilateral (comportamiento idéntico para el usuario),
+// se guarda una marca usuario+contador- temporal; si el mismo contador ya consumió un
+// código con éxito, se rechaza. Limpieza oportunista: la marca solo necesita vivir mientras
+// el código siga siendo matemáticamente válido (ventana ±1 → ~90 s; margen por si acaso).
+const usedTotpCounters = new Map(); // "userId:contador" -> instante de consumo
+const TOTP_USED_TTL_MS = 120 * 1000;
+function verifyTotpSingleUse(userId, secretBase32, token, windowSlots) {
+    const speakeasy = require('speakeasy');
+    const window = Number.isInteger(windowSlots) ? windowSlots : 1;
+    // verifyDelta con la misma ventana bilateral que el código antiguo: acepta exactamente
+    // los mismos códigos y, además, dice QUÉ contador coincidió para poder consumirlo.
+    const delta = speakeasy.totp.verifyDelta({ secret: secretBase32, encoding: 'base32', token: String(token || ''), window });
+    if (!delta) return { valid: false, reason: 'invalid' };
+    const currentCounter = Math.floor(Date.now() / 1000 / 30);
+    const matchedCounter = currentCounter + delta.delta;
+    const key = userId + ':' + matchedCounter;
+    if (usedTotpCounters.has(key)) return { valid: false, reason: 'used' };
+    usedTotpCounters.set(key, Date.now());
+    if (usedTotpCounters.size > 5000) {
+        const now = Date.now();
+        for (const [k, ts] of usedTotpCounters) {
+            if (now - ts > TOTP_USED_TTL_MS) usedTotpCounters.delete(k);
+        }
+    }
+    return { valid: true };
+}
 
 // C-8 (v12.44.820): escape HTML para plantillas de correo generadas server-side
 const escHtml = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -111,37 +232,145 @@ function getResetTargetUsername(body) {
  *       400:
  *         description: Credenciales inválidas
  */
-router.post('/login', limiters.authLimiter,
-    body('username').isString().trim().notEmpty().withMessage('Usuario requerido'),
-    body('password').isString().notEmpty().withMessage('Contraseña requerida'),
-    function(req, res) {
-        const errors = validationResult(req);
-        if (!errors.isEmpty()) return res.status(400).json({ success: false, error: errors.array()[0].msg });
-        // ... existing login logic
+// v12.44.857 (auditoría 2026-12-28, M10a/b/c/d): handler NUEVO del login. Cambios frente al
+// original (que se conserva intacto como loginRouteLegacy, sin montar):
+//  - M10a: usuario inexistente y contraseña errónea devuelven EXACTAMENTE el mismo mensaje
+//    ("Usuario o contraseña incorrectos") y el mismo código 401; el estado PENDING/SUSPENDED
+//    solo se informa DESPUÉS de una contraseña correcta (antes se consultaba antes de la
+//    contraseña y delataba que la cuenta existía y en qué estado estaba).
+//  - M10b: bloqueo por cuenta tras AUTH_LOCKOUT_MAX_ATTEMPTS fallos (ver config arriba),
+//    respondiendo 429 con un mensaje que no dice si la contraseña era correcta.
+//  - M10c: el código 2FA verificado con éxito queda consumido (verifyTotpSingleUse).
+//  - M10d: el log "[AUTH] Password match: true/false" ya no se escribe (ver más abajo).
+function loginRoute(req, res) {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ success: false, error: errors.array()[0].msg });
+    try {
+        const v = validate(schemas.login, req.body);
+        if (!v.valid) return res.status(400).json({ success: false, errors: v.errors });
+
+        let { username } = v.data;
+        const { password } = v.data;
+        username = username ? username.toLowerCase() : '';
+
+        // M10b: el bloqueo se comprueba ANTES de mirar la base de datos y cuenta también
+        // para usuarios inexistentes (así sondear cuentas no revela nada por el tiempo
+        // de respuesta ni por los mensajes).
+        if (isLoginLocked(username)) {
+            logger.warn(`[AUTH] Cuenta bloqueada temporalmente por intentos fallidos: ${username}`);
+            logAction(req, AUDIT_ACTIONS.LOGIN_FAILED, { username, reason: 'account_locked' });
+            return res.status(429).json({
+                success: false,
+                message: 'Demasiados intentos fallidos de acceso. Por seguridad, esta cuenta queda bloqueada temporalmente. Inténtalo de nuevo más tarde.'
+            });
+        }
+
+        logger.info(`[AUTH] Intento de login: ${username}`);
+
+        const row = db.prepare("SELECT * FROM users WHERE username = ?").get(username);
+
+        if (!row) {
+            logger.warn(`[AUTH] Usuario no encontrado: ${username}`);
+            registerLoginFailure(username);
+            logAction(req, AUDIT_ACTIONS.LOGIN_FAILED, { username, reason: 'user_not_found' });
+            // M10a: mismo mensaje y código que para contraseña errónea (ver el else final).
+            return res.status(401).json({ success: false, message: 'Usuario o contraseña incorrectos' });
+        }
+
+        logger.info(`[AUTH] Usuario encontrado: ${row.username}, status: ${row.status}`);
+
+        // M10d (2026-12-28): el resultado de la comparación ya NO se registra — el log
+        // "[AUTH] Password match: …" decía en la consola si la contraseña coincidió y
+        // esa información no debe existir fuera del flujo de la propia petición.
+        const passwordMatch = bcrypt.compareSync(password, row.password);
+
+        // M10a: el estado de la cuenta SOLO se informa con contraseña correcta
+        // (necesario para que quien espera aprobación sepa que debe esperar).
+        if (passwordMatch && row.status !== 'APPROVED') {
+            logger.warn(`[AUTH] Usuario no aprobado: ${username}`);
+            return res.status(401).json({ success: false, message: 'Cuenta no aprobada' });
+        }
+
+        // F2 (2026-08): verificación TOTP obligatoria si el usuario activó 2FA
+        if (passwordMatch && row.totp_enabled === 1) {
+            const totpToken = String(req.body.totp_token || '').trim();
+            if (!totpToken) {
+                return res.status(401).json({ success: false, requires2FA: true, message: 'Código 2FA requerido' });
+            }
+            // M10c: verificación con la misma ventana (window:1) pero consumo de un solo uso
+            const totpResult = verifyTotpSingleUse(row.id, row.totp_secret, totpToken, 1);
+            if (!totpResult.valid) {
+                // M10b: un código erróneo o reutilizado también alimenta el bloqueo por
+                // cuenta (es fuerza bruta dirigida al factor segundo).
+                registerLoginFailure(username);
+                logAction(req, AUDIT_ACTIONS.LOGIN_FAILED, { username, reason: totpResult.reason === 'used' ? 'replayed_2fa' : 'invalid_2fa' });
+                return res.status(401).json({ success: false, requires2FA: true, message: 'Código 2FA inválido' });
+            }
+        }
+
+        if (passwordMatch) {
+            // M10b: el acceso correcto limpia el historial de fallos de la cuenta
+            clearLoginFailures(username);
+            const token = generateToken({
+                userId: row.id,
+                username: row.username,
+                role: row.role
+            });
+
+            logAction(req, AUDIT_ACTIONS.LOGIN, { username: row.username, role: row.role });
+
+            return res.json({
+                success: true,
+                token,
+                userId: row.id,
+                role: row.role,
+                username: row.username
+            });
+        }
+
+        registerLoginFailure(username);
+        logAction(req, AUDIT_ACTIONS.LOGIN_FAILED, { username, reason: 'wrong_password' });
+        // M10a: idéntico al caso "usuario no encontrado" en mensaje y código HTTP.
+        return res.status(401).json({ success: false, message: 'Usuario o contraseña incorrectos' });
+    } catch (error) {
+        logger.error('[AUTH] Critical Error during login:', error);
+        res.status(500).json({ success: false, message: 'Error interno del servidor' });
+    }
+}
+
+// v12.44.857 (auditoría 2026-12-28, M10): handler ORIGINAL del login. Se conserva íntegro
+// y SIN montar por la regla de no borrado (referencia y comparación de comportamiento);
+// delata la existencia de cuentas (estado antes de la contraseña), registra
+// "Password match" en el log y permite reutilizar un código 2FA. NO usar en producción.
+// eslint-disable-next-line no-unused-vars
+function loginRouteLegacy(req, res) {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ success: false, error: errors.array()[0].msg });
+    // ... existing login logic
     try {
         const v = validate(schemas.login, req.body);
         if (!v.valid) return res.status(400).json({ success: false, errors: v.errors });
 
         let { username, password } = v.data;
         username = username ? username.toLowerCase() : '';
-        
+
         logger.info(`[AUTH] Intento de login: ${username}`);
-        
+
         const row = db.prepare("SELECT * FROM users WHERE username = ?").get(username);
-        
+
         if (!row) {
             logger.warn(`[AUTH] Usuario no encontrado: ${username}`);
             logAction(req, AUDIT_ACTIONS.LOGIN_FAILED, { username, reason: 'user_not_found' });
             return res.status(401).json({ success: false, message: 'Credenciales inválidas' });
         }
-        
+
         logger.info(`[AUTH] Usuario encontrado: ${row.username}, status: ${row.status}`);
-        
+
         if (row.status !== 'APPROVED') {
             logger.warn(`[AUTH] Usuario no aprobado: ${username}`);
             return res.status(401).json({ success: false, message: 'Cuenta no aprobada' });
         }
-        
+
         const passwordMatch = bcrypt.compareSync(password, row.password);
         logger.info(`[AUTH] Password match: ${passwordMatch}`);
 
@@ -182,7 +411,12 @@ router.post('/login', limiters.authLimiter,
         logger.error('[AUTH] Critical Error during login:', error);
         res.status(500).json({ success: false, message: 'Error interno del servidor' });
     }
-});
+}
+
+router.post('/login', limiters.authLimiter,
+    body('username').isString().trim().notEmpty().withMessage('Usuario requerido'),
+    body('password').isString().notEmpty().withMessage('Contraseña requerida'),
+    loginRoute);
 
 /**
  * @openapi
@@ -195,7 +429,24 @@ router.post('/login', limiters.authLimiter,
  *     responses:
  *       200: { description: Sesión cerrada }
  */
-router.post('/logout', authMiddleware(), (req, res) => {
+// v12.44.857 (auditoría 2026-12-28, M10e): handler NUEVO del logout. El cierre de sesión
+// se audita con la constante AUDIT_ACTIONS.LOGOUT (ya existente en src/security/audit.js):
+// antes se escribía acción LOGIN con details.action='logout', lo que ensuciaba la
+// bitácora de accesos (los reportes de LOGIN contaban también cierres de sesión).
+function logoutRoute(req, res) {
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+        const token = authHeader.substring(7);
+        blacklistToken(token);
+    }
+    logAction(req, AUDIT_ACTIONS.LOGOUT, { username: req.user?.username });
+    res.json({ success: true, message: 'Sesión cerrada' });
+}
+
+// v12.44.857 (auditoría 2026-12-28, M10e): handler ORIGINAL del logout, se conserva sin
+// montar por la regla de no borrado. Su defecto: audita el cierre como LOGIN.
+// eslint-disable-next-line no-unused-vars
+function logoutRouteLegacy(req, res) {
     const authHeader = req.headers.authorization;
     if (authHeader && authHeader.startsWith('Bearer ')) {
         const token = authHeader.substring(7);
@@ -203,7 +454,9 @@ router.post('/logout', authMiddleware(), (req, res) => {
     }
     logAction(req, AUDIT_ACTIONS.LOGIN, { username: req.user?.username, action: 'logout' });
     res.json({ success: true, message: 'Sesión cerrada' });
-});
+}
+
+router.post('/logout', authMiddleware(), logoutRoute);
 
 /**
  * @openapi
@@ -225,7 +478,21 @@ router.post('/logout', authMiddleware(), (req, res) => {
  *       201: { description: Usuario creado }
  *       400: { description: Error de validación }
  */
-router.post('/signup', limiters.authLimiter, (req, res) => {
+// v12.44.857 (auditoría 2026-12-28, M9): estado del registro consultable SIN sesión desde
+// la pantalla de acceso. Se crea este endpoint público pequeño porque GET /api/settings
+// exige sesión ADMIN (authMiddleware(['ADMIN'])) y no es opción para el login; es la
+// opción más simple y segura: expone solo un booleano derivado del ajuste y la marca
+// fija de captcha, nunca el resto de ajustes.
+router.get('/signup/status', (req, res) => {
+    res.json({ enabled: isSignupEnabled(), captcha_required: true });
+});
+
+// v12.44.857 (auditoría 2026-12-28, M9): handler ORIGINAL del signup, se conserva íntegro
+// y SIN montar por la regla de no borrado. Su hueco: no pedía captcha ni conocía el
+// interruptor signup_enabled, así que cualquiera podía fabricar cuentas PENDING a ritmo
+// del authLimiter (5/min por IP). NO usar en producción.
+// eslint-disable-next-line no-unused-vars
+function signupRouteLegacy(req, res) {
     const v = validate(schemas.signup, req.body);
     if (!v.valid) return res.status(400).json({ errors: v.errors });
 
@@ -269,9 +536,94 @@ router.post('/signup', limiters.authLimiter, (req, res) => {
         if (e.message.includes('UNIQUE')) return res.status(400).json({ error: 'Este email ya está registrado' });
         res.status(500).json({ error: 'Error al crear la cuenta' });
     }
-});
+}
 
-router.post('/password-reset-request', (req, res) => {
+// v12.44.857 (auditoría 2026-12-28, M9): handler NUEVO del signup. Mantiene TODO el
+// comportamiento previo (validación por esquema, T&C obligatorios, rol forzado a
+// PRODUCTOR, política de contraseñas, nacimiento PENDING, evidencia de consentimiento)
+// y añade, en este orden: interruptor signup_enabled (403 si está apagado) y captcha
+// aritmético obligatorio (reutiliza verifyCaptcha de src/security/captcha.js, el mismo
+// almacén de un solo uso que el registro público de asistentes).
+function signupRoute(req, res) {
+    // M9: interruptor del administrador. Ajuste 'signup_enabled' en la tabla settings
+    // (por defecto ENCENDIDO: sin fila el registro funciona).
+    if (!isSignupEnabled()) {
+        return res.status(403).json({
+            success: false,
+            error: 'El registro de nuevos usuarios está desactivado. Pide acceso a un administrador.'
+        });
+    }
+
+    const v = validate(schemas.signup, req.body);
+    if (!v.valid) return res.status(400).json({ errors: v.errors });
+
+    const { username, password, display_name } = v.data;
+
+    // L-1A.3 (v12.44.818): aceptación de Términos y Política de Tratamiento obligatoria
+    // (Ley 1581 arts. 8-9). Se registra como evidencia en consent_logs.
+    const acceptedTerms = req.body.accepted_terms === true || req.body.accepted_terms === 'true';
+    if (!acceptedTerms) {
+        return res.status(400).json({ errors: ['Debes aceptar los Términos del Servicio y la Política de Tratamiento de Datos Personales'] });
+    }
+
+    // M9: captcha obligatorio. Los campos no están en schemas.signup (validation.js no es
+    // archivo de este paquete), así que se validan a mano aquí: deben llegar como texto.
+    // La respuesta lleva captcha_failed:true para que el frontal pida otro desafío
+    // (GET /api/captcha) — el token se consume también con respuesta errónea.
+    const captchaToken = typeof req.body.captcha_token === 'string' ? req.body.captcha_token.trim() : '';
+    const captchaAnswer = typeof req.body.captcha_answer === 'string' ? req.body.captcha_answer.trim() : '';
+    if (!captchaToken || !captchaAnswer) {
+        return res.status(400).json({ success: false, captcha_failed: true, error: 'Falta el desafío anti-robots: resuelve la pregunta para solicitar el registro.' });
+    }
+    const captchaCheck = verifyCaptcha(captchaToken, captchaAnswer);
+    if (!captchaCheck.valid) {
+        return res.status(400).json({ success: false, captcha_failed: true, error: 'Verificación anti-robots inválida o expirada. Solicita un desafío nuevo e inténtalo de nuevo.' });
+    }
+
+    // v12.44.802 (cierra hueco): se ignora el role que envíe el cliente.
+    // Toda cuenta nueva nace PRODUCTOR; el rol real lo asigna un admin
+    // desde el panel de usuarios. Nunca se auto-asigna ADMIN vía signup.
+    const role = 'PRODUCTOR';
+
+    // v12.44.802: política de contraseñas (rechaza las expuestas en el repo)
+    const pwCheck = validatePasswordStrength(password);
+    if (!pwCheck.valid) return res.status(400).json({ errors: pwCheck.errors });
+
+    try {
+        const id = getValidId('users');
+        const hashedPassword = bcrypt.hashSync(password, 10);
+        db.prepare("INSERT INTO users (id, username, password, role, status, display_name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+          .run(id, username.toLowerCase(), hashedPassword, role, 'PENDING', display_name, new Date().toISOString());
+
+        logAction(req, AUDIT_ACTIONS.USER_CREATED, { username, role });
+
+        // L-1A.3 (v12.44.818): evidencia de la aceptación de T&C + Política de Tratamiento
+        try {
+            const { sha256Hex } = require('../utils/privacy');
+            const tosText = 'Términos del Servicio y Política de Tratamiento de Datos Personales de Check Pro (versión 2026-09, plantilla legal — ver /legal/terminos y /legal/privacidad)';
+            db.prepare(`INSERT INTO consent_logs (id, guest_id, event_id, consent_type, consent_given, consent_text, ip_address, user_agent)
+                        VALUES (?, ?, 'PLATFORM', 'platform_tos', 1, ?, ?, ?)`)
+              .run(uuidv4(), id, `[sha256:${sha256Hex(tosText)}] ${tosText}`, req.ip || '', req.get('User-Agent') || null);
+        } catch (_) {}
+
+        res.json({ success: true, message: 'Solicitud enviada. Un administrador debe aprobar tu acceso.' });
+    } catch (e) {
+        if (e.message.includes('UNIQUE')) return res.status(400).json({ error: 'Este email ya está registrado' });
+        res.status(500).json({ error: 'Error al crear la cuenta' });
+    }
+}
+
+// M9: limitador PROPIO del registro (10/hora por IP por defecto, configurable con
+// SIGNUP_RATE_MAX / SIGNUP_RATE_WINDOW_MS) por delante del authLimiter existente
+// (5/min), que se conserva: son capas independientes (ráfagas vs. volumen horario).
+router.post('/signup', signupRateLimiter, limiters.authLimiter, signupRoute);
+
+// v12.44.857 (auditoría 2026-12-28, M10a): handler NUEVO de solicitud de recuperación.
+// La respuesta es IDÉNTICA exista o no el email ("Si el email existe, recibirás un código
+// de recuperación"): la versión antigua contestaba "Código enviado por email" solo cuando
+// la cuenta existía y eso delataba qué correos están registrados. El envío real del
+// correo y todo lo demás se conserva igual.
+function passwordResetRequestRoute(req, res) {
     try {
         const v = validate(schemas.passwordResetRequest, req.body);
         if (!v.valid) return res.status(400).json({ errors: v.errors });
@@ -307,9 +659,55 @@ router.post('/password-reset-request', (req, res) => {
             }
         } catch(e) { logger.error('[PASSWORD_RESET] Error sending email:', e.message); }
 
+        // M10a: la RESPUESTA ya no depende de emailSent (mensaje único para todos, no se
+        // delata si la cuenta existe); el resultado del envío queda como evidencia en el
+        // log operativo, que es de uso interno y no se expone al cliente.
+        logger.info('[PASSWORD_RESET] Solicitud procesada; envío de correo realizado: ' + (emailSent ? 'sí' : 'no'));
+        res.json({ success: true, message: 'Si el email existe, recibirás un código de recuperación' });
+    } catch(err) { logger.error('[PASSWORD_RESET] Error:', err.message); res.status(500).json({ error: 'Error al procesar solicitud' }); }
+}
+
+// v12.44.857 (auditoría 2026-12-28, M10a): handler ORIGINAL de solicitud de recuperación,
+// se conserva sin montar por la regla de no borrado. Su defecto: el mensaje variaba según
+// existiera la cuenta ("Código enviado por email" / "Código generado...") y delataba
+// registros. NO usar en producción.
+// eslint-disable-next-line no-unused-vars
+function passwordResetRequestRouteLegacy(req, res) {
+    try {
+        const v = validate(schemas.passwordResetRequest, req.body);
+        if (!v.valid) return res.status(400).json({ errors: v.errors });
+
+        const { username } = v.data;
+        const user = db.prepare("SELECT * FROM users WHERE username = ?").get(username.toLowerCase());
+        if (!user) return res.json({ success: true, message: 'Si el email existe, recibirás un código de recuperación' });
+
+        const code = String(require('crypto').randomInt(100000, 1000000));
+        const expires = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+        db.prepare("UPDATE password_resets SET used = 1 WHERE user_id = ? AND used = 0").run(user.id);
+        db.prepare("INSERT INTO password_resets (id, user_id, code, email, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+          .run(getValidId('password_resets'), user.id, hashCodeResetCode(code), user.username.toLowerCase(), expires, new Date().toISOString());
+
+        let emailSent = false;
+        try {
+            const emailService = global.emailService;
+            if (emailService && typeof emailService.sendEmail === 'function') {
+                const html = '<div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:20px;background:linear-gradient(135deg,#7c3aed,#3b82f6);border-radius:12px;color:#fff;text-align:center">' +
+                    '<h2 style="margin:0 0 10px;font-size:20px">Recuperación de Contraseña</h2>' +
+                    '<p style="font-size:14px;opacity:0.9;margin:0 0 20px">Tu código de verificación es:</p>' +
+                    '<div style="font-size:36px;font-weight:bold;letter-spacing:8px;background:rgba(255,255,255,0.2);padding:15px;border-radius:8px;margin:0 auto 20px;display:inline-block">' + code + '</div>' +
+                    '<p style="font-size:12px;opacity:0.7;margin:0">Válido por 30 minutos</p>' +
+                    '<div style="margin-top:20px;padding-top:15px;border-top:1px solid rgba(255,255,255,0.2);font-size:10px;opacity:0.5">Check Pro - Smart Eventos</div></div>';
+                emailService.sendEmail({ to: user.username, subject: 'Código de recuperación - Check Pro', html: html, eventId: null })
+                    .then(function() { emailSent = true; }).catch(function(err) { logger.error('[PASSWORD_RESET] Error email:', err.message); });
+                emailSent = true;
+            }
+        } catch(e) { logger.error('[PASSWORD_RESET] Error sending email:', e.message); }
+
         res.json({ success: true, message: emailSent ? 'Código enviado por email' : 'Código generado (configura SMTP para envio automatico)' });
     } catch(err) { logger.error('[PASSWORD_RESET] Error:', err.message); res.status(500).json({ error: 'Error al procesar solicitud' }); }
-});
+}
+
+router.post('/password-reset-request', passwordResetRequestRoute);
 
 router.post('/verify-reset-code', (req, res) => {
     const v = validate(schemas.verifyResetCode, req.body);

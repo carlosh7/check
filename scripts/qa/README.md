@@ -38,4 +38,30 @@ Reglas aprendidas por las malas (28/12/2026):
 - En las pruebas automáticas la caché **no está arrancada**: una prueba que dependa de ella debe arrancarla con
   `cache.init(new NodeCache(...), { redis: false })` o dará verde sin reproducir nada.
 
+## Fase 2 (v12.44.857): registro, acceso, permisos por dueño y rutas públicas
+
+- `validate-api-fase2.js` — 38 comprobaciones por API: registro con desafío anti-robots e interruptor, mensajes del acceso,
+  bloqueo por cuenta, estado de los límites, y permisos por dueño en encuestas, clientes, Google y pagos. Limpia todo al final.
+- `validate-browser-fase2.js` — 18 comprobaciones en navegador real: «Solicitar acceso» (desafío vacío, malo y bueno),
+  casilla «Permitir solicitar cuenta», registro apagado en la pantalla de acceso y páginas públicas sin sesión.
+
+Reglas que dejó esta fase (cada una salió de un tropiezo real):
+
+- **Los topes cuentan también para los guiones.** Entrar, registrarse y consultar el estado del registro comparten un tope
+  general de **50 cada 15 minutos por dirección**, además del de 5 accesos por minuto y 10 registros por hora. En
+  producción cabe **una pasada** de cada guion cada 15 minutos; los guiones esperan solos los topes cortos, pero no
+  repitas a mano. En local reinicia la instancia (`local-up.sh stop` + `local-up.sh`) para vaciar los contadores.
+- **Lo público se prueba SIN token y con el montaje real.** Los routers de `/api/events` se montan en cadena y el
+  guardia del primero corta lo que venga detrás. Probar cada router solo (o con token de administrador) no lo detecta:
+  por eso la página pública llevaba un mes respondiendo «Token requerido» (hallazgo A22). Cualquier router nuevo bajo
+  `/api/events` debe usar `authSalvoRutasPublicas()` de `src/middleware/event-public-routes.js`.
+- **Una pantalla se da por buena cuando se ha visto en navegador.** El código puede estar bien y la pantalla rota:
+  un identificador equivocado, una marca que anula los clics o un campo obligatorio que el formulario no enviaba
+  hicieron que «Solicitar acceso» no funcionara aunque sus pruebas por API pasaran.
+- `validate-api.js` (Fase 0) solo sirve completo en producción: desde la comprobación 10 trabaja por `ssh contabo`.
+  En local se queda en la 9 y corta con «fetch failed»; no es un fallo de la aplicación.
+- Cuando varios agentes trabajan a la vez en el mismo árbol, **nadie usa `git stash`, `git checkout` ni `git reset`**:
+  guardan o cambian el árbol completo, incluido el trabajo de los demás. Para comparar «sin mi cambio» se copia el
+  archivo a `/tmp`, se edita, se prueba y se restaura comparando la huella (`md5`).
+
 Requisitos: `playwright` (ya en devDependencies) y Google Chrome en el equipo. Ningún script guarda secretos.

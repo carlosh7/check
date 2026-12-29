@@ -27,3 +27,8 @@ Puedes configurar la sincronización para que ocurra automáticamente cada ciert
 
 ## Ver también
 - [Importar invitados](../02-invitados/01-importar.md)
+
+## Novedades de la versión 12.44.857
+- Las **cuentas de Google de una empresa** solo las ven, renombran o borran sus miembros y los administradores.
+- Un evento solo se puede vincular a una cuenta de Google **propia** o de una de tus empresas.
+- Si el permiso de la cuenta se vence, la app anula el permiso de **esa** cuenta (antes buscaba la cuenta equivocada y el permiso vencido quedaba dando errores).

@@ -3,7 +3,7 @@ const { v4: uuidv4 } = require('uuid');
 const { db, getEventConnection } = require('../../database'); // // v12.44.849 (auditoría 2026-11-25, I5): importación sin uso
 const { authMiddleware } = require('../middleware/auth');
 const { logAction } = require('../security/audit');
-const { getValidId, getProducerGroups } = require('../utils/helpers');
+const { getValidId, getProducerGroups, castId } = require('../utils/helpers');
 const crypto = require('crypto');
 const { google } = require('googleapis');
 
@@ -11,6 +11,20 @@ const logger = require("../utils/logger");
 const router = express.Router();
 // v12.44.848 (auditoría 2026-11-25, S11): control de acceso al evento en las rutas con :eventId
 const { requireEventAccess } = require('../middleware/event-access');
+
+// v12.44.857 (auditoría 2026-12-28, R2-google): las rutas de cuentas de Google por grupo
+// (/groups/:groupId/accounts) no comprobaban NADA sobre el grupo: un PRODUCTOR podía listar,
+// renombrar o eliminar cuentas de una empresa ajena pasando su groupId. Este helper replica la
+// semántica del assertGroupAccess de groups.routes.js (no está exportado y ese archivo no es
+// editable en este paquete, así que se implementa aquí al lado, sin tocar el original):
+// ADMIN pasa siempre; el resto debe pertenecer al grupo (group_users). Lanza un error con
+// statusCode para que el handler responda 403.
+function assertGroupAccess(req, groupId) {
+    if (req.userRole === 'ADMIN') return true;
+    const member = db.prepare("SELECT 1 FROM group_users WHERE group_id = ? AND user_id = ?").get(groupId, req.userId);
+    if (!member) throw Object.assign(new Error('No perteneces a este grupo'), { statusCode: 403 });
+    return true;
+}
 
 function escapeHtml(str) {
     if (!str) return '';
@@ -325,7 +339,28 @@ router.get('/callback', async (req, res) => {
 
 // ── CRUD: Listar cuentas de un grupo ──
 
+// v12.44.857 (auditoría 2026-12-28, R2-google): antes listaba las cuentas de CUALQUIER groupId
+// sin comprobar pertenencia. Ahora: id de grupo inválido → 400; PRODUCTOR sin pertenencia al
+// grupo → 403 (assertGroupAccess); ADMIN sin cambios. El formato de la respuesta exitosa no varía.
 router.get('/groups/:groupId/accounts', authMiddleware(['ADMIN', 'PRODUCTOR']), (req, res) => {
+    try {
+        const groupId = castId('groups', req.params.groupId);
+        if (!groupId) return res.status(400).json({ error: 'ID de grupo inválido' });
+        assertGroupAccess(req, groupId);
+        const accounts = db.prepare("SELECT id, group_id, label, google_email, created_at, updated_at FROM group_google_accounts WHERE group_id = ? ORDER BY created_at DESC").all(groupId);
+        res.json(accounts);
+    } catch (err) {
+        if (err.statusCode) return res.status(err.statusCode).json({ error: err.message });
+        logger.error('[GOOGLE] Error:', err.message);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// v12.44.857 (auditoría 2026-12-28, R2-google): handler original de GET /groups/:groupId/accounts,
+// sin comprobación de grupo ni de formato (un PRODUCTOR veía cuentas de empresas ajenas pasando
+// su groupId). Se conserva sin montar (regla no-borrar); la versión activa es la de arriba.
+// eslint-disable-next-line no-unused-vars
+function listGroupAccountsLegacy(req, res) {
     try {
         const accounts = db.prepare("SELECT id, group_id, label, google_email, created_at, updated_at FROM group_google_accounts WHERE group_id = ? ORDER BY created_at DESC").all(req.params.groupId);
         res.json(accounts);
@@ -333,11 +368,33 @@ router.get('/groups/:groupId/accounts', authMiddleware(['ADMIN', 'PRODUCTOR']), 
         logger.error('[GOOGLE] Error:', err.message);
         res.status(500).json({ error: err.message });
     }
-});
+}
 
 // ── CRUD: Actualizar etiqueta ──
 
+// v12.44.857 (auditoría 2026-12-28, R2-google): antes permitía renombrar cuentas de un grupo
+// ajeno con solo conocer los ids. Ahora: id de grupo inválido → 400; PRODUCTOR sin pertenencia
+// al grupo → 403; ADMIN sin cambios. La respuesta exitosa no varía.
 router.put('/groups/:groupId/accounts/:id', authMiddleware(['ADMIN', 'PRODUCTOR']), (req, res) => {
+    try {
+        const groupId = castId('groups', req.params.groupId);
+        if (!groupId) return res.status(400).json({ error: 'ID de grupo inválido' });
+        assertGroupAccess(req, groupId);
+        const label = (req.body.label || '').trim();
+        if (!label) return res.status(400).json({ error: 'Etiqueta requerida' });
+        db.prepare("UPDATE group_google_accounts SET label = ?, updated_at = ? WHERE id = ? AND group_id = ?").run(label, new Date().toISOString(), req.params.id, groupId);
+        res.json({ success: true });
+    } catch (err) {
+        if (err.statusCode) return res.status(err.statusCode).json({ error: err.message });
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// v12.44.857 (auditoría 2026-12-28, R2-google): handler original de PUT /groups/:groupId/accounts/:id,
+// sin comprobación de grupo (permitía renombrar cuentas de empresas ajenas). Se conserva sin
+// montar (regla no-borrar); la versión activa es la de arriba.
+// eslint-disable-next-line no-unused-vars
+function updateGroupAccountLegacy(req, res) {
     try {
         const label = (req.body.label || '').trim();
         if (!label) return res.status(400).json({ error: 'Etiqueta requerida' });
@@ -346,11 +403,51 @@ router.put('/groups/:groupId/accounts/:id', authMiddleware(['ADMIN', 'PRODUCTOR'
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
-});
+}
 
 // ── CRUD: Eliminar cuenta (revocar token) ──
 
+// v12.44.857 (auditoría 2026-12-28, R2-google): antes permitía ELIMINAR la cuenta Google de una
+// empresa ajena (y desvincular sus eventos) con solo conocer los ids. Ahora: id de grupo
+// inválido → 400; PRODUCTOR sin pertenencia al grupo → 403; ADMIN sin cambios. La lógica de
+// revocación/borrado no varía.
 router.delete('/groups/:groupId/accounts/:id', authMiddleware(['ADMIN', 'PRODUCTOR']), (req, res) => {
+    try {
+        const groupId = castId('groups', req.params.groupId);
+        if (!groupId) return res.status(400).json({ error: 'ID de grupo inválido' });
+        assertGroupAccess(req, groupId);
+        const account = db.prepare("SELECT * FROM group_google_accounts WHERE id = ? AND group_id = ?").get(req.params.id, groupId);
+        if (!account) return res.status(404).json({ error: 'Cuenta no encontrada' });
+
+        // Intentar revocar token en Google
+        if (account.refresh_token) {
+            try {
+                const oauth2 = getOAuth2Client();
+                if (oauth2) {
+                    oauth2.revokeToken(account.refresh_token).catch(function() {});
+                }
+            } catch(e) {}
+        }
+
+        // Desvincular eventos que usan esta cuenta
+        db.prepare("UPDATE events SET google_account_id = NULL, google_auto_sync_mode = 'manual' WHERE google_account_id = ?").run(req.params.id);
+        db.prepare("DELETE FROM group_google_accounts WHERE id = ?").run(req.params.id);
+
+        try { logAction(req, 'GOOGLE_ACCOUNT_DISCONNECTED', { groupId: groupId, email: account.google_email }); } catch(e) {}
+
+        res.json({ success: true });
+    } catch (err) {
+        if (err.statusCode) return res.status(err.statusCode).json({ error: err.message });
+        logger.error('[GOOGLE] Delete error:', err.message);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// v12.44.857 (auditoría 2026-12-28, R2-google): handler original de DELETE /groups/:groupId/accounts/:id,
+// sin comprobación de grupo (permitía borrar cuentas de empresas ajenas). Se conserva sin montar
+// (regla no-borrar); la versión activa es la de arriba.
+// eslint-disable-next-line no-unused-vars
+function deleteGroupAccountLegacy(req, res) {
     try {
         const account = db.prepare("SELECT * FROM group_google_accounts WHERE id = ? AND group_id = ?").get(req.params.id, req.params.groupId);
         if (!account) return res.status(404).json({ error: 'Cuenta no encontrada' });
@@ -376,7 +473,7 @@ router.delete('/groups/:groupId/accounts/:id', authMiddleware(['ADMIN', 'PRODUCT
         logger.error('[GOOGLE] Delete error:', err.message);
         res.status(500).json({ error: err.message });
     }
-});
+}
 
 // ── Exportar evento a Google Sheets + PDFs en carpeta Drive ──
 
@@ -575,7 +672,120 @@ router.post('/events/:eventId/export', authMiddleware(['ADMIN', 'PRODUCTOR', 'OR
 
 // ── Importar desde Google Sheets ──
 
+// v12.44.857 (auditoría 2026-12-28, R2-google): dos arreglos sobre la ruta original:
+//   1) castId del eventId (400 si el formato es inválido; antes se usaba el valor crudo).
+//   2) CAUSA RAÍZ del catch "Token expirado": buscaba la cuenta con el ID DEL EVENTO
+//      ("SELECT id FROM group_google_accounts WHERE id = req.params.eventId"), comparando un id
+//      de evento con el id de una cuenta de grupo — nunca encontraba la cuenta correcta y el
+//      token vencido quedaba sin invalidar. Ahora se lee events.google_account_id del evento y,
+//      si esa cuenta es de grupo, se le anula el refresh_token. Si el evento no tiene cuenta
+//      vinculada no se toca nada (la ruta ya responde antes de forma limpia con 400).
 router.post('/events/:eventId/import', authMiddleware(['ADMIN', 'PRODUCTOR']), requireEventAccess(), async (req, res) => {
+    try {
+        const eId = castId('events', req.params.eventId);
+        if (!eId) return res.status(400).json({ error: 'ID de evento inválido' });
+        const event = db.prepare("SELECT * FROM events WHERE id = ?").get(eId);
+        if (!event) return res.status(404).json({ error: 'Evento no encontrado' });
+
+        const accountId = event.google_account_id;
+        if (!accountId) return res.status(400).json({ error: 'No hay cuenta asignada' });
+        const account = db.prepare("SELECT * FROM group_google_accounts WHERE id = ?").get(accountId);
+        if (!account || !account.refresh_token) return res.status(400).json({ error: 'Token expirado' });
+
+        const oauth2 = getOAuth2Client();
+        if (!oauth2) return res.status(400).json({ error: 'OAuth no configurado' });
+        oauth2.setCredentials({ refresh_token: account.refresh_token });
+
+        const sheets = google.sheets({ version: 'v4', auth: oauth2 });
+
+        // Buscar el spreadsheet del evento
+        (event.name || 'Evento') + ' - Check Pro';
+        const spreadsheetId = req.body.spreadsheet_id || account.spreadsheet_id;
+        if (!spreadsheetId) return res.status(400).json({ error: 'No hay spreadsheet vinculado. Exporta primero.' });
+
+        const sheetRes = await sheets.spreadsheets.values.get({
+            spreadsheetId: spreadsheetId,
+            range: 'Invitados!A:I'
+        }).catch(function(err) {
+            if (err.message && err.message.includes('Token')) { throw new Error('Token expirado'); }
+            throw err;
+        });
+
+        const rows = sheetRes.data.values || [];
+        if (rows.length <= 1) return res.json({ imported: 0, message: 'No hay datos para importar' });
+
+        const targetDb = getEventConnection(eId) || db;
+        const headers = rows[0];
+        const nameIdx = headers.indexOf('Nombre');
+        const emailIdx = headers.indexOf('Email');
+        const orgIdx = headers.indexOf('Organización');
+        const phoneIdx = headers.indexOf('Teléfono');
+
+        if (nameIdx === -1 && emailIdx === -1) return res.status(400).json({ error: 'La hoja debe tener al menos columnas Nombre o Email' });
+
+        const statusMap = { 'lead': 'lead', 'contactado': 'contacted', 'confirmado': 'confirmed', 'asistió': 'attended', 'Asistió': 'attended', 'Sí': 'attended', 'no interesado': 'not_interested' };
+
+        let imported = 0;
+        const insertGuest = targetDb.prepare("INSERT OR IGNORE INTO guests (id, event_id, name, email, organization, phone, status, qr_token) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+
+        const insertMany = targetDb.transaction(function(dataRows) {
+            for (let i = 1; i < dataRows.length; i++) {
+                const row = dataRows[i];
+                const name = row[nameIdx] || '';
+                const email = (row[emailIdx] || '').toLowerCase().trim();
+                if (!name && !email) continue;
+                const org = orgIdx >= 0 ? (row[orgIdx] || '') : '';
+                const phone = phoneIdx >= 0 ? (row[phoneIdx] || '') : '';
+                let statusRaw = '';
+                for (let j = 0; j < headers.length; j++) {
+                    if (headers[j].toLowerCase() === 'estado' || headers[j].toLowerCase() === 'status') { statusRaw = (row[j] || '').toLowerCase().trim(); break; }
+                }
+                const status = statusMap[statusRaw] || 'lead';
+
+                    const guestId = getValidId('guests');
+                const qrToken = uuidv4();
+                try {
+                    insertGuest.run(guestId, eId, name, email, org, phone, status, qrToken);
+                    imported++;
+                } catch(e) {}
+            }
+        });
+
+        insertMany(rows);
+        db.prepare("UPDATE events SET google_last_sync_at = ? WHERE id = ?").run(new Date().toISOString(), eId);
+
+        try { logAction(req, 'GOOGLE_SHEETS_IMPORT', { eventId: eId, imported: imported }); } catch(e) {}
+
+        res.json({ success: true, imported: imported });
+    } catch (err) {
+        if (err.message === 'Token expirado') {
+            // v12.44.857 (R2-google): la cuenta del evento vive en events.google_account_id
+            // (el original comparaba el id del evento con el id de la cuenta: bug de causa raíz).
+            // Solo se anula el token si esa cuenta es de grupo; si el evento no tiene cuenta
+            // vinculada no hay nada que invalidar y se responde limpio con 401.
+            try {
+                const ev = db.prepare("SELECT google_account_id FROM events WHERE id = ?").get(req.params.eventId);
+                const accId = ev ? ev.google_account_id : null;
+                if (accId) {
+                    const acc = db.prepare("SELECT id FROM group_google_accounts WHERE id = ?").get(accId);
+                    if (acc) db.prepare("UPDATE group_google_accounts SET refresh_token = NULL WHERE id = ?").run(acc.id);
+                }
+            } catch (invErr) {
+                logger.error('[GOOGLE] No se pudo invalidar el token expirado:', invErr.message);
+            }
+            return res.status(401).json({ error: 'Token expirado. Reconecta la cuenta.' });
+        }
+        logger.error('[GOOGLE] Import error:', err.message);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// v12.44.857 (auditoría 2026-12-28, R2-google): handler original de POST /events/:eventId/import.
+// Se conserva SIN montar (regla no-borrar) por contener el bug del catch "Token expirado"
+// (buscaba la cuenta de grupo con el id del EVENTO) y no castear el eventId. La versión activa
+// es la de arriba.
+// eslint-disable-next-line no-unused-vars
+async function importEventLegacy(req, res) {
     try {
         const eId = req.params.eventId;
         const event = db.prepare("SELECT * FROM events WHERE id = ?").get(eId);
@@ -660,7 +870,7 @@ router.post('/events/:eventId/import', authMiddleware(['ADMIN', 'PRODUCTOR']), r
         logger.error('[GOOGLE] Import error:', err.message);
         res.status(500).json({ error: err.message });
     }
-});
+}
 
 // ── Sincronizar eventos programados (worker interno) ──
 
@@ -750,7 +960,53 @@ function stopSyncWorker() {
 
 // ── Configurar sync de evento ──
 
+// v12.44.857 (auditoría 2026-12-28, R2-google): antes se guardaba CUALQUIER google_account_id
+// sin comprobar a quién pertenece la cuenta (un PRODUCTOR podía apuntar su evento a la cuenta
+// de una empresa ajena). Ahora, cuando el body trae una cuenta:
+//   - cuenta de GRUPO → exige pertenecer al grupo (assertGroupAccess, 403 si ajeno);
+//   - cuenta PERSONAL (user_google_accounts) → solo la del propio solicitante (403 si ajena);
+//     el ADMIN puede usar cualquiera;
+//   - id que no existe en ninguna de las dos tablas → 400 (dato inválido).
+// Sin cuenta (null) el comportamiento no cambia: desvincula y el export auto-asigna la personal.
+// El id del evento se castea (400 si el formato es inválido). La respuesta exitosa no varía.
 router.put('/events/:eventId/sync-config', authMiddleware(['ADMIN', 'PRODUCTOR']), requireEventAccess(), (req, res) => {
+    try {
+        const eId = castId('events', req.params.eventId);
+        if (!eId) return res.status(400).json({ error: 'ID de evento inválido' });
+        const accountId = req.body.google_account_id || null;
+        const mode = req.body.google_auto_sync_mode || 'manual';
+        const interval = parseInt(req.body.google_sync_interval) || 60;
+
+        if (!['manual', 'checkin', 'scheduled'].includes(mode)) return res.status(400).json({ error: 'Modo inválido' });
+        if (mode === 'scheduled' && (interval < 5 || interval > 1440)) return res.status(400).json({ error: 'Intervalo debe ser entre 5 y 1440 minutos' });
+
+        if (accountId) {
+            const groupAcc = db.prepare("SELECT group_id FROM group_google_accounts WHERE id = ?").get(accountId);
+            if (groupAcc) {
+                // Cuenta de grupo: el solicitante debe poder gestionar ese grupo
+                assertGroupAccess(req, groupAcc.group_id);
+            } else {
+                const userAcc = db.prepare("SELECT user_id FROM user_google_accounts WHERE id = ?").get(accountId);
+                if (!userAcc) return res.status(400).json({ error: 'Cuenta Google no encontrada' });
+                if (req.userRole !== 'ADMIN' && userAcc.user_id !== req.userId) {
+                    return res.status(403).json({ error: 'No puedes usar una cuenta Google que no es tuya' });
+                }
+            }
+        }
+
+        db.prepare("UPDATE events SET google_account_id = ?, google_auto_sync_mode = ?, google_sync_interval = ? WHERE id = ?").run(accountId, mode, interval, eId);
+        res.json({ success: true });
+    } catch (err) {
+        if (err.statusCode) return res.status(err.statusCode).json({ error: err.message });
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// v12.44.857 (auditoría 2026-12-28, R2-google): handler original de PUT /events/:eventId/sync-config,
+// sin validar la propiedad de la cuenta indicada ni el formato del eventId. Se conserva sin
+// montar (regla no-borrar); la versión activa es la de arriba.
+// eslint-disable-next-line no-unused-vars
+function syncConfigLegacy(req, res) {
     try {
         const eId = req.params.eventId;
         const accountId = req.body.google_account_id || null;
@@ -765,7 +1021,7 @@ router.put('/events/:eventId/sync-config', authMiddleware(['ADMIN', 'PRODUCTOR']
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
-});
+}
 
 // ── Trigger check-in sync ──
 

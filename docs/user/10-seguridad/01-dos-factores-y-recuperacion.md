@@ -17,3 +17,15 @@
 4. Vuelve al login e ingresa con la nueva clave.
 
 > Requiere SMTP configurado por el administrador (Sistema → Email).
+
+## Qué pasa si los datos no son correctos
+- Tanto si el usuario no existe como si la contraseña está mal, la respuesta es la misma: **«Usuario o contraseña incorrectos»**. Así nadie puede averiguar qué correos tienen cuenta.
+- «Cuenta no aprobada» solo aparece cuando el usuario y la contraseña **sí** son correctos: falta que un administrador apruebe el acceso.
+- Tras **8 intentos fallidos** con la misma cuenta, esa cuenta queda **bloqueada 15 minutos** (aviso «Demasiados intentos fallidos de acceso»). Se desbloquea sola; no hay que llamar a nadie.
+- Si pides el correo de recuperación y ese correo **no** tiene cuenta, la pantalla responde igual que si lo tuviera: **«Si el email existe, recibirás un código de recuperación»**.
+
+## El código de dos pasos vale para una sola vez
+Cada código de 6 dígitos del aplicativo (2FA) sirve para **un solo acceso**. Si alguien lo copiara y tratara de usarlo otra vez en los segundos siguientes, se rechaza con «Código 2FA inválido» y queda anotado en la auditoría. Para volver a entrar, espera el siguiente código.
+
+## Cerrar sesión de verdad
+Al pulsar **Cerrar sesión**, la llave de esa sesión queda anulada: aunque alguien la copiara, ya no sirve.

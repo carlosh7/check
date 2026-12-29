@@ -1085,6 +1085,14 @@ router.post('/execute', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res)
                                 .run(clientId, c.name, c.email, c.phone, resolvedGroupId || null, new Date().toISOString());
                         }
                         logger.info('[IMPORT] Created client:', c.name);
+                        // v12.44.857 (hallazgo al integrar la auditoría 2026-12-28, R2-clientes): el importador
+                        // que no es ADMIN queda asignado al cliente que acaba de crear. La lista de clientes
+                        // solo muestra los asignados en client_users, así que sin esta fila importaba
+                        // clientes que después no veía.
+                        if (!importerIsAdmin) {
+                            db.prepare("INSERT OR IGNORE INTO client_users (id, client_id, user_id, created_at) VALUES (?, ?, ?, ?)")
+                                .run(getValidId('client_users'), clientId, req.userId, new Date().toISOString());
+                        }
                         imported++;
                     }
                 }

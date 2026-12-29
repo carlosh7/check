@@ -155,7 +155,16 @@ router.post('/:id/populate', authMiddleware(['ADMIN', 'PRODUCTOR']), (req, res) 
         } else if (raffle.data_source === 'survey' && raffle.source_template_id) {
             const sTemplate = db.prepare("SELECT * FROM survey_templates WHERE id = ?").get(raffle.source_template_id);
             if (!sTemplate) return res.status(400).json({ error: 'Template de encuesta no encontrado' });
-            const respondents = db.prepare("SELECT guest_id, answers_json FROM survey_responses WHERE template_id = ? AND guest_id IS NOT NULL").all(raffle.source_template_id);
+            // v12.44.857 (auditoría 2026-12-28, al integrar R2-encuestas): las respuestas nuevas de un
+            // evento con base propia se guardan en la BD del evento (donde vive el invitado); las
+            // anteriores a ese cambio siguen en la maestra. Se leen las dos, sin repetir ids.
+            const respondents = [];
+            const vistos = new Set();
+            for (const conn of (eventDb === db ? [db] : [eventDb, db])) {
+                let filas = [];
+                try { filas = conn.prepare("SELECT id, guest_id, answers_json FROM survey_responses WHERE template_id = ? AND guest_id IS NOT NULL").all(raffle.source_template_id); } catch (e) { filas = []; }
+                filas.forEach(function(r) { if (!vistos.has(r.id)) { vistos.add(r.id); respondents.push(r); } });
+            }
             const guestIds = respondents.map(function(r) { return r.guest_id; }).filter(Boolean);
             if (guestIds.length === 0) return res.json({ added: 0, participants: [], message: 'No hay invitados que respondieron la encuesta' });
             const placeholders = guestIds.map(function() { return '?'; }).join(',');

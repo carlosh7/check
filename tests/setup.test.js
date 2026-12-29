@@ -166,7 +166,10 @@ describe('Setup Wizard: flujo de primer arranque', () => {
         // v12.44.806: el test de 2FA activó TOTP en este admin → hay que
         // entregar un código válido junto con la contraseña
         const speakeasy = require('speakeasy');
-        const code = speakeasy.totp({ secret: setupAdminTotpSecret, encoding: 'base32' });
+        // v12.44.857 (auditoría 2026-12-28, M10c): un código 2FA vale UNA sola vez, y el test de
+        // 2FA de arriba ya gastó el de la ventana actual. El acceso sigue aceptando la ventana
+        // siguiente (±1), así que se genera el código de la ventana que viene.
+        const code = speakeasy.totp({ secret: setupAdminTotpSecret, encoding: 'base32', time: Math.floor(Date.now() / 1000) + 31 });
         const res = await request(app).post('/api/login').send({
             username: ADMIN_PAYLOAD.username, password: ADMIN_PAYLOAD.password, totp_token: code
         });
@@ -177,9 +180,19 @@ describe('Setup Wizard: flujo de primer arranque', () => {
     });
 
     test('Signup ignora el role del cliente → siempre PRODUCTOR/PENDING', async () => {
+        // v12.44.857 (auditoría 2026-12-28, M9): solicitar cuenta exige el desafío anti-robots.
+        // Se genera uno (misma función que sirve GET /api/captcha) y se resuelve la cuenta.
+        const { generateCaptcha } = require('../src/security/captcha');
+        const c = generateCaptcha('127.0.0.1');
+        const parts = String(c.question).split(/\s+/);
+        let answer = parseInt(parts[0], 10);
+        for (let i = 1; i < parts.length; i += 2) {
+            answer = parts[i] === '×' ? answer * parseInt(parts[i + 1], 10) : answer + parseInt(parts[i + 1], 10);
+        }
         const res = await request(app).post('/api/signup').send({
             username: 'colado@test.local', password: TEST_PASSWORD, display_name: 'Colado', role: 'ADMIN',
-            accepted_terms: true // v12.44.818 (Fase L): aceptación de T&C ahora obligatoria
+            accepted_terms: true, // v12.44.818 (Fase L): aceptación de T&C ahora obligatoria
+            captcha_token: c.token, captcha_answer: String(answer)
         });
         expect(res.status).toBe(200);
         const row = db.prepare("SELECT * FROM users WHERE username = 'colado@test.local'").get();

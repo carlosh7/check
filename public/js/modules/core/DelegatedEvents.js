@@ -161,6 +161,12 @@ function act(node, event) {
             // v12.44.823: bloquear SOLO submit/click (su propósito original). Antes
             // cancelaba también los keydown que burbujeaban desde los inputs del form
             // → no se podía escribir a mano en formularios con data-act="block" (login).
+            // v12.44.857 (auditoría 2026-12-28, hallazgo al validar en navegador): cancelar el clic anulaba
+            // también las casillas, los selectores y los enlaces de dentro del formulario (el clic en una
+            // casilla cancelado no la marca). La casilla de términos de «Solicitar cuenta» nunca se podía
+            // marcar, así que la solicitud no se enviaba desde la pantalla. Controles, etiquetas, enlaces y
+            // botones se dejan pasar; el envío sigue cancelándose aquí y lo maneja sf(...).
+            if (event && event.target && event.target.closest && event.target.closest('input, select, textarea, label, option, a, button')) break;
             if (event && !['keydown', 'keyup', 'keypress', 'input', 'beforeinput'].includes(event.type)) event.preventDefault();
             break;
         case 'lang':

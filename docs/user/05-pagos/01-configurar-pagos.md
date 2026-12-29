@@ -53,3 +53,11 @@ Para que el pago automático funcione:
 ## Ver también
 - [Precios por categoría](02-categorias-precio.md)
 - [Categorías de invitados](../02-invitados/03-categorias.md)
+
+## Novedades de la versión 12.44.857
+- La página pública de registro vuelve a funcionar **sin iniciar sesión**: cupones, formulario previo e inicio del pago con tarjeta (desde el 25 de noviembre respondían «Token requerido»).
+- El inicio de compra **respeta el aforo** de la categoría: si no hay entradas suficientes, avisa y no crea la transacción.
+- Si alguien recarga el pago varias veces, **no** se llenan filas de transacciones pendientes: se reutiliza la última del mismo comprador durante 10 minutos.
+- El aviso de pago de Stripe es **todo o nada**: o el invitado queda creado y la compra marcada como pagada, o no queda nada a medias.
+- Las transacciones y los recibos solo los ve quien tiene acceso al evento.
+- Hay topes contra abusos: 10 inicios de compra y 30 validaciones de cupón por minuto y dirección.

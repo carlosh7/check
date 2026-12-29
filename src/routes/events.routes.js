@@ -106,6 +106,8 @@ const logger = require("../utils/logger");
 const router = express.Router();
 // v12.44.848 (auditoría 2026-11-25, S11): control de acceso al evento en las rutas con :eventId
 const { requireEventAccess: eventAccessMiddleware } = require('../middleware/event-access');
+// v12.44.857 (A22): sesión para todo el router, salvo las rutas públicas que cuelgan de /api/events
+const { authSalvoRutasPublicas } = require('../middleware/event-public-routes');
 
 // v12.44.846 (auditoría 2026-11-25, S4/S11): acceso por evento. Antes solo 3 rutas de este archivo
 // comprobaban hasEventAccess; un PRODUCTOR leía o modificaba eventos ajenos por id.
@@ -142,10 +144,18 @@ function isSafeBadgeLogo(logo) {
     return path.resolve(uploadsBase(), logo.replace(/^\/uploads\//, '')).startsWith(logosDir);
 }
 
-// Se pide autenticación en todo el router: así req.userId/req.userRole ya están fijados cuando
-// corre el control de acceso por evento (antes cada ruta repetía authMiddleware; se mantiene ahí).
-router.use(authMiddleware());
+// v12.44.848: se pide autenticación en todo el router (así req.userId/req.userRole ya están fijados
+// cuando corre el control de acceso por evento; cada ruta mantiene además su authMiddleware).
+// v12.44.857 (auditoría 2026-12-28, hallazgo A22 — encontrado al validar esta fase): ese guardia
+// cortaba TAMBIÉN las rutas que nacieron públicas, porque este router se monta primero en /api/events
+// y las de registro, encuestas, cupones y compra cuelgan del mismo prefijo. Desde la v12.44.848 la
+// página pública respondía «Token requerido» al aplicar un cupón, cargar el formulario previo o
+// iniciar el pago con tarjeta, y al ver o responder una encuesta. La lista de rutas públicas y el
+// guardia viven en src/middleware/event-public-routes.js; todo lo demás sigue exigiendo sesión.
+// (La línea anterior a este cambio era `router.use(authMiddleware())`, sin excepciones.)
+router.use(authSalvoRutasPublicas());
 router.param('id', castEventIdParam);
+
 
 router.get('/', authMiddleware(), async (req, res) => {
     try {

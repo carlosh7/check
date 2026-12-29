@@ -44,6 +44,19 @@ Solo hay **una** confirmación. Mientras haya pendientes, la franja se mantiene;
 - Las claves cumplen un mínimo de longitud; si una no vale, el formulario lo dice antes de enviar.
 - ¿Nadie espera aprobación y aun así alguien no puede entrar? Comprueba en la columna **Estado** de la tabla si figura como *Suspendido*.
 
+## Abrir o cerrar el registro de nuevas cuentas
+En la fila de filtros de esta pantalla hay una casilla: **Permitir solicitar cuenta**.
+
+- **Sin marcar**: la pantalla de acceso deja de ofrecer «Solicitar acceso».
+- **Marcada**: vuelve a ofrecerse (es el valor por defecto).
+
+Solo la ven y la cambian los administradores. Cada solicitud que llegue sigue necesitando tu aprobación. Detalle en [Solicitar acceso y abrir o cerrar el registro](13-solicitar-acceso-y-registro.md).
+
+## Quién ve a quién
+- Un usuario solo ve los **clientes** a los que está asignado. Al crear o importar un cliente, el autor queda asignado a él.
+- Nadie puede meter un cliente en una empresa a la que no pertenece.
+
 ## Relacionado
 - [Historial de cambios](10-historial-cambios.md)
 - [Primer arranque (wizard)](12-primer-arranque.md)
+- [Solicitar acceso y abrir o cerrar el registro](13-solicitar-acceso-y-registro.md)

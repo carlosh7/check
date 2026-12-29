@@ -34,3 +34,7 @@ La ruleta es **siempre simétrica**: cada jugador tiene exactamente la misma pro
 ## Ver también
 - [Crear sorteo](01-crear-sorteo.md)
 - [Resultados](03-resultados.md)
+
+## Novedades de la versión 12.44.857
+- **Poblar desde encuesta** vuelve a encontrar a quienes respondieron, también en eventos con base de datos propia.
+- Poblar un sorteo exige tener acceso al evento.

@@ -63,6 +63,8 @@ const { db } = require('../../database');
 const { getEventDb } = require('../utils/event-db');
 const { authMiddleware } = require('../middleware/auth');
 const { requireEventAccess } = require('../middleware/event-access');
+// v12.44.857 (A22): sesión + rol para las rutas de este router, salvo las públicas de /api/events
+const { authSalvoRutasPublicas } = require('../middleware/event-public-routes');
 const { castId, getValidId } = require('../utils/helpers');
 const { schemas, validate } = require('../security/validation');
 const { sha256Hex } = require('../utils/privacy');
@@ -80,7 +82,12 @@ const REVIEWER_ROLES = ['ADMIN', 'PRODUCTOR', 'ORGANIZER'];
 // Todas las rutas de este router van tras sesión (router.use) y control de acceso al evento.
 // OJO: requireEventAccess() va por RUTA (no en router.use): los req.params solo se poblan al
 // matchear la ruta específica; en un router.use el eventId llegaría undefined → 400 siempre.
-router.use(authMiddleware(REVIEWER_ROLES));
+// v12.44.857 (auditoría 2026-12-28, A22): este router también se monta bajo /api/events, por delante
+// de las encuestas y del formulario de registro; con `authMiddleware(REVIEWER_ROLES)` a secas cortaba
+// con «Token requerido» las rutas públicas de esos routers. El guardia compartido deja pasar solo
+// las rutas públicas y mantiene sesión + rol para las de este router.
+// (La línea anterior a este cambio era `router.use(authMiddleware(REVIEWER_ROLES));`, sin excepciones.)
+router.use(authSalvoRutasPublicas(REVIEWER_ROLES));
 
 // Resuelve y sanea el eventId de la ruta; responde 400 si el formato no es válido.
 function resolveEventId(req, res) {

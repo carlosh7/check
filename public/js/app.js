@@ -7,43 +7,43 @@ window.escapeHtml = function(str) {
 };
 
 
-import { CSSManagerInstance } from './modules/core/CSSManager.js?v=12.44.856';
-import { Config } from './modules/core/Config.js?v=12.44.856';
-import { ThemeManagerInstance } from './modules/core/Theme.js?v=12.44.856';
-import { AppStateManager } from './modules/core/State.js?v=12.44.856';
-import { Constants } from './modules/utils/Constants.js?v=12.44.856';
-import { RouterManager } from './modules/navigation/Router.js?v=12.44.856';
-import { PersistenceManager } from './modules/navigation/Persistence.js?v=12.44.856';
-import { ToastManager } from './modules/components/Toast.js?v=12.44.856';
-import { ModalManager, hideModal } from './modules/components/Modal.js?v=12.44.856';
-import { TableManager } from './modules/components/Table.js?v=12.44.856';
-import { SidebarManager } from './modules/components/Sidebar.js?v=12.44.856';
-import { FormManager } from './modules/components/Form.js?v=12.44.856';
-import { DropdownManager } from './modules/components/Dropdown.js?v=12.44.856';
-import { ViewManagerInstance } from './modules/views/ViewManager.js?v=12.44.856';
-import { MyEventsViewInstance } from './modules/views/MyEvents.js?v=12.44.856';
-import { AdminViewInstance } from './modules/views/Admin.js?v=12.44.856';
-import { EventConfigViewInstance } from './modules/views/EventConfig.js?v=12.44.856';
-import { SystemViewInstance } from './modules/views/System.js?v=12.44.856';
-import { ApiServiceInstance } from './modules/services/ApiService.js?v=12.44.856';
-import { AuthServiceInstance } from './modules/services/AuthService.js?v=12.44.856';
-import { EventServiceInstance } from './modules/services/EventService.js?v=12.44.856';
-import { GuestServiceInstance } from './modules/services/GuestService.js?v=12.44.856';
+import { CSSManagerInstance } from './modules/core/CSSManager.js?v=12.44.857';
+import { Config } from './modules/core/Config.js?v=12.44.857';
+import { ThemeManagerInstance } from './modules/core/Theme.js?v=12.44.857';
+import { AppStateManager } from './modules/core/State.js?v=12.44.857';
+import { Constants } from './modules/utils/Constants.js?v=12.44.857';
+import { RouterManager } from './modules/navigation/Router.js?v=12.44.857';
+import { PersistenceManager } from './modules/navigation/Persistence.js?v=12.44.857';
+import { ToastManager } from './modules/components/Toast.js?v=12.44.857';
+import { ModalManager, hideModal } from './modules/components/Modal.js?v=12.44.857';
+import { TableManager } from './modules/components/Table.js?v=12.44.857';
+import { SidebarManager } from './modules/components/Sidebar.js?v=12.44.857';
+import { FormManager } from './modules/components/Form.js?v=12.44.857';
+import { DropdownManager } from './modules/components/Dropdown.js?v=12.44.857';
+import { ViewManagerInstance } from './modules/views/ViewManager.js?v=12.44.857';
+import { MyEventsViewInstance } from './modules/views/MyEvents.js?v=12.44.857';
+import { AdminViewInstance } from './modules/views/Admin.js?v=12.44.857';
+import { EventConfigViewInstance } from './modules/views/EventConfig.js?v=12.44.857';
+import { SystemViewInstance } from './modules/views/System.js?v=12.44.857';
+import { ApiServiceInstance } from './modules/services/ApiService.js?v=12.44.857';
+import { AuthServiceInstance } from './modules/services/AuthService.js?v=12.44.857';
+import { EventServiceInstance } from './modules/services/EventService.js?v=12.44.857';
+import { GuestServiceInstance } from './modules/services/GuestService.js?v=12.44.857';
 
 // Módulos cableados en v12.44.804 (respaldo de v12.44.802, antes sin usar)
-import { SessionManagerInstance } from './modules/auth/SessionManager.js?v=12.44.856';
-import { EventManagerInstance } from './modules/views/EventManager.js?v=12.44.856';
-import { GuestManagerInstance } from './modules/views/GuestManager.js?v=12.44.856';
+import { SessionManagerInstance } from './modules/auth/SessionManager.js?v=12.44.857';
+import { EventManagerInstance } from './modules/views/EventManager.js?v=12.44.857';
+import { GuestManagerInstance } from './modules/views/GuestManager.js?v=12.44.857';
 
-import ImportExportModule from './modules/app-import.js?v=12.44.856';
-import PushModule from './modules/app-push.js?v=12.44.856';
-import ThemeModule from './modules/app-theme.js?v=12.44.856';
-import { AiSecurity } from './modules/features/ai-security.js?v=12.44.856';
-import './modules/core/DelegatedEvents.js?v=12.44.856';
+import ImportExportModule from './modules/app-import.js?v=12.44.857';
+import PushModule from './modules/app-push.js?v=12.44.857';
+import ThemeModule from './modules/app-theme.js?v=12.44.857';
+import { AiSecurity } from './modules/features/ai-security.js?v=12.44.857';
+import './modules/core/DelegatedEvents.js?v=12.44.857';
 
 window.LS = LS;
 window.lazyLoad = lazyLoad;
-const VERSION = '12.44.856';
+const VERSION = '12.44.857';
 
 if ('caches' in window) {
     const v = LS.get('check_app_version');
@@ -4241,6 +4241,8 @@ const selectedGroups = groups.filter(g => ids.map(String).includes(String(g.id))
         const badge = document.getElementById('pending-badge');
         const pendingSection = document.getElementById('pending-requests-section');
         const pendingList = document.getElementById('pending-users-list');
+        // v12.44.857 (M9): el interruptor del registro público se muestra en esta pantalla (solo ADMIN)
+        this.loadSignupSetting();
         
         if (badge) badge.classList.toggle('hidden', pending.length === 0);
         if (pendingSection) pendingSection.classList.toggle('hidden', pending.length === 0);
@@ -6604,6 +6606,74 @@ const selectedGroups = groups.filter(g => ids.map(String).includes(String(g.id))
         this._showingView = null;
         this.showView('login');
         this._notifyAction('Instalación protegida', customMessage || 'Administrador creado. Inicia sesión con tu nueva cuenta.', 'success');
+    },
+
+    // v12.44.857 (auditoría 2026-12-28, M9): interruptor del registro público, en la pantalla de
+    // Usuarios. El ajuste vive en la tabla de ajustes (clave signup_enabled; sin fila = encendido)
+    // y solo lo lee y lo cambia un administrador. La pantalla de acceso pregunta el estado al
+    // abrir "Solicitar acceso" (GET /api/signup/status), así que el cambio se nota en el siguiente acceso.
+    async loadSignupSetting() {
+        const wrap = document.getElementById('sys-signup-toggle-wrap');
+        const chk = document.getElementById('sys-signup-enabled');
+        if (!wrap || !chk) return;
+        if (!this.state.user || this.state.user.role !== 'ADMIN') { wrap.classList.add('hidden'); return; }
+        wrap.classList.remove('hidden');
+        // La casilla se enlaza aquí (cuando ya existe en pantalla) y a «change»: una vez por cambio. Con
+        // data-act="call" la delegación la disparaba tres veces por clic (click, input y change).
+        if (!chk.dataset.enlazado) {
+            chk.dataset.enlazado = '1';
+            chk.addEventListener('change', (e) => App.setSignupEnabled(e.target.checked));
+        }
+        if (this._signupSettingLoaded) return;
+        try {
+            const s = await this.fetchAPI('/settings');
+            const v = String((s && s.signup_enabled) == null ? '' : s.signup_enabled).trim().toLowerCase();
+            chk.checked = !['false', '0', 'off', 'no', 'disabled'].includes(v);
+            this._signupSettingLoaded = true;
+        } catch (_) { /* no se pudo leer: la casilla se queda como estaba hasta la próxima carga */ }
+    },
+
+    async setSignupEnabled(on) {
+        const chk = document.getElementById('sys-signup-enabled');
+        try {
+            await this.fetchAPI('/settings', { method: 'PUT', body: JSON.stringify({ key: 'signup_enabled', value: on ? 'true' : 'false' }) });
+            this._signupSettingLoaded = true;
+            this._signupEnabled = !!on; // lo lee la pantalla de acceso en esta misma pestaña
+            this._notifyAction(on ? 'Registro abierto' : 'Registro cerrado',
+                on ? 'La pantalla de acceso vuelve a ofrecer «Solicitar acceso». Cada solicitud sigue necesitando la aprobación de un administrador.'
+                   : 'La pantalla de acceso ya no ofrece «Solicitar acceso».',
+                'success');
+        } catch (err) {
+            if (chk) chk.checked = !on; // no se pudo guardar: la casilla vuelve a su estado real
+            this._notifyAction('No se pudo guardar', (err && err.message) || 'Error de conexión.', 'error');
+        }
+    },
+
+    // v12.44.857 (auditoría 2026-12-28, M9): trae la pregunta aritmética del captcha
+    // (GET /api/captcha, público) y la pinta en el formulario "Solicitar Cuenta". El
+    // token de un solo uso se guarda en App._signupCaptcha y lo consume el envío de
+    // sf('signup-form'); como cada token vale UN intento y caduca a los 5 minutos, se
+    // renueva al abrir el formulario, tras cada intento fallido y con el enlace
+    // "Renovar pregunta". Sin estilos en línea ni scripts en línea (política del shell).
+    async refreshSignupCaptcha() {
+        const qEl = document.getElementById('signup-captcha-question');
+        if (!qEl) return;
+        const aEl = document.getElementById('signup-captcha-answer');
+        try {
+            const res = await fetch('/api/captcha');
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data && data.token && data.question) {
+                App._signupCaptcha = { token: data.token, question: data.question };
+                qEl.textContent = data.question;
+                if (aEl) aEl.value = '';
+            } else {
+                App._signupCaptcha = null;
+                qEl.textContent = 'no disponible — pulsa "Renovar"';
+            }
+        } catch (_) {
+            App._signupCaptcha = null;
+            qEl.textContent = 'sin conexión — pulsa "Renovar"';
+        }
     },
 
     // Agenda
@@ -11420,7 +11490,7 @@ navigate(viewName, params = {}, push = true) {
     _gm: null,
     async _g() {
         if (!this._gm) {
-            const m = await import('./modules/app-gamification.js?v=12.44.856');
+            const m = await import('./modules/app-gamification.js?v=12.44.857');
             this._gm = m.default || window.GamificationModule || {};
             // Bind App reference for module functions that use window.App
             if (this._gm._init) this._gm._init();
@@ -12257,7 +12327,7 @@ navigate(viewName, params = {}, push = true) {
         if (!container || !container.innerHTML.trim()) return;
         const win = window.open('', '_blank', 'width=400,height=600');
         if (!win) { alert('Permite ventanas emergentes para imprimir'); return; }
-        win.document.write('<!DOCTYPE html><html><head><title>Gafete</title><link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.856"></head><body>' + container.innerHTML + '</body></html>');
+        win.document.write('<!DOCTYPE html><html><head><title>Gafete</title><link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.857"></head><body>' + container.innerHTML + '</body></html>');
         win.document.close();
         try { win.document.querySelectorAll('[data-style]').forEach(el => { el.style.cssText = el.dataset.style; }); } catch(e) {}
         win.focus();
@@ -12292,7 +12362,7 @@ navigate(viewName, params = {}, push = true) {
         const html = this.renderBadgeHtml(config.elements, config.background?.url, config.badgeWidth, config.badgeHeight, qrUrls, guestData);
         const win = window.open('', '_blank', 'width=400,height=600');
         if (!win) { alert('Permite ventanas emergentes para imprimir'); return; }
-        win.document.write('<!DOCTYPE html><html><head><title>Gafete</title><link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.856"></head><body>' + html + '</body></html>');
+        win.document.write('<!DOCTYPE html><html><head><title>Gafete</title><link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.857"></head><body>' + html + '</body></html>');
         win.document.close();
         try { win.document.querySelectorAll('[data-style]').forEach(el => { el.style.cssText = el.dataset.style; }); } catch(e) {}
         win.focus();
@@ -12406,7 +12476,7 @@ navigate(viewName, params = {}, push = true) {
             const win = window.open('', '_blank', 'width=400,height=600');
             if (!win) { alert('Permite ventanas emergentes para imprimir'); return; }
             win.document.write('<!DOCTYPE html><html><head><title>Gafetes</title>'
-                + '<link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.856">'
+                + '<link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.857">'
                 + '</head><body class="batch">' + allHtml + '</body></html>');
             win.document.close();
         try { win.document.querySelectorAll('[data-style]').forEach(el => { el.style.cssText = el.dataset.style; }); } catch(e) {}
@@ -20142,7 +20212,7 @@ async function initApp() {
     }
     cl('forgot-password', (e) => {
         e.preventDefault();
-        document.getElementById('login-form')?.parentElement?.classList.add('hidden');
+        document.getElementById('form-login')?.parentElement?.classList.add('hidden');
         document.querySelector('.login-footer a#forgot-password')?.closest('.login-footer')?.classList.add('hidden');
         document.getElementById('recovery-form')?.classList.remove('hidden');
         document.getElementById('recovery-step-request')?.classList.remove('hidden');
@@ -20152,7 +20222,7 @@ async function initApp() {
     cl('back-to-login-from-recovery', (e) => {
         e.preventDefault();
         document.getElementById('recovery-form')?.classList.add('hidden');
-        document.getElementById('login-form')?.parentElement?.classList.remove('hidden');
+        document.getElementById('form-login')?.parentElement?.classList.remove('hidden');
         document.querySelector('.login-footer a#forgot-password')?.closest('.login-footer')?.classList.remove('hidden');
     });
     sf('form-recovery-request', async () => {
@@ -20211,28 +20281,78 @@ async function initApp() {
     }, true); // capture phase
 
     // Signup Form (Solicitar Cuenta)
-    cl('go-to-signup', (e) => {
+    // v12.44.857 (auditoría 2026-12-28, M9): al abrir el formulario se consulta el estado
+    // del registro (GET /api/signup/status, público) y se trae el captcha aritmético
+    // (GET /api/captcha) que el servidor exige ahora en POST /api/signup. Si el registro
+    // está desactivado (ajuste signup_enabled = false) el enlace se oculta y se avisa,
+    // v12.44.857 (auditoría 2026-12-28, hallazgo al validar en navegador): el formulario de acceso se llama
+    // #form-login (el código buscaba #login-form, que no existe, así que nunca se ocultaba), y la tarjeta
+    // "Solicitar Cuenta" es hermana de la de acceso: al pedir una cuenta quedaban las DOS tarjetas en pantalla.
+    // Muestra u oculta la tarjeta de acceso completa, con su pie de enlaces.
+    function alternarTarjetaAcceso(mostrar) {
+        document.getElementById('form-login')?.closest('.login-card')?.classList.toggle('hidden', !mostrar);
+        document.querySelector('#go-to-signup')?.closest('.login-footer')?.classList.toggle('hidden', !mostrar);
+    }
+    // en lugar de mostrar un formulario que el servidor rechazaría siempre.
+    cl('go-to-signup', async (e) => {
         e.preventDefault();
-        document.getElementById('login-form')?.classList.add('hidden');
+        let enabled = App._signupEnabled;
+        if (typeof enabled !== 'boolean') {
+            try {
+                const st = await fetch('/api/signup/status').then(r => r.json());
+                enabled = !!(st && st.enabled !== false);
+            } catch (_) { enabled = true; } // sin respuesta (servidor viejo/caído) no bloqueamos el formulario
+            App._signupEnabled = enabled;
+        }
+        if (!enabled) {
+            const enlace = document.getElementById('go-to-signup');
+            if (enlace) enlace.classList.add('hidden');
+            // el separador "·" que comparte línea con el enlace queda huérfano: se oculta también
+            const sep = enlace && enlace.previousElementSibling;
+            if (sep && sep.tagName === 'SPAN') sep.classList.add('hidden');
+            App._notifyAction('Registro desactivado', 'El registro de nuevos usuarios está desactivado. Pide acceso a un administrador.', 'info');
+            return;
+        }
+        document.getElementById('form-login')?.classList.add('hidden');
+        alternarTarjetaAcceso(false);
         document.getElementById('signup-form')?.classList.remove('hidden');
+        App.refreshSignupCaptcha();
     });
     cl('go-to-login', () => {
         document.getElementById('signup-form')?.classList.add('hidden');
-        document.getElementById('login-form')?.classList.remove('hidden');
+        document.getElementById('form-login')?.classList.remove('hidden');
+        alternarTarjetaAcceso(true);
     });
+    // v12.44.857 (auditoría 2026-12-28, M9): renovar la pregunta del captcha a demanda
+    cl('signup-captcha-renew', (e) => { e.preventDefault(); App.refreshSignupCaptcha(); });
     sf('signup-form', async (e) => {
         e.preventDefault();
         const u = document.getElementById('signup-user').value;
         const p = document.getElementById('signup-pass').value;
+        // v12.44.857: el servidor exige el nombre; si no se escribió, se usa la primera parte del correo
+        const nombre = ((document.getElementById('signup-name') || {}).value || '').trim() || u.split('@')[0];
         const accepted = !!(document.getElementById('signup-terms') || {}).checked;
         if (!accepted) { App._notifyAction('Falta aceptación', 'Debes aceptar los Términos y la Política de Tratamiento de Datos.', 'error'); return; }
+        // v12.44.857 (auditoría 2026-12-28, M9): el servidor exige captcha_token y
+        // captcha_answer; el token vigente lo guarda App.refreshSignupCaptcha()
+        const captchaAnswer = (document.getElementById('signup-captcha-answer') || {}).value || '';
+        const captchaToken = (App._signupCaptcha || {}).token || '';
         try {
-            const d = await App.fetchAPI('/signup', { method: 'POST', body: JSON.stringify({ username: u, password: p, role: 'PRODUCTOR', accepted_terms: true }) });
+            const d = await App.fetchAPI('/signup', { method: 'POST', body: JSON.stringify({ username: u, password: p, display_name: nombre, role: 'PRODUCTOR', accepted_terms: true, captcha_token: captchaToken, captcha_answer: captchaAnswer }) });
             if (d.success) App._notifyAction('✓ Solicitud enviada', 'Un administrador debe aprobar tu acceso.', 'success', 0);
             else App._notifyAction('Error', d.error || 'No se pudo enviar la solicitud.', 'error');
             document.getElementById('signup-form')?.classList.add('hidden');
-            document.getElementById('login-form')?.classList.remove('hidden');
-        } catch(err) { App._notifyAction('Error', 'Error de conexión.', 'error'); }
+            document.getElementById('form-login')?.classList.remove('hidden');
+            alternarTarjetaAcceso(true);
+        } catch(err) {
+            // v12.44.857 (auditoría 2026-12-28, M9): fetchAPI lanza en 4xx con err.message =
+            // texto del servidor (y err.payload con el cuerpo); se muestra ese mensaje real
+            // en lugar del genérico "Error de conexión". Como cada token de captcha vale UN
+            // solo intento, se renueva la pregunta para el reintento y el usuario queda en el
+            // formulario (antes se cerraba aunque hubiera fallado).
+            App._notifyAction('Error', (err && err.message) || 'Error de conexión.', 'error');
+            App.refreshSignupCaptcha();
+        }
     });
 
     // ── Wizard de primer arranque (v12.44.802) ──
