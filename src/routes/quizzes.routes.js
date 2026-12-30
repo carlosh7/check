@@ -155,11 +155,15 @@ function parseJsonSafe(str, fallback) {
     try { const v = JSON.parse(str); return v || fallback; } catch (e) { return fallback; }
 }
 
+// v12.44.860 (auditoría 2026-12-28, A34, visto en el ensayo): este archivo buscaba el servidor de tiempo real
+// una carpeta más arriba de donde está (`require('../../socket')`: no existe) y el aviso NUNCA salía; como
+// el fallo queda en «no bloquea», se ocultó tras el sondeo de 1,2 s de anfitrión y jugadores. Ruta corregida
+// en los cuatro sitios de este archivo (notificación de estado, expulsión, entrada de jugador y reacciones).
 // Notifica el cambio de estado a host y jugadores (socket.io) — la reserva es el
 // polling por version: si el socket no llega (proxy sin websocket), todos refrescan igual.
 function notifySession(sessionId, extra) {
     try {
-        const io = require('../../socket').getIO();
+        const io = require('../socket').getIO();
         if (io) {
             const s = db.prepare("SELECT version, status, current_index FROM quiz_sessions WHERE id = ?").get(sessionId);
             io.to('quiz:' + sessionId).emit('quiz_state', Object.assign({
@@ -845,7 +849,7 @@ router.delete('/sessions/:sid/players/:pid', authMiddleware(['ADMIN', 'PRODUCTOR
         db.prepare("DELETE FROM quiz_players WHERE id = ? AND session_id = ?").run(req.params.pid, s.id);
         db.prepare("DELETE FROM quiz_responses WHERE player_id = ? AND session_id = ?").run(req.params.pid, s.id);
         notifySession(s.id, { kicked: req.params.pid });
-        try { const io = require('../../socket').getIO(); if (io) io.to('quiz:' + s.id).emit('quiz_kicked', { playerId: req.params.pid }); } catch (e) {}
+        try { const io = require('../socket').getIO(); if (io) io.to('quiz:' + s.id).emit('quiz_kicked', { playerId: req.params.pid }); } catch (e) {}
         res.json({ success: true });
     } catch (err) { res.status(500).json({ error: err.message }); }
 });
@@ -887,7 +891,7 @@ router.post('/public/session/:pin/join', (req, res) => {
         // el sondeo del anfitrión no refrescaba y el contador de la sala quedaba congelado
         bumpVersion(s.id);
         notifySession(s.id, { joined: finalNick });
-        try { const io = require('../../socket').getIO(); if (io) io.to('quiz:' + s.id).emit('quiz_player_joined', { nickname: finalNick }); } catch (e) {}
+        try { const io = require('../socket').getIO(); if (io) io.to('quiz:' + s.id).emit('quiz_player_joined', { nickname: finalNick }); } catch (e) {}
         res.json({ success: true, playerId: id, nickname: finalNick, sessionId: s.id, quizId: s.quiz_id });
     } catch (err) { res.status(500).json({ error: err.message }); }
 });
@@ -1020,7 +1024,7 @@ router.post('/public/session/:pin/react', (req, res) => {
             uuidv4(), s.id, player ? player.id : null, nickname, emoji, new Date().toISOString()
         );
         try {
-            const io = require('../../socket').getIO();
+            const io = require('../socket').getIO();
             if (io) io.to('quiz:' + s.id).emit('quiz_reaction', { nickname: nickname, emoji: emoji });
         } catch (e) {}
         res.json({ success: true });

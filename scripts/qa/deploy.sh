@@ -82,16 +82,21 @@ echo "▸ 1) respaldo del código actual en el servidor"
 ssh -o BatchMode=yes contabo "mkdir -p ~/check-backups/v$VER-$TS && cd /opt/check && while IFS= read -r f; do [ -n \"\$f\" ] && [ -e \"\$f\" ] && printf '%s\n' \"\$f\"; done | rsync -aR --files-from=- . ~/check-backups/v$VER-$TS/ && ls ~/check-backups/v$VER-$TS | wc -l" < <(cat "$LIST.keep" "$LIST.gone")
 
 echo "▸ 2) respaldo de las bases de datos"
-ssh -o BatchMode=yes contabo "sudo -n docker exec -i -e VER=$VER -e TS=$TS check-app node -" < "$TOOLS/predeploy-snapshot.js" 2>&1 | grep -vE '^\S*\[|✓|✗|🔍|✨' | tail -3
+ssh -o BatchMode=yes contabo "sudo -n docker exec -i -e VER=$VER -e TS=$TS check-app node -" < "$TOOLS/predeploy-snapshot.js" 2>&1 | { grep -avE '^\S*\[|✓|✗|🔍|✨' || true; } | tail -3
 
 echo "▸ 3) copia de los archivos"
 rsync -aiR --files-from="$LIST.keep" "$REPO/" contabo:/opt/check/ | sed 's/^/   /'
 # Los retirados del repositorio se quitan del servidor (ya respaldados en el paso 1). Una sola sesión,
 # con permisos de administrador (algunos archivos no son del usuario) y comprobando que de verdad faltan.
 if [ "$G" -gt 0 ]; then
-  RET=$($SSH "cd /opt/check && while IFS= read -r f; do [ -n \"\$f\" ] || continue; if [ -e \"\$f\" ]; then sudo -n rm -f -- \"\$f\"; fi; if [ -e \"\$f\" ]; then echo \"NO:\$f\"; else echo \"si:\$f\"; fi; done" < "$LIST.gone")
-  echo "$RET" | grep '^si:' | sed 's/^si:/   - retirado del servidor: /'
-  echo "$RET" | grep '^NO:' | sed 's/^NO:/   ✗ NO SE PUDO RETIRAR: /'
+  # v12.44.859: aquí decía `$SSH` (una variable que nunca se definió) en vez de la orden `ssh`. Este tramo
+  # sólo corre cuando el repositorio retiró archivos, y la Fase 4 fue la primera: el guion abortó con
+  # «SSH: variable sin asignar» después de copiar y antes de retirar, comprobar huellas y reiniciar.
+  RET=$(ssh -o BatchMode=yes contabo "cd /opt/check && while IFS= read -r f; do [ -n \"\$f\" ] || continue; if [ -e \"\$f\" ]; then sudo -n rm -f -- \"\$f\"; fi; if [ -e \"\$f\" ]; then echo \"NO:\$f\"; else echo \"si:\$f\"; fi; done" < "$LIST.gone")
+  # `|| true`: sin coincidencias grep devuelve 1 y, con `set -o pipefail`, el guion abortaba aquí en silencio
+  # justo cuando TODO había salido bien (ningún archivo sin retirar).
+  echo "$RET" | { grep '^si:' || true; } | sed 's/^si:/   - retirado del servidor: /'
+  echo "$RET" | { grep '^NO:' || true; } | sed 's/^NO:/   ✗ NO SE PUDO RETIRAR: /'
 fi
 
 echo "▸ 4) huella md5 (local vs servidor)"

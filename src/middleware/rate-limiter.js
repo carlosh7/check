@@ -145,6 +145,29 @@ function signupStatusLimitWindowMs() {
     return Number.isInteger(n) && n > 0 ? n : 15 * 60 * 1000;
 }
 
+// v12.44.860 (auditoría 2026-12-28, A34): topes por dirección calibrados para la dirección REAL del visitante.
+// Hasta ahora (véase src/middleware/trust-proxy.js) el cubo era el nodo de Cloudflare por el que entraba la
+// petición, repartido entre unos cinco nodos: estos topes quedaban, sin que nadie lo supiera, varias veces más
+// holgados y la gente de un mismo evento cabía de sobra. Al corregir la dirección se cumplen de verdad, así que
+// se vuelven a dimensionar para una multitud detrás de una misma dirección (el kiosco y su red, los asistentes
+// en el Wi‑Fi del recinto, los jugadores del cuestionario):
+//   RATE_LIMIT_GENERAL_MAX — tope de toda la API por dirección: 10 000 → 60 000 por cuarto de hora
+//   RATE_LIMIT_PUBLIC_MAX  — invitados, sorteos, encuestas y votaciones: 500/200 → 2 500 por cuarto de hora
+//   OTP_RATE_MAX           — verificación de códigos de acreditación: 20 → 200 por cuarto de hora (el código
+//                           tiene 6 cifras: a 200 intentos por cuarto de hora y dirección, adivinar uno lleva años)
+function generalLimitMax() {
+    const n = parseInt(process.env.RATE_LIMIT_GENERAL_MAX, 10);
+    return Number.isInteger(n) && n > 0 ? n : 60000;
+}
+function publicLimitMax() {
+    const n = parseInt(process.env.RATE_LIMIT_PUBLIC_MAX, 10);
+    return Number.isInteger(n) && n > 0 ? n : 2500;
+}
+function otpLimitMax() {
+    const n = parseInt(process.env.OTP_RATE_MAX, 10);
+    return Number.isInteger(n) && n > 0 ? n : 200;
+}
+
 // v12.44.857 (auditoría 2026-12-28, hallazgo al probar M11): express-rate-limit 7 ya no expone
 // `.max` ni `.windowMs` en el middleware, así que el estado de los límites (getRateLimitStatus, que
 // sirve la pantalla de seguridad) los devolvía vacíos. Se guardan aquí las opciones reales de cada uno.
@@ -172,21 +195,30 @@ function createLimiter(opts) {
 }
 
 const limiters = {
-    general: createLimiter({ max: 10000, message: { error: 'Demasiadas peticiones' } }),
+    // v12.44.860 (auditoría 2026-12-28, A34): general, guests, raffles, surveys y polls admiten peticiones
+    // SIN sesión (el público de un evento), así que su cubo es por dirección; sus topes pasan a configurables
+    // y se suben para una multitud tras una misma dirección (generalLimitMax / publicLimitMax, arriba).
+    // BLOQUE RETIRADO (v12.44.860, A34): general de 10 000; guests de 500; raffles, surveys y polls de 200.
+    // general: createLimiter({ max: 10000, message: { error: 'Demasiadas peticiones' } }),
+    general: createLimiter({ max: generalLimitMax(), message: { error: 'Demasiadas peticiones' } }),
     auth: createLimiter({ max: 50, message: { error: 'Demasiados intentos de login' } }),
-    guests: createLimiter({ max: 500, message: { error: 'Demasiadas consultas de invitados' } }),
+    // guests: createLimiter({ max: 500, message: { error: 'Demasiadas consultas de invitados' } }),
+    guests: createLimiter({ max: publicLimitMax(), message: { error: 'Demasiadas consultas de invitados' } }),
     uploads: createLimiter({ max: 30, message: { error: 'Demasiadas cargas de archivos' } }),
     email: createLimiter({ max: 100, message: { error: 'Demasiadas peticiones de email' } }),
     webhooks_out: createLimiter({ max: 200, message: { error: 'Demasiadas peticiones de webhooks' } }),
     stats: createLimiter({ max: 300, message: { error: 'Demasiadas consultas de estadisticas' } }),
     deploy: createLimiter({ max: 20, message: { error: 'Demasiadas peticiones de deploy' } }),
     compliance: createLimiter({ max: 100, message: { error: 'Demasiadas peticiones de compliance' } }),
-    raffles: createLimiter({ max: 200, message: { error: 'Demasiadas peticiones de sorteos' } }),
+    // raffles: createLimiter({ max: 200, message: { error: 'Demasiadas peticiones de sorteos' } }),
+    raffles: createLimiter({ max: publicLimitMax(), message: { error: 'Demasiadas peticiones de sorteos' } }),
     proposals: createLimiter({ max: 100, message: { error: 'Demasiadas peticiones de propuestas' } }),
     automation: createLimiter({ max: 100, message: { error: 'Demasiadas peticiones de automatizacion' } }),
     settings: createLimiter({ max: 100, message: { error: 'Demasiadas peticiones de configuracion' } }),
-    surveys: createLimiter({ max: 200, message: { error: 'Demasiadas peticiones de encuestas' } }),
-    polls: createLimiter({ max: 200, message: { error: 'Demasiadas peticiones de gamificación' } }),
+    // surveys: createLimiter({ max: 200, message: { error: 'Demasiadas peticiones de encuestas' } }),
+    surveys: createLimiter({ max: publicLimitMax(), message: { error: 'Demasiadas peticiones de encuestas' } }),
+    // polls: createLimiter({ max: 200, message: { error: 'Demasiadas peticiones de gamificación' } }),
+    polls: createLimiter({ max: publicLimitMax(), message: { error: 'Demasiadas peticiones de gamificación' } }),
     sessions: createLimiter({ max: 200, message: { error: 'Demasiadas peticiones de sesiones' } }),
     venues: createLimiter({ max: 100, message: { error: 'Demasiadas peticiones de sedes' } }),
     chatbot: createLimiter({ max: 50, message: { error: 'Demasiadas peticiones al chatbot' } }),
@@ -253,4 +285,4 @@ function getRateLimitStatus() {
     return { limiters: entries, skipLocal: false, exemptCidrs: EXEMPT.entries.slice() };
 }
 
-module.exports = { limiters, getRateLimitStatus, createLimiter, getClientBucketKey };
+module.exports = { limiters, getRateLimitStatus, createLimiter, getClientBucketKey, otpLimitMax };

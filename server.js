@@ -380,7 +380,23 @@ app.use(express.json({ limit: '10mb' }));
 
 // --- RATE LIMITING GRANULAR (C8-14) ---
 const { limiters } = require('./src/middleware/rate-limiter'); // v12.44.849 (auditoría 2026-11-25, I5): importación sin uso
-app.set('trust proxy', 1);
+// v12.44.860 (auditoría 2026-12-28, A34, visto en la validación en vivo): a quién se le cree al calcular la
+// dirección del cliente. Antes se confiaba en UN salto (el nginx del servidor); como por delante está
+// Cloudflare, la aplicación veía el NODO de Cloudflare como cliente: los topes por dirección se repartían
+// entre 4–5 cubos y la auditoría guardaba direcciones de Cloudflare. Ahora sólo se cree en el salto propio
+// (redes privadas) y, detrás de él, en los rangos publicados de Cloudflare — ver src/middleware/trust-proxy.js.
+// BLOQUE RETIRADO (v12.44.860, A34):
+// app.set('trust proxy', 1);
+const { trustProxy, renovarRangosCloudflare } = require('./src/middleware/trust-proxy');
+app.set('trust proxy', trustProxy);
+// La lista de Cloudflare se renueva al arrancar sin bloquear (si falla, queda la incluida en el módulo).
+// En la suite de pruebas no: las pruebas no tienen que salir a Internet.
+if (process.env.NODE_ENV !== 'test') setTimeout(function () {
+    renovarRangosCloudflare().then(function (r) {
+        if (r.renovado) console.log('✓ [TRUST-PROXY] rangos de Cloudflare renovados: ' + r.ipv4 + ' IPv4, ' + r.ipv6 + ' IPv6');
+        else console.log('ℹ [TRUST-PROXY] se usa la lista de Cloudflare incluida (' + r.motivo + ')');
+    }).catch(function () {});
+}, 3000).unref();
 
 app.use('/api/', limiters.general);
 // v12.44.859 (auditoría 2026-12-28, B5): el acceso lleva DOS topes por dirección: el general

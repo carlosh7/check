@@ -18,7 +18,20 @@ async function req(method, path, { token, body, headers = {} } = {}) {
     const h = { ...headers };
     if (body !== undefined) h['Content-Type'] = 'application/json';
     if (token) h['Authorization'] = 'Bearer ' + token;
-    const res = await fetch(BASE + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(25000) });
+    // v12.44.860: UN reintento sólo si no llega respuesta (error de red), nunca ante un 4xx/5xx, que es un
+    // resultado. Pasa tras subir al álbum un archivo que el servidor rechaza enseguida sin leerlo entero:
+    // esa conexión queda a medias y la petición siguiente que la reutiliza se cae («fetch failed»). Los
+    // navegadores reintentan solos en ese caso; aquí se imita.
+    let res;
+    for (let intento = 0; ; intento++) {
+        try {
+            res = await fetch(BASE + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(25000) });
+            break;
+        } catch (e) {
+            if (intento >= 1 || e.name === 'TimeoutError' || e.name === 'AbortError') throw e;
+            await new Promise(r => setTimeout(r, 300));
+        }
+    }
     const text = await res.text();
     let data; try { data = JSON.parse(text); } catch (e) { data = text; }
     return { status: res.status, data };
@@ -171,7 +184,14 @@ function waitFor(s, ev, ms) {
         // ── 10. baja con confirmación
         const unsubTok = 'qa-unsub-' + Date.now();
         const { execFileSync } = require('child_process');
-        const ssh = (script, env) => execFileSync('ssh', ['-o', 'BatchMode=yes', 'contabo', 'sudo -n docker exec -i ' + env + ' check-app node -'], { input: fs.readFileSync(script), encoding: 'utf8' });
+        // v12.44.860: QA_CONTAINER=<nombre> ejecuta el guion dentro del contenedor del ENSAYO local (la misma
+        // forma que validate-api-fase4.js). Antes este ayudante sólo apuntaba a producción por SSH, así que los
+        // pasos 10 y 10b no se podían probar en el ensayo (el invitado de prueba vive en el ensayo).
+        // BLOQUE RETIRADO (v12.44.860): const ssh = (script, env) => execFileSync('ssh', ['-o', 'BatchMode=yes', 'contabo', 'sudo -n docker exec -i ' + env + ' check-app node -'], { input: fs.readFileSync(script), encoding: 'utf8' });
+        const contenedor = process.env.QA_CONTAINER || '';
+        const ssh = (script, env) => contenedor
+            ? execFileSync('docker', ['exec', '-i'].concat(env.split(' ').filter(Boolean), [contenedor, 'node', '-']), { input: fs.readFileSync(script), encoding: 'utf8' })
+            : execFileSync('ssh', ['-o', 'BatchMode=yes', 'contabo', 'sudo -n docker exec -i ' + env + ' check-app node -'], { input: fs.readFileSync(script), encoding: 'utf8' });
         const set = ssh(path.join(QA_DIR, 'qa-guest.js'), '-e MODE=set-unsub -e TOKEN=' + unsubTok + ' -e GUEST=' + GUEST);
         const u1 = await req('GET', '/api/unsubscribe/' + unsubTok);
         const after1 = ultimaJson(ssh(path.join(QA_DIR, 'qa-guest.js'), '-e MODE=get -e GUEST=' + GUEST));

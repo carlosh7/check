@@ -15,8 +15,15 @@ let sound = true;
 // juego en vivo (anfitrión)
 const live = { sessionId: null, pin: null, st: null, timerId: null, pollId: null, revealed: false, soundOn: true, lastSeenVersion: 0 };
 // jugador
-const pl = { pin: null, playerId: null, nickname: null, st: null, pollId: null, answeredFor: null, avatar: '🐱' };
+const pl = { pin: null, playerId: null, nickname: null, st: null, pollId: null, answeredFor: null, avatar: '🐱', lastPoll: 0 };
 let socket = null;
+// v12.44.860 (auditoría 2026-12-28, A34): cuánto sondea el jugador. Con el canal de tiempo real conectado los
+// cambios de la partida llegan por «quiz_state» (que hace su consulta), así que el sondeo sólo queda como red
+// de seguridad; si el canal está caído (o no hay librería de sockets) se sondea como siempre. Antes el jugador
+// sondeaba SIEMPRE cada 1,2 s: ~750 consultas por cuarto de hora por jugador, y una sala entera tras una misma
+// dirección agotaba el tope general de la API y se quedaba sin partida.
+const SONDEO_JUGADOR_MS = 1200;
+const SONDEO_SEGURIDAD_MS = 15000;
 
 const ANS_COLORS = ['#e21b3c', '#1368ce', '#d89e00', '#26890c']; // paridad Kahoot
 const ANS_SHAPES = ['▲', '◆', '●', '■'];
@@ -861,7 +868,13 @@ function startPlayerPolling() {
   if (pl.pollId) clearInterval(pl.pollId);
   let lastVersion = -1;
   let socketLinked = false;
+  pl.lastPoll = 0;
   pl.pollId = setInterval(function() {
+    // v12.44.860 (A34): con el canal conectado, este tic sólo consulta si ya pasó el intervalo de seguridad
+    // (los cambios los trajo «quiz_state»). Si el canal se cae, canalJugadorConectado() pasa a falso y el
+    // siguiente tic (≤ 1,2 s) vuelve a sondear rápido.
+    if (canalJugadorConectado() && Date.now() - pl.lastPoll < SONDEO_SEGURIDAD_MS) return;
+    pl.lastPoll = Date.now();
     api('/quizzes/public/session/' + encodeURIComponent(pl.pin) + '/state?playerId=' + encodeURIComponent(pl.playerId))
       .then(function(st) {
         pl.st = st;
@@ -874,7 +887,7 @@ function startPlayerPolling() {
       .catch(function(e) {
         if (/no encontrada/i.test(e.message)) { plClear(); stopTimers(); showPlView('join'); toast('La partida terminó'); }
       });
-  }, 1200);
+  }, SONDEO_JUGADOR_MS);
 }
 
 function renderPlayerState(st) {
@@ -993,10 +1006,18 @@ function connectPlayerSocket(sessionId) {
     socket.on('connect', function() { if (sessionId) socket.emit('join_event', 'quiz:' + sessionId); });
     socket.on('quiz_state', function(msg) { if (msg && msg.sessionId === sessionId) fetchPlayerStateOnce(); });
     socket.on('quiz_kicked', function() { plClear(); stopTimers(); showPlView('join'); toast('Fuiste expulsado de la partida'); });
+    // v12.44.860 (A34): si el canal se cae, el sondeo del jugador vuelve a ser rápido (véase startPlayerPolling)
+    socket.on('disconnect', function() { pl.lastPoll = 0; });
   } catch (e) { /* solo sondeo */ }
 }
 
+// v12.44.860 (A34): ¿está el jugador con el canal de tiempo real conectado? (sin librería de sockets o caído → falso)
+function canalJugadorConectado() {
+  return !!(socket && socket.connected);
+}
+
 function fetchPlayerStateOnce() {
+  pl.lastPoll = Date.now(); // v12.44.860 (A34): cuenta como consulta reciente para la red de seguridad
   api('/quizzes/public/session/' + encodeURIComponent(pl.pin) + '/state?playerId=' + encodeURIComponent(pl.playerId))
     .then(function(st) { pl.st = st; renderPlayerState(st); })
     .catch(function() {});

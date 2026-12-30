@@ -1,4 +1,4 @@
-import { ThemeManagerInstance } from './core/Theme.js?v=12.44.859';
+import { ThemeManagerInstance } from './core/Theme.js?v=12.44.860';
 import { LS } from '../src/frontend/utils.js';
 
 const ThemeModule = window.ThemeModule = {

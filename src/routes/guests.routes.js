@@ -73,7 +73,7 @@ const rateLimit = require('express-rate-limit');
 // v12.44.854 (auditoría 2026-12-28, G3): findGuestAnywhere para localizar al invitado en la BD de su
 // evento (los invitados de eventos con BD propia viven SOLO allí; la maestra devuelve vacío).
 const { getEventDb, findGuestAnywhere } = require('../utils/event-db');
-const { limiters } = require('../middleware/rate-limiter');
+const { limiters, otpLimitMax } = require('../middleware/rate-limiter');
 // v12.44.859 (auditoría 2026-12-28, M8): csvCell neutraliza fórmulas en celdas de la exportación
 const { csvCell } = require('../utils/csv-safe');
 
@@ -175,7 +175,12 @@ router.post('/otp/generate/:guestId', authMiddleware(['ADMIN', 'PRODUCTOR']), (r
     } catch(err) { res.status(500).json({ error: err.message }); }
 });
 
-const otpLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 20, message: { error: 'Demasiados intentos OTP. Espera 15 minutos.' } });
+// v12.44.860 (auditoría 2026-12-28, A34): 20 por cuarto de hora POR DIRECCIÓN_REAL. Cada acreditación con
+// código gasta una petición, y el kiosco (o varios en la misma red) comparte dirección: con el contador de
+// direcciones corregido, la persona 21 se quedaba sin poder entrar. Pasa a 200, configurable con OTP_RATE_MAX.
+// BLOQUE RETIRADO (v12.44.860, A34):
+// const otpLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 20, message: { error: 'Demasiados intentos OTP. Espera 15 minutos.' } });
+const otpLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: otpLimitMax(), message: { error: 'Demasiados intentos OTP. Espera 15 minutos.' } });
 
 // v12.44.854 (auditoría 2026-12-28, G3): busca por otp_code en la maestra y en cada BD de evento
 // (misma forma que findGuestByQrToken de event-db.js). Devuelve {guest, conn} o null.

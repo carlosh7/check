@@ -135,7 +135,10 @@ describe('Fase 3 — servidor real: librerías auto-alojadas y política de cont
         expect(r.status).toBe(200);
         expect(md5).toBe('cf7ea9b91df5c696fbaa98317aabdf46');
         const app = require('fs').readFileSync(require('path').join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
-        expect(app).toMatch(/lazy\.loadScript\('\/vendor\/exceljs\/4\.4\.0\/exceljs\.min\.js\?v=12\.44\.859'\)/);
+        // v12.44.860: la versión de la consulta se lee de package.json (aquí estaba escrita a mano la 12.44.859
+        // y la prueba fallaba en cuanto el proyecto subía de versión, sin que nada estuviera roto)
+        const version = require('../package.json').version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        expect(app).toMatch(new RegExp("lazy\\.loadScript\\('/vendor/exceljs/4\\.4\\.0/exceljs\\.min\\.js\\?v=" + version + "'\\)"));
         // y ninguna página lo arrastra al abrir: solo se pide al exportar
         const index = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8');
         expect(index).not.toMatch(/vendor\/exceljs/);
