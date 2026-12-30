@@ -1,0 +1,18 @@
+# Orden de la 2.ª ronda de validación en producción (29/12/2026, tras desplegar la 2.ª parte de la Fase 3)
+# Un minuto entre guiones por los topes de acceso por dirección. Tokens acuñados dentro del contenedor para los usuarios de prueba; no se guardan.
+
+== api-fase0 18:10:58
+   exit=0 ━━ RESULTADO: 34 PASS · 0 FAIL ━━
+== api-fase1 18:12:52
+   exit=0 ━━ RESULTADO FASE 1: 33 PASS · 0 FAIL ━━
+== api-fase2 18:14:30
+   exit=0 ━━ RESULTADO FASE 2: 38 PASS · 0 FAIL ━━
+== nav-fase3 18:19:21
+   exit=0 ==== navegador Fase 3: 27 bien · 0 mal ====
+== nav-fase0 18:21:07
+   exit=0 ━━ NAVEGADOR (prod): 20 PASS · 0 FAIL ━━
+== nav-fase1 18:23:12
+   exit=0 ==== RESULTADO navegador Fase 1 [prod] 12.44.858: 26 bien, 0 mal ====
+== nav-fase2 18:25:07
+   exit=0 ==== RESULTADO navegador Fase 2 [prod] 12.44.858: 18 bien, 0 mal ====
+BATERIA_TERMINADA 18:26:00

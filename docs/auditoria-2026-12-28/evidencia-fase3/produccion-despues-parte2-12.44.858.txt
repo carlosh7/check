@@ -1,0 +1,35 @@
+# Producción después del despliegue de la 2.ª parte (29/12/2026, v12.44.858) — comprobaciones directas
+
+== salud y versión
+{"status":"ok","timestamp":"2026-12-30T01:08:48.184Z"}
+{"version":"12.44.858"}
+== política de contenido (script y estilo)
+script-src 'self'
+style-src 'self' https://fonts.googleapis.com
+== política de permisos por página (la cámara, solo en kiosco y portal)
+/html/pages/kiosk.html         geolocation=(), microphone=(self), camera=(self)
+/html/pages/portal.html        geolocation=(), microphone=(self), camera=(self)
+/qa/kiosko                     geolocation=(), microphone=(self), camera=(self)
+/qa/portal                     geolocation=(), microphone=(self), camera=(self)
+/html/pages/ticket.html        geolocation=(), microphone=(self), camera=()
+/html/pages/landing.html       geolocation=(), microphone=(self), camera=()
+/                              geolocation=(), microphone=(self), camera=()
+== librerías nuevas servidas
+200  vendor/qrcode-generator/1.4.4/qrcode.js
+200  js/modules/check-qr.js
+200  vendor/html5-qrcode/2.3.8/html5-qrcode.min.js
+200  vendor/qrcodejs/1.0.0/qrcode.min.js
+200  vendor/leaflet/1.9.4/leaflet.js
+200  vendor/leaflet/1.9.4/leaflet.css
+200  vendor/leaflet/1.9.4/images/marker-icon.png
+200  vendor/quill/2.0.2/quill.js
+200  vendor/quill/2.0.2/quill.snow.css
+200  vendor/html2canvas/1.4.1/html2canvas.min.js
+200  vendor/qrcode-generator/1.4.4/LICENSE.md
+== huella de lo servido frente a la del paquete
+qrcode.js    servidor 6e6189e2b177b3d014321edad68fd73c · paquete 6e6189e2b177b3d014321edad68fd73c
+leaflet.css  servidor c02c12fe5e21d2493070649584ca38b7 · paquete c02c12fe5e21d2493070649584ca38b7
+html5-qrcode servidor d88d3200cb547c9e86ee972975561dcd · paquete d88d3200cb547c9e86ee972975561dcd
+
+== API: la pista del enlace del kiosco ya es la dirección real (A25)
+(se comprobó con el guion de navegador: la tarjeta muestra /html/pages/kiosk.html?eid=…&kt=… y ese enlace abre el kiosco)

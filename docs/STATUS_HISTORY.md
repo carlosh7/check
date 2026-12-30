@@ -6,6 +6,90 @@ Historial detallado y fechado de sesiones. La entrada más reciente va arriba.
 
 ---
 
+## 2026-12-29 — Auditoría integral, Fase 3: dependencias, imagen y librerías auto-alojadas (v12.44.858)
+
+Salió en **dos partes dentro de la misma versión**. La primera (commit `a0a2571`, etiqueta `v12.44.858`) con tres
+agentes en paralelo (puerto y arranque · dependencias · librerías auto-alojadas y versionado); la segunda (commits
+`516084e` y `f8eb2be`) con lo que apareció al validar la primera **con navegador en producción** (hallazgo A27),
+un agente para el mapa, el editor de texto y la captura de imagen, y el principal para el resto. Evidencia en
+`docs/auditoria-2026-12-28/evidencia-fase3/`.
+
+### 1. Qué se cerró
+
+| Hallazgo | Arreglo | Prueba |
+|---|---|---|
+| C4 dependencias con avisos | **16 avisos de producción (1 crítica, 11 altas, 4 moderadas) → 0**; `googleapis` 140 → 191; tres versiones forzadas (`unzipper`, `glob` de swagger-jsdoc, `uuid`). Con las herramientas de desarrollo quedan 22, todos de la cadena de pruebas y fuera de la imagen | `npm audit --omit=dev`: found 0 vulnerabilities |
+| M12 imagen de una sola etapa | Dos etapas (`deps` con python3/make/g++; `runtime` node:22-slim con solo `node_modules` de producción); comprobación dentro de la imagen de 8 librerías (sharp con imagen real) y de que NO hay jest/playwright/eslint/supertest ni compiladores. **2,26 GB → 1,04 GB** | construcción local y en el servidor; `imagen-local-…` |
+| M4 puerto que cambia solo | En contenedor, puerto fijo (el de la plantilla) y fallo claro si está ocupado; fuera de contenedor se conserva la búsqueda de puerto libre. `server.js` ya no arranca nada al cargarlo con `require` | `hardening-port` 14 |
+| M6 librerías de terceros por CDN | **Nueve librerías en `public/vendor`** con licencia y procedencia, huella sha512 de los paquetes cotejada con el registro de npm: sweetalert2, jsPDF, autoTable, qrcode-generator, html5-qrcode, qrcodejs, leaflet (con sus iconos), quill y html2canvas. `/vendor` servido sin listados; `.dockerignore` deja viajar las licencias; `.gitattributes` guarda el vendor byte a byte | `hardening-vendor` 6 · `hardening-qr` 20 · servidor real 11 |
+| B6/B5 varias plantillas de despliegue | Una sola: `docker-compose.yml` (puerto solo en `127.0.0.1`, usuario 10001, límites, secretos por `.env`); las antiguas retiradas a `docs/legacy/deploys/` y fuera del servidor | `deploy.sh` (nunca la copia) |
+| A23 (nuevo) | Una base general creada desde cero no tenía `sessions.stream_url` (crear o editar una sesión respondía 500) | `initSchema` la crea; `hardening-fase3-integracion` 7/7, vista fallar |
+| A24 (nuevo) | Sin `REDIS_HOST` la app intentaba `localhost:6379` «por si acaso» (usaba el Redis de otro proyecto); cargar `server.js` con `require` arrancaba el planificador de respaldos | Redis solo si está configurado; el planificador arranca con el servidor · servidor real A24, A24-b |
+| A25 (nuevo) | **El enlace del kiosco de la tarjeta de Ajustes abría la pantalla de acceso** (`/kiosk.html?event=…` no existe; la página lee `eid`). La API daba la misma pista errónea | Enlace real en el panel y en la API (`kioskUrlHint`); servidor real A25-1/2/3; visto en producción antes (acceso) y después (kiosco) |
+| A26 (nuevo) | El código QR del registro apuntaba a `/register.html` (no existe) | Apunta a `/registro.html?event=…` |
+| **A27 (nuevo, crítico)** | **Dos librerías pedidas a direcciones que no existen, el código del billete encargado a un tercero y la cámara prohibida.** `kiosk.html` pedía `html5-qrcode@2.3.8/dist/…` (404): el lector de cámara del kiosco nunca cargó. `ticket.html` pedía `qrcode@1.5.3/build/…` (404): sin librería, el billete pedía la imagen del código a `api.qrserver.com` con el identificador del asistente —pasaba siempre—. El panel no cargaba generador (credenciales en blanco). Y el servidor decía `camera=()` en todas sus páginas | Seis librerías más en `/vendor`; `js/modules/check-qr.js` con la misma firma que el código esperaba; el tercero retirado; el kiosco avisa si no hay lector o cámara; cámara permitida **solo** en el kiosco y el portal (`src/middleware/csrf.js`); política de contenido sin jsDelivr · `hardening-qr` 20/20, vistas morder · navegador F3 16–26 |
+| — | `tests/setup.test.js` fallaba al azar 1 de cada 30 segundos (código 2FA generado fuera de la ventana admitida) | Corregido; demostrado con reloj simulado (antes 1/30, ahora 0/30) |
+
+### 2. Cómo se publicó y validó
+
+**Primera parte.** Suite 54/54 · 849 ✓ → commit + etiqueta → en el servidor, con la app corriendo: respaldar y
+copiar los cuatro archivos de la construcción → `docker compose build` (530 s) → `deploy.sh … --sin-reiniciar`
+→ recrear el contenedor con el volumen de dependencias renovado (sano a los ~58 s). Sobre el contenedor definitivo
+en local: API F1 33/33, F2 38/38, navegador 20/20, 26/26, 18/18, 16/16.
+
+En producción, primera pasada (16:57–17:20): API F0 **34/34**, F1 **33/33**, F2 **38/38**; navegador F1 **26/26**,
+F2 **18/18**; F0 **19/20** y F3 **15/16**. Los «mal»: dos eran de los guiones (clave renovada por la propia prueba;
+espera que daba por bueno «Cargando evento…»), corregidos; y el tercero abrió el hallazgo A27 al mirar la red de la
+página del kiosco.
+
+**Segunda parte.** Suite **55/55 · 869 ✓** (repetida tras los últimos cambios); sobre copia limpia 52/55, los tres
+rojos leídos uno a uno (dos pruebas viejas que asumen `./data`, y la del reloj). Sobre el contenedor de ensayo:
+navegador F3 **27/27** (1.ª pasada 23/27: reveló la cámara prohibida) y F0 **20/20**. Dos commits sin etiqueta
+nueva → `deploy.sh 12.44.858 HEAD --dry-run` → real (35 archivos, 0 huellas distintas, sano a los ~54 s, 0 errores de
+arranque; sin reconstruir imagen).
+
+En producción, segunda pasada (18:10–18:26): API F0 **34/34**, F1 **33/33**, F2 **38/38**; navegador F3 **27/27**,
+F0 **20/20**, F1 **26/26**, F2 **18/18**. Visto en vivo: el billete dibuja su código y **ese código se lee con el
+lector**; la página del billete solo habla con las fuentes de Google; el kiosco carga el lector, el servidor le deja
+usar la cámara, la cámara arranca y **registra una entrada de verdad** (respuesta 200); consola con **0 avisos de la
+aplicación**.
+
+Limpieza: evento de prueba y tres usuarios borrados por identificador; 0 filas huérfanas en 51 tablas; 0 archivos
+huérfanos; foto final igual a la previa salvo la versión; contenedor `running healthy`.
+
+### 3. Errores propios de esta fase (ninguno tocó datos reales)
+
+- **La imagen anterior no se conservó**: se construyó la nueva con la misma etiqueta antes de guardar la vieja y el
+  almacén del servidor la retiró. Sin vuelta atrás instantánea; sí por reconstrucción desde los respaldos
+  (verificados). `rebuild-image.sh` guarda ahora la imagen en uso y aborta si no puede.
+- El guion automático de reconstrucción se detuvo por una «ñ» en un nombre de variable y por pedir la versión nueva
+  antes de cambiar el contenedor; ese cambio se hizo a mano. Guion corregido y su ensayo probado.
+- El mensaje del commit `a0a2571` dice «38 avisos → 0»; en solo producción eran **16 → 0** (38 incluía herramientas
+  de desarrollo, que quedan en 22).
+- `deploy.sh` retiró dos plantillas viejas sin `sudo` (quedaron en el servidor) y avisó en falso al final del segundo
+  despliegue (comparaba la versión con «HEAD»); el respaldo del paso 1 intentaba copiar archivos aún inexistentes.
+  Todo corregido; las plantillas se retiraron a mano tras comprobar el respaldo.
+- Los cinco iconos del mapa no entraron en el commit `516084e` (`.gitignore` ignora todos los `*.png`); se vio en el
+  ensayo del despliegue, antes de publicar el arreglo (`f8eb2be`).
+- Gazapos de guion: un método llamado como estático siendo de instancia, un vídeo de prueba con el código demasiado
+  grande y una carrera contra un lector que lee en menos de un segundo (resuelto con un observador dentro de la página).
+
+### 4. Pendiente que deja la Fase 3
+
+- **A28 (Fase 4):** el kiosco solo entiende el código QR de la credencia impresa; no el del billete digital
+  (`{"g":…,"e":…}`) ni el que genera el servidor para el portal (`/api/guests/by-id/<id>`).
+- Fase 4: las **fuentes de Google** son lo único que sigue viniendo de fuera; funciones del panel **sin ventana ni
+  botón** (`showQR`, `showTicket`, `downloadTicket`, `shareTicketWhatsApp`); el script que Cloudflare inyecta en
+  producción y la política de contenido bloquea; «Jest did not exit» al final de la suite; ruido de arranque
+  `[SEED] Error creando politica IA`; `googleapis` ocupa 241 MB; `DEPLOY_WEBHOOK_SECRET` ausente; **suite
+  autosuficiente** (`functionality-audit` D5 y `backup-restore` asumen `./data`; varias pruebas dejan datos de prueba).
+- **NO VERIFICADO con servicios reales:** Stripe, Google (ahora `googleapis` 191; los clientes se construyen y cargan
+  en la imagen) y 2FA con aplicación auténtica.
+- Al dueño, sin respuesta hasta ahora: `e2e-prod@test.local` sigue como ADMIN pendiente en producción; los dos eventos
+  reales no tienen clave de kiosco.
+
+---
+
 ## 2026-12-29 — Auditoría integral, Fase 2: correo y cuentas (v12.44.857)
 
 Cuatro agentes en paralelo con archivos dueños (acceso y registro · encuestas · clientes y Google · pagos) y el

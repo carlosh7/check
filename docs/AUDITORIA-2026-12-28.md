@@ -322,8 +322,8 @@ Nada se cierra sin esa validación.
 | **0 · Dinero y privacidad** | v12.44.854 + v12.44.855 | **CERRADA — validada en producción el 28/12** | API 34/34 · navegador producción 20/20 · suite 621 ✓ · acta en STATUS_HISTORY y en docs/auditoria-2026-12-28/evidencia-fase0/ | `_tests` nuevos: `hardening-*`, `kiosk-token-*` (de 527 a 619 pruebas) |
 | 1 · Integridad de datos | v12.44.856 | **CERRADA — validada en producción el 28/12** | API producción 33/33 · navegador producción 26/26 · regresión Fase 0: API 34/34 y navegador 20/20 · suite 698 ✓ · acta en STATUS_HISTORY y en docs/auditoria-2026-12-28/evidencia-fase1/ |
 | 2 · Correo y cuentas | v12.44.857 | **CERRADA — validada en producción el 29/12** | Regresión en producción: API F0 34/34, API F1 33/33, navegador F0 20/20 y F1 26/26 · nuevos: API F2 38/38, navegador F2 17/18 en el listado (el «mal» es un aviso que la prueba provoca; pasada de consola 7/7) · rutas públicas sin sesión 6/6 · suite 812 ✓ · acta en STATUS_HISTORY y en docs/auditoria-2026-12-28/evidencia-fase2/ · Stripe y Google reales NO verificados | `_tests` nuevos: `hardening-{auth,surveys,clients-google,payments,rate-limit,fase2-integracion,public-event-routes}` (de 698 a 812) |
-| 3 · Dependencias e infraestructura | v12.44.858 | Pendiente | — |
-| 4 · Esquema, bitácora y frontal | v12.44.859 | Pendiente (+ M16, A15/A16 del esquema) | — |
+| 3 · Dependencias e infraestructura | v12.44.858 (dos commits más dentro de la versión: `516084e`, `f8eb2be`) | **CERRADA — validada en producción el 29/12** | Producción (2.ª pasada): API F0 34/34, F1 33/33, F2 38/38; navegador F3 **27/27**, F0 20/20, F1 26/26, F2 18/18 · dependencias de producción: 16 avisos → 0 · imagen 2,26 GB → 1,04 GB · suite 869 ✓ · acta en STATUS_HISTORY y en docs/auditoria-2026-12-28/evidencia-fase3/ · Stripe, Google real y 2FA real NO verificados | `_tests` nuevos: `hardening-{port,vendor,fase3-integracion,fase3-servidor,qr}` (de 812 a 869); herramientas: `rebuild-image.sh` |
+| 4 · Esquema, bitácora y frontal | v12.44.859 | Pendiente (+ M16, A15/A16 del esquema; A28 de la Fase 3; fuentes de Google; funciones del panel sin pantalla; suite autosuficiente) | — |
 | 5 · Respaldo fuera del servidor | v12.44.860 | Pendiente | — |
 | 6 · Documentación y cierre | v12.44.861 | Pendiente | — |
 
@@ -392,6 +392,30 @@ compartido entre entrar, registrarse y consultar el estado (5/min y 50/15 min po
 delegación de eventos del panel dispara una acción por cada tipo de evento (casillas que saltan tres veces) → Fase 4; el
 conmutador «mostrar legales en el acceso» no existe en ninguna pantalla → Fase 4; **Stripe real y Google real no verificados**
 (pruebas con simuladores).
+
+**Qué cierra la Fase 3 (v12.44.858) — dependencias, imagen y librerías auto-alojadas:**
+
+| Hallazgo | Arreglo |
+|---|---|
+| C4 dependencias | **16 avisos de producción (1 crítica, 11 altas, 4 moderadas) → 0**; con las herramientas de desarrollo quedan 22 (fuera de la imagen). `googleapis` 140 → 191; tres versiones forzadas en todo el árbol |
+| M12 imagen en una etapa | Dos etapas: compiladores solo para instalar, y una imagen final con solo las dependencias de producción. Comprueba dentro que las 8 librerías críticas cargan (sharp con imagen real) y que no hay herramientas de desarrollo ni compiladores. **2,26 GB → 1,04 GB** |
+| M4 puerto que cambia solo | En contenedor, puerto fijo y aviso claro si está ocupado; fuera de contenedor se conserva la búsqueda. `server.js` no arranca nada al cargarlo con `require` |
+| M6 librerías por CDN | **Nueve librerías en `public/vendor`** con licencia y procedencia, huella de sus paquetes cotejada con el registro de npm: sweetalert2, jsPDF, autoTable, qrcode-generator, html5-qrcode, qrcodejs, leaflet, quill y html2canvas. La política de contenido solo admite ya el propio servidor y las fuentes de Google |
+| B6/B5 plantillas de despliegue | Una sola (`docker-compose.yml`); las antiguas retiradas a `docs/legacy/deploys/` y fuera del servidor |
+| **A27 (crítico, nuevo)** | Dos librerías pedidas a direcciones inexistentes (el lector de cámara del kiosco nunca cargó; el código del billete se pedía a un tercero), el panel sin generador de códigos y **la cámara prohibida por el propio servidor en todas sus páginas**. Todo arreglado y visto en producción: el billete dibuja su código y se lee; el kiosco lee una credencial por cámara y registra la entrada |
+| A23, A24, A25, A26 (nuevos) | Columna de sesión ausente en una base creada desde cero; Redis ajeno usado «por si acaso»; el enlace del kiosco de Ajustes abría la pantalla de acceso; el código del registro apuntaba a una página que no existe |
+| Herramientas | `rebuild-image.sh` (reconstruye la imagen en el servidor guardando antes la que está en uso), `deploy.sh` afianzado (ensayo, archivos retirados, un segundo commit dentro de la misma versión) y `validate-browser-fase3.js` con 27 comprobaciones |
+
+Evidencia en `docs/auditoria-2026-12-28/evidencia-fase3/` (README con el detalle y las dos pasadas en producción).
+
+**Pendiente que la Fase 3 deja anotado:** **A28** — el kiosco solo entiende el código QR de la credencia impresa, no el
+del billete digital ni el del portal (→ Fase 4); las **fuentes de Google** como único recurso externo (→ Fase 4);
+funciones del panel **sin ventana ni botón** (`showQR`, `showTicket`, `downloadTicket`, `shareTicketWhatsApp`) → Fase 4; el
+script que Cloudflare inyecta en producción y la política de contenido bloquea (decisión del dueño sobre su Cloudflare);
+«Jest did not exit» al final de la suite; ruido de arranque `[SEED] Error creando politica IA`; `googleapis` (241 MB);
+`DEPLOY_WEBHOOK_SECRET` ausente; **suite autosuficiente** (dos pruebas viejas asumen `./data` y varias dejan datos de
+prueba); **Stripe real, Google real y 2FA real no verificados**; cuenta `e2e-prod@test.local` como ADMIN pendiente en
+producción y dos eventos reales sin clave de kiosco (avisado al dueño).
 
 ### 8.2 Plan original por fases
 

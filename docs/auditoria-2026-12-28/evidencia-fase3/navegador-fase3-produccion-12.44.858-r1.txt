@@ -1,0 +1,20 @@
+✅ 0. versión servida — 12.44.858 (esperada 12.44.858)
+✅ 1. SweetAlert2 se carga desde /vendor (script y hoja de estilos), no de un CDN — {"/vendor/sweetalert2/11.14.5/sweetalert2.min.js":200,"/vendor/sweetalert2/11.14.5/sweetalert2.min.css":200}
+✅ 2. el objeto de los avisos (Swal) está disponible en la pantalla de acceso — typeof Swal = function
+✅ 3. ninguna de estas librerías se pide a un servidor externo — ["/vendor/sweetalert2/11.14.5/sweetalert2.min.js?v=12.44.858"]
+✅ 4. un aviso se dibuja con su estilo (fondo blanco, esquinas redondeadas, centrado) — fondo rgb(255, 255, 255) · radio 5px · ancho 358 px
+✅ 5. jsPDF y autoTable se cargan desde /vendor — ["/vendor/jspdf/2.5.2/jspdf.umd.min.js=200","/vendor/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js=200"]
+✅ 6. el generador de PDF y su tabla quedan listos — {"jspdf":"function","autotable":"function"}
+✅ 7. una exportación real con tabla produce un PDF válido — %PDF · 4500 bytes · 1 página(s)
+✅ 8. asistente de prueba dado de alta por la API — HTTP 200 id b63889e0…
+✅ 9. el portal del asistente abre con su enlace (sin sesión) y muestra el evento — «QA auditoria F3 (borrar)»
+✅ 10. el portal también carga los avisos desde /vendor — typeof Swal = function
+✅ 11. nada pide sesión en el portal — 0 respuestas 401
+✅ 12. la tarjeta "Kiosco de auto-registro" muestra un enlace servible (dirección real del kiosco, evento y clave) — https://chek.smarteventos.co/html/pages/kiosk.html?eid=0274e90a-6f70-4905-9421-f40f3b44603b&kt=<clave>
+❌ 13. ese enlace, abierto SIN sesión, levanta el kiosco de ese evento (antes abría la pantalla de acceso) — «Kiosko | Check Pro · Cargando evento...»
+✅ 14. consola sin errores de la aplicación — (8 avisos en total, 0 propios; 4 son el script que inyecta Cloudflare)
+✅ 15. ningún aviso de la política de contenido de la aplicación (el de estilos en línea desapareció con la librería auto-alojada) — 0 · 4 del script que inyecta Cloudflare (fuera de la aplicación)
+==== navegador Fase 3: 15 bien · 1 mal ====
+--- fallos de esta corrida ---
+FAIL 13. ese enlace, abierto SIN sesión, levanta el kiosco de ese evento (antes abría la pantalla de acceso) — «Kiosko | Check Pro · Cargando evento...»
+(results-browser-fase3-prod-12.44.858-1798582520993.txt)

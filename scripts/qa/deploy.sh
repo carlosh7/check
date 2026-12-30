@@ -28,6 +28,9 @@ LIST=$(mktemp)
 cd "$REPO"
 # destino: una etiqueta (vX.Y.Z) o HEAD (lo último confirmado en la rama)
 DST="v$TO"; [ "$TO" = "HEAD" ] && DST="HEAD"
+# La versión que debe servir el servidor: con HEAD es la de package.json (un segundo commit dentro de la misma
+# versión). Antes se comparaba con la palabra «HEAD» y el respaldo quedaba llamado «vHEAD-…»: aviso en falso.
+VER=$TO; [ "$TO" = "HEAD" ] && VER=$(node -p "require('./package.json').version")
 # v12.44.858 (auditoría 2026-12-28, M5): package-lock.json YA se copia — es el candado de versiones
 # con el que se reconstruye la imagen en el servidor (docker compose build lee el del directorio).
 # Las plantillas retiradas (portainer-stack*.yml, nginx-stack.yml) viven en docs/ desde la v12.44.858.
@@ -74,10 +77,12 @@ if [ "$DRY" = "1" ]; then
 fi
 
 echo "▸ 1) respaldo del código actual en el servidor"
-ssh -o BatchMode=yes contabo "mkdir -p ~/check-backups/v$TO-$TS && cd /opt/check && (rsync -aR --files-from=- . ~/check-backups/v$TO-$TS/ 2>&1 | grep -v 'No such file' || true) && ls ~/check-backups/v$TO-$TS | wc -l" < <(cat "$LIST.keep" "$LIST.gone")
+# Solo lo que YA existe allí (los archivos nuevos no tienen versión anterior que guardar); si rsync falla de
+# verdad, se aborta: este respaldo es la red de seguridad para volver atrás.
+ssh -o BatchMode=yes contabo "mkdir -p ~/check-backups/v$VER-$TS && cd /opt/check && while IFS= read -r f; do [ -n \"\$f\" ] && [ -e \"\$f\" ] && printf '%s\n' \"\$f\"; done | rsync -aR --files-from=- . ~/check-backups/v$VER-$TS/ && ls ~/check-backups/v$VER-$TS | wc -l" < <(cat "$LIST.keep" "$LIST.gone")
 
 echo "▸ 2) respaldo de las bases de datos"
-ssh -o BatchMode=yes contabo "sudo -n docker exec -i -e VER=$TO -e TS=$TS check-app node -" < "$TOOLS/predeploy-snapshot.js" 2>&1 | grep -vE '^\S*\[|✓|✗|🔍|✨' | tail -3
+ssh -o BatchMode=yes contabo "sudo -n docker exec -i -e VER=$VER -e TS=$TS check-app node -" < "$TOOLS/predeploy-snapshot.js" 2>&1 | grep -vE '^\S*\[|✓|✗|🔍|✨' | tail -3
 
 echo "▸ 3) copia de los archivos"
 rsync -aiR --files-from="$LIST.keep" "$REPO/" contabo:/opt/check/ | sed 's/^/   /'
@@ -101,15 +106,15 @@ echo "   archivos con huella distinta: $BAD"
 [ "$BAD" -eq 0 ] || { echo "ABORTO antes de reiniciar: hay archivos que no coinciden."; exit 1; }
 
 if [ "$SINREINICIAR" = "1" ]; then
-    echo "✓ archivos copiados y verificados en el servidor (v$TO); el contenedor NO se reinició."
-    echo "  Siguiente paso: scripts/qa/rebuild-image.sh $TO   (reconstruye la imagen, renueva node_modules y recrea el contenedor)"
+    echo "✓ archivos copiados y verificados en el servidor (v$VER); el contenedor NO se reinició."
+    echo "  Siguiente paso: scripts/qa/rebuild-image.sh $VER   (reconstruye la imagen, renueva node_modules y recrea el contenedor)"
     rm -f "$LIST" "$LIST.keep" "$LIST.gone"; exit 0
 fi
 
 echo "▸ 5) reinicio del contenedor"
 ssh -o BatchMode=yes contabo 'sudo -n docker restart check-app >/dev/null && for i in $(seq 1 40); do S=$(sudo -n docker inspect -f "{{.State.Health.Status}}" check-app 2>/dev/null); [ "$S" = "healthy" ] && { echo "   contenedor sano a los ~$((i*3)) s"; break; }; sleep 3; done; sudo -n docker inspect -f "   estado={{.State.Status}} salud={{.State.Health.Status}} usuario={{.Config.User}}" check-app; echo "   errores de arranque en la bitácora:"; sudo -n docker logs --since 90s check-app 2>&1 | grep -ciE "error|uncaught|fatal" | sed "s/^/      líneas con error: /"'
-for i in $(seq 1 20); do V=$(curl -s -m 10 https://chek.smarteventos.co/api/app-version | sed -nE 's/.*"version":"([^"]+)".*/\1/p'); [ "$V" = "$TO" ] && break; sleep 2; done
-echo "▸ versión servida en chek.smarteventos.co: $V (esperada $TO)"
-[ "$V" = "$TO" ] || { echo "ADVERTENCIA: la versión servida no es la esperada."; exit 1; }
-echo "✓ despliegue v$TO completo. Respaldo: ~/check-backups/v$TO-$TS en el servidor."
+for i in $(seq 1 20); do V=$(curl -s -m 10 https://chek.smarteventos.co/api/app-version | sed -nE 's/.*"version":"([^"]+)".*/\1/p'); [ "$V" = "$VER" ] && break; sleep 2; done
+echo "▸ versión servida en chek.smarteventos.co: $V (esperada $VER)"
+[ "$V" = "$VER" ] || { echo "ADVERTENCIA: la versión servida no es la esperada."; exit 1; }
+echo "✓ despliegue v$VER completo. Respaldo: ~/check-backups/v$VER-$TS en el servidor."
 rm -f "$LIST" "$LIST.keep" "$LIST.gone"

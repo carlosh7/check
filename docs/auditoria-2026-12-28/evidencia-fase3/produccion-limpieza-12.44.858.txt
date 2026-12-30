@@ -1,0 +1,25 @@
+# Limpieza de los datos de prueba en producción (30/12/2026 01:07 UTC, v12.44.858)
+# Se borran por identificador: el evento de prueba de la fase y sus tres usuarios de prueba. Nada real se toca.
+
+== antes ==
+JSON>>{"version":"12.44.858","eventos":[{"id":"d77eb0e3","nombre":"Matrimonio de cami","estado":"ACTIVE","base_propia":1,"kiosco":false},{"id":"8545ec0a","nombre":"TEST-PROMOS-834","estado":"ACTIVE","base_propia":0,"kiosco":false},{"id":"0274e90a","nombre":"QA auditoria F3 (borrar)","estado":"ACTIVE","base_propia":1,"kiosco":true}],"usuarios":["ADMIN:APPROVED=2","ADMIN:PENDING=1","PRODUCTOR:APPROVED=3"],"usuarios_pen
+== 1) borrar el evento de prueba 0274e90a-6f70-4905-9421-f40f3b44603b ==
+DELETE /api/events/<evento de prueba> → HTTP 200 · {"success":true}
+== 2) borrar los usuarios de prueba ==
+qa-f3-prod-20261229165617@test.local → {"deleted":1}
+qa-f3-prueba@test.local → {"deleted":1}
+qa-f3-admin-20261229165617@test.local → {"deleted":1}
+== 3) filas huérfanas (tablas con event_id cuyo evento ya no existe) ==
+{"_tablas":51,"automation_rules":0,"coupons":0,"guest_achievements":0,"proposals":0,"budgets":0,"speakers":0,"guests":0,"guest_status_log":0,"guest_categories":0,"sessions":0,"session_guests":0,"seat_
+== 4) archivos de base de evento frente a eventos ==
+eventos: 2 · con base propia: 1 · archivos: 1 · huérfanos: 0
+usuarios de prueba (qa-%@test.local): 0
+invitados sueltos en la maestra sin evento: 0
+== 5) foto final ==
+JSON>>{"version":"12.44.858","eventos":[{"id":"d77eb0e3","nombre":"Matrimonio de cami","estado":"ACTIVE","base_propia":1,"kiosco":false},{"id":"8545ec0a","nombre":"TEST-PROMOS-834","estado":"ACTIVE","base_propia":0,"kiosco":false}],"usuarios":["ADMIN:APPROVED=1","ADMIN:PENDING=1","PRODUCTOR:APPROVED=1"],"usuarios_pendientes":1,"usuarios_qa":[]}
+== foto previa (antes de la fase) ==
+JSON>>{"version":"12.44.857","eventos":[{"id":"d77eb0e3","nombre":"Matrimonio de cami","estado":"ACTIVE","base_propia":1,"kiosco":false},{"id":"8545ec0a","nombre":"TEST-PROMOS-834","estado":"ACTIVE","base_propia":0,"kiosco":false}],"usuarios":["ADMIN:APPROVED=1","ADMIN:PENDING=1","PRODUCTOR:APPROVED=1"],"usuarios_pendientes":1,"usuarios_qa":[]}
+LIMPIEZA_TERMINADA
+
+== filas huérfanas, recuento completo
+tablas revisadas: 51 · tablas con filas huérfanas: 0 (ninguna)

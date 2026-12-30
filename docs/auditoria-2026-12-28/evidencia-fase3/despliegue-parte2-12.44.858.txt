@@ -1,0 +1,71 @@
+# Despliegue de la 2.ª parte de la Fase 3 (29/12/2026) — misma versión v12.44.858, sin reconstruir la imagen
+# (las dependencias no cambian: solo código y librerías servidas, que van por el volumen del proyecto)
+
+## Ensayo
+▸ 35 archivos a desplegar (v12.44.858 → HEAD):
+   .dockerignore
+   GATE_OK routers=54
+✓ ensayo (v12.44.858 → HEAD): lista y compuerta locales correctas; no se tocó el servidor.
+
+## Real (salida del guion tal cual; el guion avisó al final porque comparaba la versión con la palabra «HEAD» y el
+## respaldo del paso 1 intentaba copiar también los 20 archivos nuevos, que aún no existían: ambos detalles del guion
+## quedaron corregidos después — «HEAD» = versión de package.json, y solo se respalda lo que existe)
+▸ 35 archivos a desplegar (v12.44.858 → HEAD):
+   .dockerignore
+   .gitattributes
+   index.html
+   public/html/pages/kiosk.html
+   public/html/pages/landing.html
+   public/html/pages/portal.html
+   public/html/pages/ticket.html
+   public/js/app.js
+   public/js/modules/check-qr.js
+   public/js/pages/kiosk.js
+   public/js/pages/ticket.js
+   public/js/src/frontend/utils.js
+   public/vendor/html2canvas/1.4.1/LICENSE
+   public/vendor/html2canvas/1.4.1/html2canvas.min.js
+   public/vendor/html5-qrcode/2.3.8/LICENSE
+   public/vendor/html5-qrcode/2.3.8/html5-qrcode.min.js
+   public/vendor/leaflet/1.9.4/LICENSE
+   public/vendor/leaflet/1.9.4/images/layers-2x.png
+   public/vendor/leaflet/1.9.4/images/layers.png
+   public/vendor/leaflet/1.9.4/images/marker-icon-2x.png
+   public/vendor/leaflet/1.9.4/images/marker-icon.png
+   public/vendor/leaflet/1.9.4/images/marker-shadow.png
+   public/vendor/leaflet/1.9.4/leaflet.css
+   public/vendor/leaflet/1.9.4/leaflet.js
+   public/vendor/qrcode-generator/1.4.4/qrcode.js
+   public/vendor/qrcodejs/1.0.0/LICENSE
+   public/vendor/qrcodejs/1.0.0/qrcode.min.js
+   public/vendor/quill/2.0.2/LICENSE
+   public/vendor/quill/2.0.2/quill.js
+   public/vendor/quill/2.0.2/quill.snow.css
+   server.js
+   src/middleware/csrf.js
+   src/routes/events.routes.js
+   public/vendor/README.md
+   public/vendor/qrcode-generator/1.4.4/LICENSE.md
+▸ 0) compuerta local: sintaxis de cada archivo y carga de todos los routers (no se toca el servidor si algo falla)
+   GATE_OK routers=54
+▸ 1) respaldo del código actual en el servidor
+rsync error: some files/attrs were not transferred (see previous errors) (code 23) at main.c(1381) [sender=3.2.8]
+4
+▸ 2) respaldo de las bases de datos
+respaldo pre-despliegue vHEAD → /usr/src/app/data/system/backups/predeploy-vHEAD-20261229-180452 (maestra + 2 BDs de evento)
+▸ 3) copia de los archivos
+▸ 4) huella md5 (local vs servidor)
+   archivos con huella distinta: 0
+▸ 5) reinicio del contenedor
+   contenedor sano a los ~54 s
+   estado=running salud=healthy usuario=10001:10001
+   errores de arranque en la bitácora:
+      líneas con error: 0
+▸ versión servida en chek.smarteventos.co: 12.44.858 (esperada HEAD)
+ADVERTENCIA: la versión servida no es la esperada.
+
+## Respaldos en el servidor
+~/check-backups/vHEAD-20261229-180452 → los 15 archivos que se sobrescribieron (todos comprobados)
+~/check-backups/v12.44.858-20261229-165030 → código anterior a la 1.ª parte (38 archivos)
+~/check-backups/v12.44.858-pre-build → Dockerfile, package.json, package-lock.json y .dockerignore anteriores a la imagen
+bases: predeploy-v12.44.858-20261229-165030 y predeploy-vHEAD-20261229-180452
