@@ -2,7 +2,7 @@
  * i18n — Sistema de internacionalización (C2-06)
  * 
  * Uso:
- *   import { t, setLang, getLang } from './i18n.js';
+ *   import { t, setLang, getLang } from './i18n.js?v=12.44.864';
  *   t('app.name'); // "Check Pro"
  *   setLang('en');
  *   t('app.name'); // "Check Pro" (same in English)
@@ -16,7 +16,7 @@ let translations = {};
 
 async function loadLang(lang) {
     try {
-        const res = await fetch('/js/lang/' + lang + '.json?v=12.44.863');
+        const res = await fetch('/js/lang/' + lang + '.json?v=12.44.864');
         if (res.ok) {
             translations = await res.json();
         } else {

@@ -1,0 +1,13 @@
+# A40 visto en producción: el calendario .ics del evento real, antes y después (ruta pública, sin sesión)
+
+# Calendario .ics servido por producción ANTES del arreglo (v12.44.862) — 2026-12-30 20:55:14 UTC
+# evento real «Matrimonio de cami», fecha guardada sin zona: 2026-09-11T18:00 (seis de la tarde, hora de Colombia)
+DTSTART:20260911T180000Z
+DTEND:20260911T200000Z
+  → lo que ve el invitado en Colombia: 11/9/2026, 1:00:00 p. m.
+
+# Calendario .ics servido por producción DESPUÉS del arreglo (v12.44.863) — 2026-12-30 21:06:09 UTC
+# evento real «Matrimonio de cami», fecha guardada sin zona: 2026-09-11T18:00 (seis de la tarde, hora de Colombia)
+DTSTART:20260911T230000Z
+DTEND:20260912T010000Z
+  → lo que ve el invitado en Colombia: 11/9/2026, 6:00:00 p. m.

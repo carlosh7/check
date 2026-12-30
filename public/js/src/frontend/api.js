@@ -2,7 +2,7 @@
  * api.js - Módulo de comunicación con la API para Check Pro
  */
 
-import { LS } from './utils.js';
+import { LS } from './utils.js?v=12.44.864';
 
 export const API = {
     BASE_URL: '/api',

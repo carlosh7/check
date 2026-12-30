@@ -4,43 +4,43 @@
  */
 
 // Core
-export { Config } from './core/Config.js';
-export { AppStateManager } from './core/State.js';
+export { Config } from './core/Config.js?v=12.44.864';
+export { AppStateManager } from './core/State.js?v=12.44.864';
 
 // Utils
-export { Constants } from './utils/Constants.js';
+export { Constants } from './utils/Constants.js?v=12.44.864';
 
 // Navigation
-export { RouterManager } from './navigation/Router.js';
-export { PersistenceManager } from './navigation/Persistence.js';
+export { RouterManager } from './navigation/Router.js?v=12.44.864';
+export { PersistenceManager } from './navigation/Persistence.js?v=12.44.864';
 
 // Components
-export { ToastManager } from './components/Toast.js';
-export { ModalManager, hideModal } from './components/Modal.js';
-export { TableManager } from './components/Table.js';
-export { SidebarManager } from './components/Sidebar.js';
-export { FormManager } from './components/Form.js';
-export { DropdownManager } from './components/Dropdown.js';
+export { ToastManager } from './components/Toast.js?v=12.44.864';
+export { ModalManager, hideModal } from './components/Modal.js?v=12.44.864';
+export { TableManager } from './components/Table.js?v=12.44.864';
+export { SidebarManager } from './components/Sidebar.js?v=12.44.864';
+export { FormManager } from './components/Form.js?v=12.44.864';
+export { DropdownManager } from './components/Dropdown.js?v=12.44.864';
 
 // Views
-export { ViewManagerInstance } from './views/ViewManager.js';
-export { MyEventsViewInstance } from './views/MyEvents.js';
-export { AdminViewInstance } from './views/Admin.js';
-export { EventConfigViewInstance } from './views/EventConfig.js';
-export { SystemViewInstance } from './views/System.js';
+export { ViewManagerInstance } from './views/ViewManager.js?v=12.44.864';
+export { MyEventsViewInstance } from './views/MyEvents.js?v=12.44.864';
+export { AdminViewInstance } from './views/Admin.js?v=12.44.864';
+export { EventConfigViewInstance } from './views/EventConfig.js?v=12.44.864';
+export { SystemViewInstance } from './views/System.js?v=12.44.864';
 
 // Services
-export { ApiServiceInstance } from './services/ApiService.js';
-export { AuthServiceInstance } from './services/AuthService.js';
-export { EventServiceInstance } from './services/EventService.js';
-export { GuestServiceInstance } from './services/GuestService.js';
+export { ApiServiceInstance } from './services/ApiService.js?v=12.44.864';
+export { AuthServiceInstance } from './services/AuthService.js?v=12.44.864';
+export { EventServiceInstance } from './services/EventService.js?v=12.44.864';
+export { GuestServiceInstance } from './services/GuestService.js?v=12.44.864';
 
 // Auth (v12.44.804 — cableado del respaldo v12.44.802)
-export { SessionManager, SessionManagerInstance } from './auth/SessionManager.js';
+export { SessionManager, SessionManagerInstance } from './auth/SessionManager.js?v=12.44.864';
 
 // Views pendientes (v12.44.804 — cableado del respaldo v12.44.802)
-export { EventManager, EventManagerInstance } from './views/EventManager.js';
-export { GuestManager, GuestManagerInstance } from './views/GuestManager.js';
+export { EventManager, EventManagerInstance } from './views/EventManager.js?v=12.44.864';
+export { GuestManager, GuestManagerInstance } from './views/GuestManager.js?v=12.44.864';
 
 // Información de versión
 export const MODULES_VERSION = '1.0.0';

@@ -5,7 +5,7 @@
 
 // v12.44.863 (auditoría 2026-12-28, A39): la fecha de un evento sin hora («AAAA-MM-DD») se interpreta
 // como medianoche LOCAL, no UTC (en Colombia se pintaba un día antes). Canónica en /js/src/frontend/utils.js.
-import { fechaDeEvento } from '../../src/frontend/utils.js';
+import { fechaDeEvento } from '../../src/frontend/utils.js?v=12.44.864';
 
 // Constantes de API
 export const API_CONSTANTS = {

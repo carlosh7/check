@@ -3,9 +3,9 @@
  * Servicio de gestión de invitados
  */
 
-import { ApiServiceInstance } from './ApiService.js';
-import { AppStateManager } from '../core/State.js';
-import { ToastManager } from '../components/Toast.js';
+import { ApiServiceInstance } from './ApiService.js?v=12.44.864';
+import { AppStateManager } from '../core/State.js?v=12.44.864';
+import { ToastManager } from '../components/Toast.js?v=12.44.864';
 
 // v12.44.859 (auditoría 2026-12-28, M8): neutralización de fórmulas CSV. Una celda que empieza por
 // "=", "+", "-" o "@" (o tabulador/salto de línea tras espacios) se ejecuta como fórmula en Excel;

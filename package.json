@@ -1,6 +1,6 @@
 {
   "name": "check",
-  "version": "12.44.863",
+  "version": "12.44.864",
   "description": "Sistema de gestión de invitados - CSS Modular sin dependencias legacy.",
   "main": "server.js",
   "scripts": {
@@ -89,6 +89,9 @@
       "<rootDir>/tests/setup-env.js"
     ],
     "globalTeardown": "<rootDir>/tests/teardown-env.js",
+    "moduleNameMapper": {
+      "^(\\.{1,2}/[^?]+)\\?v=\\d+\\.\\d+\\.\\d+$": "$1"
+    },
     "coverageThreshold": {
       "global": {
         "statements": 37,

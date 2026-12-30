@@ -3,7 +3,7 @@
  * Gestión del sistema
  */
 
-import { AppStateManager } from '../core/State.js';
+import { AppStateManager } from '../core/State.js?v=12.44.864';
 
 class SystemView {
     constructor() {

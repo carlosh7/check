@@ -3,9 +3,9 @@
  * Servicio de autenticación
  */
 
-import { LS } from '../../src/frontend/utils.js';
-import { ApiServiceInstance } from './ApiService.js';
-import { AppStateManager } from '../core/State.js';
+import { LS } from '../../src/frontend/utils.js?v=12.44.864';
+import { ApiServiceInstance } from './ApiService.js?v=12.44.864';
+import { AppStateManager } from '../core/State.js?v=12.44.864';
 
 class AuthService {
     constructor() {

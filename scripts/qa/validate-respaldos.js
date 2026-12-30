@@ -99,8 +99,18 @@ function enMacBook(orden) {
             r ? 'maestra ' + (r.maestra && r.maestra.ok ? 'ok (' + Object.entries(r.maestra.filas || {}).map(([k, v]) => k + ':' + v).join(', ') + ')' : 'FALLO ' + (r.maestra && r.maestra.error)) + ' · evento ' + (r.evento ? (r.evento.ok ? 'ok (' + JSON.stringify(r.evento.filas) + ')' : 'FALLO ' + r.evento.error) : 'sin base de evento') : 'sin restauración');
         const masNuevo = resp.juegos[0] && resp.juegos[0].ts;
         const verEstado = resp.estado;
-        check(!!ver && !!verEstado && verEstado.set === masNuevo && verEstado.ok === true,
-            '12. el juego verificado por la aplicación es el más nuevo que hay', verEstado ? 'verificado ' + verEstado.set + ', más nuevo ' + masNuevo : 'sin estado en disco');
+        // v12.44.863: tras un arranque la aplicación hace un respaldo nuevo y lo verifica a los 15 minutos
+        // (BACKUP_VERIFY_FIRST_MINUTES). Mientras ese juego sea más joven que el plazo, todavía no puede estar
+        // verificado: es «pendiente del arranque», no un fallo (visto al validar 5 minutos después de un
+        // despliegue). Pasado el plazo, con 5 minutos de margen, sí cuenta como fallo.
+        const aEpoch = ts => { const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z$/.exec(ts || ''); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6], +m[7]) : NaN; };
+        const edadJuegoMin = Number.isFinite(aEpoch(masNuevo)) ? Math.round((Date.now() - aEpoch(masNuevo)) / 60000) : null;
+        const verificadoAlDia = !!ver && !!verEstado && verEstado.set === masNuevo && verEstado.ok === true;
+        const pendienteDelArranque = !verificadoAlDia && !!verEstado && verEstado.ok === true && edadJuegoMin !== null && edadJuegoMin >= 0 && edadJuegoMin < 20;
+        // BLOQUE RETIRADO (v12.44.863): check(!!ver && !!verEstado && verEstado.set === masNuevo && verEstado.ok === true, '12. el juego verificado por la aplicación es el más nuevo que hay', … — exigía lo mismo a los pocos minutos de un arranque.
+        check(verificadoAlDia || pendienteDelArranque,
+            '12. el juego verificado por la aplicación es el más nuevo que hay (o llegó hace menos de 20 minutos y está pendiente de su primera verificación)',
+            verEstado ? 'verificado ' + verEstado.set + ', más nuevo ' + masNuevo + (pendienteDelArranque ? ' (de hace ' + edadJuegoMin + ' min; se verifica a los 15)' : '') : 'sin estado en disco');
 
         if (process.env.QA_MACBOOK === '1') {
             const dest = (process.env.QA_MACBOOK_DEST || '$HOME/Check_Backups').replace(/^~/, '$HOME');

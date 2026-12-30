@@ -5,10 +5,10 @@
 
 // v12.44.863 (auditoría 2026-12-28, A39): la fecha de un evento sin hora («AAAA-MM-DD») se interpreta
 // como medianoche LOCAL, no UTC (en Colombia se pintaba un día antes). Canónica en /js/src/frontend/utils.js.
-import { fechaDeEvento } from '../../src/frontend/utils.js';
-import { ApiServiceInstance } from './ApiService.js';
-import { AppStateManager } from '../core/State.js';
-import { ToastManager } from '../components/Toast.js';
+import { fechaDeEvento } from '../../src/frontend/utils.js?v=12.44.864';
+import { ApiServiceInstance } from './ApiService.js?v=12.44.864';
+import { AppStateManager } from '../core/State.js?v=12.44.864';
+import { ToastManager } from '../components/Toast.js?v=12.44.864';
 
 // v12.44.859 (auditoría 2026-12-28, M8): neutralización de fórmulas CSV. Una celda que empieza por
 // "=", "+", "-" o "@" (o tabulador/salto de línea tras espacios) se ejecuta como fórmula en Excel;

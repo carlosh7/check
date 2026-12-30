@@ -2,7 +2,7 @@
  * SessionManager — Gestión de sesión, login, 2FA y recovery sin recargar
  * Complementa AuthService para flujos UI de v12.44.790+
  */
-import { ApiServiceInstance } from '../services/ApiService.js';
+import { ApiServiceInstance } from '../services/ApiService.js?v=12.44.864';
 
 const LS_KEY = 'user';
 

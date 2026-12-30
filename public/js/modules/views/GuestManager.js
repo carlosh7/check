@@ -2,7 +2,7 @@
  * GuestManager — Pipeline de invitados, categorías, check-in y waitlist
  * Extraído de app.js para modularización v12.44.802
  */
-import { ApiServiceInstance } from '../services/ApiService.js';
+import { ApiServiceInstance } from '../services/ApiService.js?v=12.44.864';
 
 export class GuestManager {
     constructor({ api = ApiServiceInstance } = {}) {

@@ -3,8 +3,8 @@
  * Panel de administración
  */
 
-import { AppStateManager } from '../core/State.js';
-import { ToastManager } from '../components/Toast.js';
+import { AppStateManager } from '../core/State.js?v=12.44.864';
+import { ToastManager } from '../components/Toast.js?v=12.44.864';
 
 class AdminView {
     constructor() {

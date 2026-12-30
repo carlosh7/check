@@ -3,7 +3,7 @@
  * Wrapper de API para los módulos
  */
 
-import { API as ApiClient } from '../../src/frontend/api.js';
+import { API as ApiClient } from '../../src/frontend/api.js?v=12.44.864';
 
 class ApiService {
     constructor() {

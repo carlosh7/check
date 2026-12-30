@@ -3,8 +3,8 @@
  * Extraído de app.js (20k líneas) como parte de la modularización v12.44.802
  * Mantiene compatibilidad con App.* (no sustituye, delega)
  */
-import { ApiServiceInstance } from '../services/ApiService.js';
-import { ToastManager } from '../components/Toast.js';
+import { ApiServiceInstance } from '../services/ApiService.js?v=12.44.864';
+import { ToastManager } from '../components/Toast.js?v=12.44.864';
 
 export class EventManager {
     constructor({ api = ApiServiceInstance, toast = ToastManager, state = null } = {}) {

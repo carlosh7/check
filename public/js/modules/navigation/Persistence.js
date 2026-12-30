@@ -3,7 +3,7 @@
  * Persistencia de estado de navegación en sessionStorage
  */
 
-import { AppStateManager } from '../core/State.js';
+import { AppStateManager } from '../core/State.js?v=12.44.864';
 
 class Persistence {
     constructor() {

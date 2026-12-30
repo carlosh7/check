@@ -2,7 +2,7 @@
  * Gamificación / Live Polling Module (C11-01)
  * Extraído de app.js para code splitting (C-02, P-03)
  */
-import { API } from '../src/frontend/api.js';
+import { API } from '../src/frontend/api.js?v=12.44.864';
 
 const Gamification = window.GamificationModule = {
 

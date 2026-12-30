@@ -3,7 +3,7 @@
  * Sistema de gestión del sidebar
  */
 
-import { LS } from '../../src/frontend/utils.js';
+import { LS } from '../../src/frontend/utils.js?v=12.44.864';
 
 class Sidebar {
     constructor() {

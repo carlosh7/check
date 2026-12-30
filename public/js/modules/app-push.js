@@ -1,5 +1,5 @@
-import { LS } from '../src/frontend/utils.js';
-import { API } from '../src/frontend/api.js';
+import { LS } from '../src/frontend/utils.js?v=12.44.864';
+import { API } from '../src/frontend/api.js?v=12.44.864';
 
 const PushModule = window.PushModule = {
     VERSION: '12.44.516',

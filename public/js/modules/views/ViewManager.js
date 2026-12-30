@@ -3,9 +3,9 @@
  * Sistema de gestión de vistas
  */
 
-import { AppStateManager } from '../core/State.js';
-import { RouterManager } from '../navigation/Router.js';
-import { PersistenceManager } from '../navigation/Persistence.js';
+import { AppStateManager } from '../core/State.js?v=12.44.864';
+import { RouterManager } from '../navigation/Router.js?v=12.44.864';
+import { PersistenceManager } from '../navigation/Persistence.js?v=12.44.864';
 
 class ViewManager {
     constructor() {

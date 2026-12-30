@@ -3,9 +3,9 @@
  * Vista de Mis Eventos
  */
 
-import { AppStateManager } from '../core/State.js';
-import { TableManager } from '../components/Table.js';
-import { ToastManager } from '../components/Toast.js';
+import { AppStateManager } from '../core/State.js?v=12.44.864';
+import { TableManager } from '../components/Table.js?v=12.44.864';
+import { ToastManager } from '../components/Toast.js?v=12.44.864';
 
 class MyEventsView {
     constructor() {

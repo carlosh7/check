@@ -2,7 +2,7 @@
   "openapi": "3.0.0",
   "info": {
     "title": "Check Pro API — mapa generado",
-    "version": "12.44.863",
+    "version": "12.44.864",
     "description": "Mapa COMPLETO de rutas generado desde los routers montados (570 endpoints). Los endpoints con documentación detallada viven en el spec manual (swagger.js), que tiene prioridad."
   },
   "paths": {

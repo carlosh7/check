@@ -1,4 +1,4 @@
-import { LS } from '../src/frontend/utils.js'; // v12.44.850: lazyLoad sin uso
+import { LS } from '../src/frontend/utils.js?v=12.44.864'; // v12.44.850: lazyLoad sin uso
 
 const ImportExportModule = window.ImportExportModule = {
     VERSION: '12.44.516',

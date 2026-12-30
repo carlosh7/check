@@ -1,5 +1,5 @@
-import { ThemeManagerInstance } from './core/Theme.js?v=12.44.863';
-import { LS } from '../src/frontend/utils.js';
+import { ThemeManagerInstance } from './core/Theme.js?v=12.44.864';
+import { LS } from '../src/frontend/utils.js?v=12.44.864';
 
 const ThemeModule = window.ThemeModule = {
     VERSION: '12.44.516',
