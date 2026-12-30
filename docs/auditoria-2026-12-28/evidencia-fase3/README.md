@@ -61,7 +61,7 @@ Dos cosas que no salieron como se planeaba, y quedaron dichas en su momento:
 
 Estado antes y después en producción: `produccion-antes-y-despues-12.44.858.txt` (2,26 GB → 1,04 GB; node
 22.23.3 → 22.24.0; 366 → 338 paquetes; sin g++ ni python3; `/vendor` servido; los enlaces rotos de A25 y A26 ya
-abren lo que deben).
+abren lo que deben). Salida del guion de despliegue de esta parte: `despliegue-parte1-12.44.858.txt`.
 
 **Una precisión al mensaje del commit `a0a2571`:** dice «38 avisos → 0»; en **solo producción eran 16 → 0**. Los 38
 incluían las herramientas de desarrollo, que quedan en 22 (ninguno en la imagen). El dato correcto está en
