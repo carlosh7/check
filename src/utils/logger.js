@@ -73,7 +73,11 @@ function queueWrite(filePath, text) {
 
 function scheduleFlush() {
     if (flushTimer) return;
+    // v12.44.859 (auditoría 2026-12-28): .unref() — el volcado pendiente no debe mantener el
+    // proceso vivo (era una causa del «Jest did not exit»). Mientras el proceso viva el timer
+    // sigue disparándose con normalidad: las líneas en búfer se escriben igual.
     flushTimer = setTimeout(function() { flushTimer = null; flushAll(); }, FLUSH_INTERVAL);
+    if (typeof flushTimer.unref === 'function') flushTimer.unref();
 }
 
 async function flushAll() {
@@ -184,6 +188,8 @@ logger.flushSync = flushSync; // apagado ordenado, crash y pruebas (v12.44.853 P
 logger.flushAll = flushAll;   // volcado asíncrono
 
 // Limpiar logs viejos una vez al día, sin bloquear el arranque
-setTimeout(function() { cleanOldLogs(); }, 2000);
+// v12.44.859: .unref() — esta limpieza no debe mantener el proceso vivo (causa del «Jest did not exit»)
+const limpiezaInicial = setTimeout(function() { cleanOldLogs(); }, 2000);
+if (typeof limpiezaInicial.unref === 'function') limpiezaInicial.unref();
 
 module.exports = logger;

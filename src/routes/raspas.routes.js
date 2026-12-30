@@ -47,6 +47,8 @@ const { requireEventAccess } = require('../middleware/event-access');
 // enlace dejan de estar abiertas (cualquiera con el id reescribía premios): exigen sesión con
 // acceso al evento o la clave de edición (header x-edit-key o query k, comparación tiempo constante).
 const { hasEventAccess } = require('../utils/helpers');
+// v12.44.859 (auditoría 2026-12-28, M8): csvField neutraliza fórmulas CSV y entrecomilla
+const { csvField } = require('../utils/csv-safe');
 const { verifyToken } = require('../security/jwt');
 const crypto = require('crypto');
 
@@ -312,10 +314,13 @@ router.get('/:id/export-csv', authMiddleware(['ADMIN', 'PRODUCTOR', 'ORGANIZER']
         const f = getRaspa(req.params.id);
         if (!f) return res.status(404).json({ error: 'Raspa y Gana no encontrado' });
         const plays = db.prepare("SELECT email, name, apellido, phone, prize_label, prize_type, prize_value, created_at FROM raspa_plays WHERE raspa_id = ? ORDER BY created_at ASC").all(f.id);
-        const esc = function(v) { const s = v == null ? '' : String(v); return /[",;\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+        // BLOQUE RETIRADO (v12.44.859, M8): esc solo entrecomillaba y NO neutralizaba fórmulas
+        // (= + - @ al inicio de la celda se ejecutan en Excel). Se usa csvField
+        // (src/utils/csv-safe.js), que neutraliza y entrecomilla. Original conservado:
+        // const esc = function(v) { const s = v == null ? '' : String(v); return /[",;\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
         let csv = '\uFEFFemail,nombre,apellido,telefono,premio,tipo,valor,fecha\n';
         plays.forEach(function(p) {
-            csv += esc(p.email) + ',' + esc(p.name) + ',' + esc(p.apellido) + ',' + esc(p.phone) + ',' + esc(p.prize_label) + ',' + esc(p.prize_type) + ',' + esc(p.prize_value) + ',' + esc(p.created_at) + '\n';
+            csv += csvField(p.email) + ',' + csvField(p.name) + ',' + csvField(p.apellido) + ',' + csvField(p.phone) + ',' + csvField(p.prize_label) + ',' + csvField(p.prize_type) + ',' + csvField(p.prize_value) + ',' + csvField(p.created_at) + '\n';
         });
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
         res.setHeader('Content-Disposition', 'attachment; filename=raspa_leads.csv');

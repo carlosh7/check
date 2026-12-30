@@ -138,7 +138,12 @@ function verifyBackupRestorable(filePath) {
     } catch (e) {
         result.error = e.message;
     } finally {
-        try { fs.unlinkSync(tmp); } catch (_) {}
+        // BLOQUE RETIRADO (v12.44.859, residuos del verificador): solo se borraba la copia; SQLite deja
+        // junto a ella sus archivos de trabajo (-wal/-shm) al abrirla en solo lectura, y quedaban
+        // huérfanos en la carpeta temporal del sistema: dos por cada respaldo verificado.
+        // try { fs.unlinkSync(tmp); } catch (_) {}
+        // La copia es privada de esta función (nadie más la abre): se van los tres archivos.
+        for (const archivo of [tmp].concat(restosSQLite(tmp))) { try { fs.unlinkSync(archivo); } catch (_) {} }
     }
     return result;
 }
@@ -198,16 +203,54 @@ async function finalizeBackupFile(tmpPath, outName) {
     return { path: encPath, size: fs.statSync(encPath).size };
 }
 
+// ─── v12.44.859: archivos de trabajo de SQLite tras abrir una BD en solo lectura ───
+// Al abrir una BD en modo WAL, SQLite crea a su lado <nombre>-wal (borrador de escritura) y
+// <nombre>-shm (índice compartido), y los recoge al cerrar la última conexión… salvo que esa
+// conexión sea de solo lectura: entonces no puede hacer el cierre limpio y los deja. El respaldo
+// abría en solo lectura y los archivos quedaban huérfanos: junto a cada BD de evento respaldada y,
+// en la carpeta temporal del sistema, dos por cada respaldo que revisa el verificador.
+function restosSQLite(archivo) {
+    return ['-wal', '-shm'].map(function (sufijo) { return archivo + sufijo; });
+}
+
+function recogerRestosDeSoloLectura(dbFile, eventId, restos, existian) {
+    try {
+        // Una BD que la aplicación tiene abierta se deja como está: quitarle sus archivos de trabajo a
+        // una conexión viva podría perder lo escrito desde el último volcado al archivo principal.
+        // Comprobar y borrar va en el mismo paso síncrono: ninguna petición puede abrir la BD entre
+        // medias (el servidor es un solo proceso).
+        if (eventId && require('./database-manager').hasEventConnection(eventId)) return;
+        restos.forEach(function (resto, i) {
+            if (!existian[i] && fs.existsSync(resto)) fs.unlinkSync(resto);
+        });
+    } catch (e) {
+        logger.warn('[BACKUP] No se pudieron recoger los archivos de trabajo de ' + path.basename(dbFile) + ': ' + e.message);
+    }
+}
+
 // Copia consistente de una BD aunque la app la tenga abierta (misma API que la BD maestra)
-async function backupSqliteFile(dbFile, outName) {
+// v12.44.859: `eventId` (solo para BDs de evento) sirve para no tocarle los archivos de trabajo a
+// una BD que la aplicación tenga abierta — ver recogerRestosDeSoloLectura.
+async function backupSqliteFile(dbFile, outName, eventId) {
     const Database = require('better-sqlite3');
     const tmpPath = path.join(BACKUP_DIR, outName + '.tmp');
+    // BLOQUE RETIRADO (v12.44.859, residuos del respaldo): abría en solo lectura, copiaba y cerraba;
+    // los -wal/-shm que SQLite crea al abrir quedaban junto a cada BD de evento respaldada.
+    // const src = new Database(dbFile, { readonly: true });
+    // try {
+    //     await src.backup(tmpPath);
+    // } finally {
+    //     src.close();
+    // }
+    const restos = restosSQLite(dbFile);
+    const existian = restos.map(function (resto) { return fs.existsSync(resto); });
     const src = new Database(dbFile, { readonly: true });
     try {
         await src.backup(tmpPath);
     } finally {
         src.close();
     }
+    recogerRestosDeSoloLectura(dbFile, eventId, restos, existian);
     return await finalizeBackupFile(tmpPath, outName);
 }
 
@@ -219,7 +262,7 @@ async function backupEventDatabases(timestamp) {
     for (const f of files) {
         const eventId = f.slice(0, -3);
         try {
-            await backupSqliteFile(path.join(dir, f), 'check_event_backup_' + timestamp + '_' + eventId + '.db');
+            await backupSqliteFile(path.join(dir, f), 'check_event_backup_' + timestamp + '_' + eventId + '.db', eventId);
             count++;
         } catch (err) {
             logger.error('[BACKUP] No se pudo respaldar la BD del evento ' + eventId + ': ' + err.message);
@@ -231,7 +274,10 @@ async function backupEventDatabases(timestamp) {
 
 async function backupUploads(timestamp) {
     const root = dataRoot();
-    const names = ['uploads', 'photos'].filter(function(d) {
+    // v12.44.859 (auditoría 2026-12-28): photos-pending guarda las fotos del álbum PENDIENTES de
+    // moderación (src/routes/album.routes.js PENDING_DIR). Sin esa carpeta en el respaldo, un
+    // desastre perdía las fotos que aún nadie aprobó. El filtro ya ignora las que no existan.
+    const names = ['uploads', 'photos', 'photos-pending'].filter(function(d) {
         const full = path.join(root, d);
         try { return fs.existsSync(full) && fs.readdirSync(full).length > 0; } catch (e) { return false; }
     });

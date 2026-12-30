@@ -5,10 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Ruleta | Check Pro</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎡</text></svg>">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<!-- BLOQUE RETIRADO (v12.44.859, fuentes auto-alojadas —Fase 4 de la auditoría 2026-12-28—):
+     ahora /css/fonts.css sirve Inter desde /vendor/fonts y no se pide nada a Google.
+     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet"> -->
+<link rel="stylesheet" href="/css/fonts.css?v=12.44.859">
 <!-- v12.44.821: sin CDN de confeti — el confeti es propio (burstConfetti sobre #jsccc),
      así nunca rompe el anuncio del ganador ni depende de un recurso externo -->
-<link rel="stylesheet" href="/css/pages/wheel-page.css?v=12.44.858">
+<link rel="stylesheet" href="/css/pages/wheel-page.css?v=12.44.859">
 </head>
 <body>
 <div id="loading"><div><div class="sp"></div><p>Cargando ruleta...</p></div></div>
@@ -253,7 +256,7 @@
   </div>
 </div>
 
-<script type="module" src="/js/modules/core/DelegatedEvents.js?v=12.44.858"></script>
-  <script src="/js/pages/wheel.js?v=12.44.858"></script>
+<script type="module" src="/js/modules/core/DelegatedEvents.js?v=12.44.859"></script>
+  <script src="/js/pages/wheel.js?v=12.44.859"></script>
 </body>
 </html>

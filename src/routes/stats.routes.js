@@ -64,30 +64,58 @@ function getDbsForEvent(eventId) {
     return dbs;
 }
 
+// v12.44.859 (auditoría 2026-12-28, Fase 4/10-bi): los errores de SQL ya no se tragan en silencio
+// (antes un catch vacío respondía cifras a medias sin dejar rastro). Cada fallo se registra con la
+// sentencia recortada y el mensaje, y queda apuntado en `report` para que el handler decida:
+// fallo en la maestra → la respuesta quedaría incompleta → 500; fallo en una BD de evento →
+// se salta (la estadística no se tumba) y la respuesta sale con parcial: true.
+function logSqlError(sql, e) {
+    logger.error('[STATS] SQL falló (' + e.message + '): ' + String(sql).replace(/\s+/g, ' ').trim().slice(0, 160));
+}
+
 // v12.44.848 (auditoría 2026-11-25, D7): cada registro público se guarda en la BD maestra Y en la del evento, y las estadísticas
 // sumaban las dos (el total salía casi duplicado). En la BD maestra se ignoran los invitados que
 // también existen en la BD del evento, que es la que tiene su estado al día.
 function dedupeForMaster(sql, dbs, index) {
     // Devuelve { sql, ids }: la consulta para la BD maestra con los invitados duplicados excluidos
     if (index !== 0 || dbs.length < 2 || !/\bFROM\s+guests\b/i.test(sql)) return { sql: sql, ids: [] };
-    let dupIds;
-    try { dupIds = dbs[1].prepare('SELECT id FROM guests').all().map(function(r) { return r.id; }); } catch (e) { return { sql: sql, ids: [] }; }
-    if (dupIds.length === 0 || dupIds.length > 30000) return { sql: sql, ids: [] };
+    // v12.44.859 (10-bi): los ids duplicados se buscan en TODAS las BDs de evento (antes solo en
+    // dbs[1]: con varios eventos con BD propia, las copias en maestra de los demás eventos se
+    // contaban dos veces). El cálculo se memoriza en el propio array de conexiones para no repetir
+    // el recorrido en cada consulta del mismo handler.
+    if (!dbs.__dupIds) {
+        const ids = [];
+        for (let i = 1; i < dbs.length; i++) {
+            try { for (const r of dbs[i].prepare('SELECT id FROM guests').all()) ids.push(r.id); }
+            catch (e) { logSqlError('SELECT id FROM guests (dedupe, BD #' + i + ')', e); }
+        }
+        dbs.__dupIds = (ids.length > 0 && ids.length <= 30000) ? ids : [];
+    }
+    const dupIds = dbs.__dupIds;
+    if (dupIds.length === 0) return { sql: sql, ids: [] };
+    const placeholders = dupIds.map(function() { return '?'; }).join(',');
     const m = /^(SELECT\s[\s\S]*?\sFROM\s+guests\s+WHERE\s+)([\s\S]*?)(\s+(?:GROUP\s+BY|ORDER\s+BY|LIMIT)\s[\s\S]*)?$/i.exec(sql);
-    if (!m) return { sql: sql, ids: [] };
-    return { ids: dupIds, sql: m[1] + 'id NOT IN (' + dupIds.map(function() { return '?'; }).join(',') + ') AND (' + m[2] + ')' + (m[3] || '') };
+    if (m) return { ids: dupIds, sql: m[1] + 'id NOT IN (' + placeholders + ') AND (' + m[2] + ')' + (m[3] || '') };
+    // v12.44.859 (10-bi): sin WHERE (COUNT totales, GROUP BY simple) también se deduplican: se
+    // inyecta el filtro de exclusión. Las consultas con alias/joins quedan sin tocar (no casan).
+    const m2 = /^(SELECT\s[\s\S]*?\sFROM\s+guests)(\s+(?:GROUP\s+BY|ORDER\s+BY|LIMIT)\s[\s\S]*)?$/i.exec(sql);
+    if (m2) return { ids: dupIds, sql: m2[1] + ' WHERE id NOT IN (' + placeholders + ')' + (m2[2] || '') };
+    return { sql: sql, ids: [] };
 }
 
-function queryAll(dbs, sql, params) {
+function queryAll(dbs, sql, params, report) {
     const all = [];
     for (let i = 0; i < dbs.length; i++) {
         const targetDb = dbs[i];
+        let useSql = sql, useParams = params;
         try {
-            let useSql = sql, useParams = params;
             if (i === 0 && dbs.length > 1) { const deduped = dedupeForMaster(sql, dbs, i); useSql = deduped.sql; useParams = deduped.ids.concat(params || []); }
             const rows = targetDb.prepare(useSql).all(...useParams);
             all.push(...rows);
-        } catch (e) {}
+        } catch (e) {
+            logSqlError(useSql, e);
+            if (report) { report.errors.push(e.message); if (i === 0) report.masterFailed = true; }
+        }
     }
     return all;
 }
@@ -104,16 +132,19 @@ function guestConns() {
     return out;
 }
 
-function querySum(dbs, sql, params) {
+function querySum(dbs, sql, params, report) {
     let total = 0;
     for (let i = 0; i < dbs.length; i++) {
         const targetDb = dbs[i];
+        let useSql = sql, useParams = params;
         try {
-            let useSql = sql, useParams = params;
             if (i === 0 && dbs.length > 1) { const deduped = dedupeForMaster(sql, dbs, i); useSql = deduped.sql; useParams = deduped.ids.concat(params || []); }
             const row = targetDb.prepare(useSql).get(...useParams);
             if (row) total += Number(Object.values(row)[0]) || 0;
-        } catch (e) {}
+        } catch (e) {
+            logSqlError(useSql, e);
+            if (report) { report.errors.push(e.message); if (i === 0) report.masterFailed = true; }
+        }
     }
     return total;
 }
@@ -128,28 +159,45 @@ router.get('/analytics', authMiddleware(['ADMIN']), (req, res) => {
         const totalEvents = db.prepare("SELECT COUNT(*) as c FROM events").get().c;
         const totalUsers = db.prepare("SELECT COUNT(*) as c FROM users WHERE status = 'APPROVED'").get().c;
         // v12.44.852 (D6): los agregados de invitados se calculan sobre maestra + BDs de evento
+        // v12.44.859 (10-bi): vía querySum/queryAll con dedupe — el bucle anterior sumaba la maestra
+        // entera y encima cada BD de evento sin excluir copias (quien estaba en las dos salía doble),
+        // y un evento con la BD rota dejaba de contar su contribución en silencio.
+        // BLOQUE RETIRADO (v12.44.859, 10-bi): bucle por conexión sin dedupe ni registro de errores.
+        //   let totalGuests = 0, totalChecked = 0;
+        //   const trendMap = new Map(), topMap = new Map(), monthlyMap = new Map();
+        //   for (const conn of conns) {
+        //       try {
+        //           totalGuests += conn.prepare("SELECT COUNT(*) as c FROM guests").get().c;
+        //           totalChecked += conn.prepare("SELECT COUNT(*) as c FROM guests WHERE checked_in = 1").get().c;
+        //           for (const r of conn.prepare("SELECT date(created_at) as day, COUNT(*) as c FROM guests WHERE created_at >= ? GROUP BY day").all(since)) trendMap.set(r.day, (trendMap.get(r.day) || 0) + r.c);
+        //           for (const r of conn.prepare("SELECT strftime('%Y-%m', created_at) as month, COUNT(*) as c FROM guests GROUP BY month").all()) monthlyMap.set(r.month, (monthlyMap.get(r.month) || 0) + r.c);
+        //           for (const r of conn.prepare("SELECT event_id, COUNT(*) as c FROM guests GROUP BY event_id").all()) topMap.set(r.event_id, (topMap.get(r.event_id) || 0) + r.c);
+        //       } catch (e) {}
+        //   }
+        const report = { errors: [], masterFailed: false };
         const conns = guestConns();
-        let totalGuests = 0, totalChecked = 0;
+        const totalGuests = querySum(conns, "SELECT COUNT(*) as c FROM guests", [], report);
+        const totalChecked = querySum(conns, "SELECT COUNT(*) as c FROM guests WHERE checked_in = 1", [], report);
         const trendMap = new Map(), topMap = new Map(), monthlyMap = new Map();
-        for (const conn of conns) {
-            try {
-                totalGuests += conn.prepare("SELECT COUNT(*) as c FROM guests").get().c;
-                totalChecked += conn.prepare("SELECT COUNT(*) as c FROM guests WHERE checked_in = 1").get().c;
-                for (const r of conn.prepare("SELECT date(created_at) as day, COUNT(*) as c FROM guests WHERE created_at >= ? GROUP BY day").all(since)) trendMap.set(r.day, (trendMap.get(r.day) || 0) + r.c);
-                for (const r of conn.prepare("SELECT strftime('%Y-%m', created_at) as month, COUNT(*) as c FROM guests GROUP BY month").all()) monthlyMap.set(r.month, (monthlyMap.get(r.month) || 0) + r.c);
-                for (const r of conn.prepare("SELECT event_id, COUNT(*) as c FROM guests GROUP BY event_id").all()) topMap.set(r.event_id, (topMap.get(r.event_id) || 0) + r.c);
-            } catch (e) {}
-        }
+        for (const r of queryAll(conns, "SELECT date(created_at) as day, COUNT(*) as c FROM guests WHERE created_at >= ? GROUP BY day ORDER BY day", [since], report)) trendMap.set(r.day, (trendMap.get(r.day) || 0) + r.c);
+        for (const r of queryAll(conns, "SELECT strftime('%Y-%m', created_at) as month, COUNT(*) as c FROM guests GROUP BY month ORDER BY month", [], report)) monthlyMap.set(r.month, (monthlyMap.get(r.month) || 0) + r.c);
+        for (const r of queryAll(conns, "SELECT event_id, COUNT(*) as c FROM guests GROUP BY event_id", [], report)) topMap.set(r.event_id, (topMap.get(r.event_id) || 0) + r.c);
+        // v12.44.859 (10-bi): si la maestra falló, la respuesta sería inventada → 500 con mensaje claro.
+        // (El panel no se cuelga: fetchAPI lanza y loadGlobalAnalytics lo captura en consola.)
+        if (report.masterFailed) return res.status(500).json({ error: 'Estadísticas incompletas: falló la consulta a la base principal' });
         const trend = Array.from(trendMap).sort(function(a, b) { return a[0] < b[0] ? -1 : 1; }).map(function(p) { return { day: p[0], c: p[1] }; });
         const monthly = Array.from(monthlyMap).sort(function(a, b) { return a[0] < b[0] ? -1 : 1; }).slice(0, 12).map(function(p) { return { month: p[0], c: p[1] }; });
         const evNames = new Map(db.prepare("SELECT id, name FROM events").all().map(function(e) { return [e.id, e]; }));
         const topEvents = Array.from(topMap).sort(function(a, b) { return b[1] - a[1]; }).slice(0, 10).map(function(p) { const e = evNames.get(p[0]) || {}; return { id: p[0], name: e.name || 'Evento', c: p[1] }; });
 
-        res.json({
+        const payload = {
             totalEvents, totalGuests, totalChecked, totalUsers,
             conversionRate: totalGuests > 0 ? Math.round((totalChecked / totalGuests) * 100) : 0,
             trend, topEvents, monthly
-        });
+        };
+        // v12.44.859 (10-bi): una BD de evento omitida no tumba la estadística, pero se avisa.
+        if (report.errors.length) payload.parcial = true;
+        res.json(payload);
     } catch(err) { res.status(500).json({ error: err.message }); }
 });
 
@@ -181,21 +229,23 @@ router.get('/stats/:eventId', authMiddleware(), requireEventAccess(), (req, res)
         const where = wheres.join(' AND ');
 
         const dbs = getDbsForEvent(eId);
+        // v12.44.859 (10-bi): los errores de SQL se registran y quedan visibles (parcial/500)
+        const report = { errors: [], masterFailed: false };
 
-        const total = querySum(dbs, "SELECT COUNT(*) as c FROM guests WHERE " + where, params);
-        const checkedIn = querySum(dbs, "SELECT COUNT(*) as c FROM guests WHERE " + where + " AND checked_in = 1", params);
+        const total = querySum(dbs, "SELECT COUNT(*) as c FROM guests WHERE " + where, params, report);
+        const checkedIn = querySum(dbs, "SELECT COUNT(*) as c FROM guests WHERE " + where + " AND checked_in = 1", params, report);
         const pending = total - checkedIn;
-        const orgsCount = querySum(dbs, "SELECT COUNT(DISTINCT organization) as c FROM guests WHERE " + where + " AND organization IS NOT NULL AND organization != ''", params);
-        const onsite = querySum(dbs, "SELECT COUNT(*) as c FROM guests WHERE " + where + " AND is_new_registration = 1", params);
+        const orgsCount = querySum(dbs, "SELECT COUNT(DISTINCT organization) as c FROM guests WHERE " + where + " AND organization IS NOT NULL AND organization != ''", params, report);
+        const onsite = querySum(dbs, "SELECT COUNT(*) as c FROM guests WHERE " + where + " AND is_new_registration = 1", params, report);
 
-        const health = querySum(dbs, "SELECT COUNT(*) as c FROM guests WHERE " + where + " AND (dietary_notes IS NOT NULL AND dietary_notes != '' AND LOWER(dietary_notes) != 'ninguna' AND LOWER(dietary_notes) != 'sin restricciones')", params);
+        const health = querySum(dbs, "SELECT COUNT(*) as c FROM guests WHERE " + where + " AND (dietary_notes IS NOT NULL AND dietary_notes != '' AND LOWER(dietary_notes) != 'ninguna' AND LOWER(dietary_notes) != 'sin restricciones')", params, report);
 
-        const flowData = queryAll(dbs, "SELECT strftime('%H', checkin_time) as hour, COUNT(*) as count FROM guests WHERE " + where + " AND checked_in = 1 AND checkin_time IS NOT NULL GROUP BY hour ORDER BY hour", params);
+        const flowData = queryAll(dbs, "SELECT strftime('%H', checkin_time) as hour, COUNT(*) as count FROM guests WHERE " + where + " AND checked_in = 1 AND checkin_time IS NOT NULL GROUP BY hour ORDER BY hour", params, report);
         const flowMap = {};
         flowData.forEach(f => { flowMap[f.hour] = (flowMap[f.hour] || 0) + f.count; });
         const mergedFlow = Object.entries(flowMap).sort().map(([hour, count]) => ({ hour, count }));
 
-        const orgsRaw = queryAll(dbs, "SELECT organization, COUNT(*) as count FROM guests WHERE " + where + " AND organization IS NOT NULL AND organization != '' GROUP BY organization ORDER BY count DESC", params);
+        const orgsRaw = queryAll(dbs, "SELECT organization, COUNT(*) as count FROM guests WHERE " + where + " AND organization IS NOT NULL AND organization != '' GROUP BY organization ORDER BY count DESC", params, report);
         const orgMap = {};
         orgsRaw.forEach(o => { orgMap[o.organization] = (orgMap[o.organization] || 0) + o.count; });
         const mergedOrgs = Object.entries(orgMap).sort((a, b) => b[1] - a[1]).map(([organization, count]) => ({ organization, count }));
@@ -205,24 +255,27 @@ router.get('/stats/:eventId', authMiddleware(), requireEventAccess(), (req, res)
             orgDistribution.push({ organization: 'Otros', count: othersCount });
         }
 
-        const genderRaw = queryAll(dbs, "SELECT gender, COUNT(*) as count FROM guests WHERE " + where + " AND gender IS NOT NULL GROUP BY gender", params);
+        const genderRaw = queryAll(dbs, "SELECT gender, COUNT(*) as count FROM guests WHERE " + where + " AND gender IS NOT NULL GROUP BY gender", params, report);
         const genderMap = {};
         genderRaw.forEach(g => { genderMap[g.gender] = (genderMap[g.gender] || 0) + g.count; });
         const genderDistribution = Object.entries(genderMap).map(([gender, count]) => ({ gender, count }));
 
-        const dietRaw = queryAll(dbs, `SELECT CASE WHEN dietary_notes LIKE '%vegano%' OR dietary_notes LIKE '%vegetariano%' THEN 'Vegano/Vegetariano' WHEN dietary_notes IS NOT NULL AND dietary_notes != '' THEN 'Otras dietas' ELSE 'Sin restricciones' END as diet_type, COUNT(*) as count FROM guests WHERE ` + where + ` GROUP BY diet_type`, params);
+        const dietRaw = queryAll(dbs, `SELECT CASE WHEN dietary_notes LIKE '%vegano%' OR dietary_notes LIKE '%vegetariano%' THEN 'Vegano/Vegetariano' WHEN dietary_notes IS NOT NULL AND dietary_notes != '' THEN 'Otras dietas' ELSE 'Sin restricciones' END as diet_type, COUNT(*) as count FROM guests WHERE ` + where + ` GROUP BY diet_type`, params, report);
         const dietMap = {};
         dietRaw.forEach(d => { dietMap[d.diet_type] = (dietMap[d.diet_type] || 0) + d.count; });
         const dietaryDistribution = Object.entries(dietMap).map(([diet_type, count]) => ({ diet_type, count }));
 
         const headerNames = ['nombre', 'name', 'asistente', 'email', 'telefono', 'teléfono', 'phone', 'organizaci', 'organization', 'cargo', 'vegano', 'restricci', 'restricciones', 'dietary_notes', 'observaciones', 'comentarios'];
-        const restrictedRaw = queryAll(dbs, `SELECT name, email, phone, organization, vegano, COALESCE(NULLIF(restricciones,''), dietary_notes) as restriccion FROM guests WHERE ` + where + ` AND (COALESCE(NULLIF(restricciones,''), dietary_notes) IS NOT NULL AND COALESCE(NULLIF(restricciones,''), dietary_notes) != '' AND LOWER(COALESCE(NULLIF(restricciones,''), dietary_notes)) NOT IN ('ninguna','sin restricciones','no','n/a')) ORDER BY name ASC`, params);
+        const restrictedRaw = queryAll(dbs, `SELECT name, email, phone, organization, vegano, COALESCE(NULLIF(restricciones,''), dietary_notes) as restriccion FROM guests WHERE ` + where + ` AND (COALESCE(NULLIF(restricciones,''), dietary_notes) IS NOT NULL AND COALESCE(NULLIF(restricciones,''), dietary_notes) != '' AND LOWER(COALESCE(NULLIF(restricciones,''), dietary_notes)) NOT IN ('ninguna','sin restricciones','no','n/a')) ORDER BY name ASC`, params, report);
         const restrictedGuests = restrictedRaw.filter(g => {
             const n = (g.name || '').toLowerCase().trim();
             return n && !headerNames.some(h => n.startsWith(h));
         });
 
-        res.json({
+        // v12.44.859 (10-bi): cifras a medias no se presentan como completas — si la maestra falló
+        // la respuesta sería inventada → 500; si falló una BD de evento, se salta y se marca parcial.
+        if (report.masterFailed) return res.status(500).json({ error: 'Estadísticas incompletas: falló la consulta a la base principal' });
+        const payload = {
             total, checkedIn, pending,
             conversionRate: total > 0 ? Math.round((checkedIn / total) * 100) : 0,
             orgs: orgsCount, onsite,
@@ -230,7 +283,9 @@ router.get('/stats/:eventId', authMiddleware(), requireEventAccess(), (req, res)
             flowData: mergedFlow,
             orgDistribution, genderDistribution, dietaryDistribution,
             restrictedGuests
-        });
+        };
+        if (report.errors.length) payload.parcial = true;
+        res.json(payload);
         logPerformance('stats_event', 0, undefined, { eventId: eId });
     } catch (err) {
         logger.error('[STATS] Error:', err.message);
@@ -290,13 +345,15 @@ router.get('/reports/:eventId', authMiddleware(['ADMIN', 'PRODUCTOR']), requireE
         if (!event) return res.status(404).json({ error: 'Evento no encontrado' });
 
         const dbs = getDbsForEvent(eId);
-        const total = querySum(dbs, "SELECT COUNT(*) as c FROM guests WHERE event_id = ?", [eId]);
-        const checked = querySum(dbs, "SELECT COUNT(*) as c FROM guests WHERE event_id = ? AND checked_in = 1", [eId]);
+        // v12.44.859 (10-bi): los errores de SQL se registran y quedan visibles (parcial/500)
+        const report = { errors: [], masterFailed: false };
+        const total = querySum(dbs, "SELECT COUNT(*) as c FROM guests WHERE event_id = ?", [eId], report);
+        const checked = querySum(dbs, "SELECT COUNT(*) as c FROM guests WHERE event_id = ? AND checked_in = 1", [eId], report);
         const pending = total - checked;
 
-        const byOrg = queryAll(dbs, "SELECT organization, COUNT(*) as c FROM guests WHERE event_id = ? AND organization IS NOT NULL AND organization != '' GROUP BY organization ORDER BY c DESC LIMIT 5", [eId]);
-        const byHour = queryAll(dbs, "SELECT strftime('%H', checkin_time) as h, COUNT(*) as c FROM guests WHERE event_id = ? AND checked_in = 1 AND checkin_time IS NOT NULL GROUP BY h ORDER BY c DESC LIMIT 3", [eId]);
-        const byDay = queryAll(dbs, "SELECT date(created_at) as d, COUNT(*) as c FROM guests WHERE event_id = ? GROUP BY d ORDER BY d ASC", [eId]);
+        const byOrg = queryAll(dbs, "SELECT organization, COUNT(*) as c FROM guests WHERE event_id = ? AND organization IS NOT NULL AND organization != '' GROUP BY organization ORDER BY c DESC LIMIT 5", [eId], report);
+        const byHour = queryAll(dbs, "SELECT strftime('%H', checkin_time) as h, COUNT(*) as c FROM guests WHERE event_id = ? AND checked_in = 1 AND checkin_time IS NOT NULL GROUP BY h ORDER BY c DESC LIMIT 3", [eId], report);
+        const byDay = queryAll(dbs, "SELECT date(created_at) as d, COUNT(*) as c FROM guests WHERE event_id = ? GROUP BY d ORDER BY d ASC", [eId], report);
 
         const peakHour = byHour.length > 0 ? byHour[0].h + ':00' : 'N/A';
         const topOrg = byOrg.length > 0 ? byOrg[0].organization : 'N/A';
@@ -328,14 +385,18 @@ router.get('/reports/:eventId', authMiddleware(['ADMIN', 'PRODUCTOR']), requireE
             insights.push('📢 ' + pending + ' invitados pendientes — considera enviar recordatorio');
         }
 
-        res.json({
+        // v12.44.859 (10-bi): cifras a medias no se presentan como completas (maestra → 500, BD de evento → parcial)
+        if (report.masterFailed) return res.status(500).json({ error: 'Reporte incompleto: falló la consulta a la base principal' });
+        const payload = {
             event: { name: event.name, date: event.date, location: event.location },
             stats: { total: total, checkedIn: checked, pending: pending, conversionRate: conversionRate },
             topOrganizations: byOrg,
             peakCheckinHour: peakHour,
             insights: insights,
             generatedAt: new Date().toISOString()
-        });
+        };
+        if (report.errors.length) payload.parcial = true;
+        res.json(payload);
     } catch(err) { res.status(500).json({ error: err.message }); }
 });
 
@@ -349,24 +410,42 @@ router.get('/bi/dashboard', authMiddleware(['ADMIN']), (req, res) => {
         // System-wide KPIs
         const totalEvents = db.prepare("SELECT COUNT(*) as c FROM events").get().c;
         const totalUsers = db.prepare("SELECT COUNT(*) as c FROM users WHERE status = 'APPROVED'").get().c;
-        // // v12.44.852 (D6): los agregados de invitados se calculan sobre maestra + BDs de evento
-        let totalGuests = 0, totalChecked = 0;
+        // v12.44.852 (D6): los agregados de invitados se calculan sobre maestra + BDs de evento
+        // v12.44.859 (10-bi): vía querySum/queryAll con dedupe — el bucle anterior contaba la maestra
+        // entera y encima cada BD de evento (quien estuviera en las dos salía doble) y una BD de
+        // evento rota interrumpía en silencio. Mismos campos de respuesta para el panel.
+        // BLOQUE RETIRADO (v12.44.859, 10-bi): bucle por conexión sin dedupe ni registro de errores.
+        //   let totalGuests = 0, totalChecked = 0;
+        //   const dR = new Map(), dC = new Map(), tE = new Map(), mM = new Map(), cD = new Map(), hD = new Map();
+        //   for (const conn of guestConns()) {
+        //       try {
+        //           totalGuests += conn.prepare("SELECT COUNT(*) as c FROM guests").get().c;
+        //           totalChecked += conn.prepare("SELECT COUNT(*) as c FROM guests WHERE checked_in = 1").get().c;
+        //           for (const r of conn.prepare("SELECT date(created_at) as d, COUNT(*) as c FROM guests WHERE created_at >= ? GROUP BY d").all(since)) dR.set(r.d, (dR.get(r.d) || 0) + r.c);
+        //           for (const r of conn.prepare("SELECT date(checkin_time) as d, COUNT(*) as c FROM guests WHERE checked_in = 1 AND checkin_time >= ? GROUP BY d").all(since)) dC.set(r.d, (dC.get(r.d) || 0) + r.c);
+        //           for (const r of conn.prepare("SELECT event_id, COUNT(*) as guests, SUM(CASE WHEN checked_in = 1 THEN 1 ELSE 0 END) as checked FROM guests GROUP BY event_id").all()) { ... tE.set ... }
+        //           for (const r of conn.prepare("SELECT strftime('%Y-%m', created_at) as m, COUNT(*) as c FROM guests GROUP BY m").all()) mM.set(r.m, (mM.get(r.m) || 0) + r.c);
+        //           for (const r of conn.prepare("SELECT category_id, COUNT(*) as c FROM guests WHERE category_id IS NOT NULL GROUP BY category_id").all()) cD.set(r.category_id, (cD.get(r.category_id) || 0) + r.c);
+        //           for (const r of conn.prepare("SELECT strftime('%H', checkin_time) as h, COUNT(*) as c FROM guests WHERE checked_in = 1 AND checkin_time IS NOT NULL GROUP BY h").all()) hD.set(r.h, (hD.get(r.h) || 0) + r.c);
+        //       } catch (e) {}
+        //   }
+        const report = { errors: [], masterFailed: false };
+        const conns = guestConns();
+        const totalGuests = querySum(conns, "SELECT COUNT(*) as c FROM guests", [], report);
+        const totalChecked = querySum(conns, "SELECT COUNT(*) as c FROM guests WHERE checked_in = 1", [], report);
         const dR = new Map(), dC = new Map(), tE = new Map(), mM = new Map(), cD = new Map(), hD = new Map();
-        for (const conn of guestConns()) {
-            try {
-                totalGuests += conn.prepare("SELECT COUNT(*) as c FROM guests").get().c;
-                totalChecked += conn.prepare("SELECT COUNT(*) as c FROM guests WHERE checked_in = 1").get().c;
-                for (const r of conn.prepare("SELECT date(created_at) as d, COUNT(*) as c FROM guests WHERE created_at >= ? GROUP BY d").all(since)) dR.set(r.d, (dR.get(r.d) || 0) + r.c);
-                for (const r of conn.prepare("SELECT date(checkin_time) as d, COUNT(*) as c FROM guests WHERE checked_in = 1 AND checkin_time >= ? GROUP BY d").all(since)) dC.set(r.d, (dC.get(r.d) || 0) + r.c);
-                for (const r of conn.prepare("SELECT event_id, COUNT(*) as guests, SUM(CASE WHEN checked_in = 1 THEN 1 ELSE 0 END) as checked FROM guests GROUP BY event_id").all()) {
-                    const prev = tE.get(r.event_id) || { guests: 0, checked: 0 };
-                    tE.set(r.event_id, { guests: prev.guests + r.guests, checked: prev.checked + (r.checked || 0) });
-                }
-                for (const r of conn.prepare("SELECT strftime('%Y-%m', created_at) as m, COUNT(*) as c FROM guests GROUP BY m").all()) mM.set(r.m, (mM.get(r.m) || 0) + r.c);
-                for (const r of conn.prepare("SELECT category_id, COUNT(*) as c FROM guests WHERE category_id IS NOT NULL GROUP BY category_id").all()) cD.set(r.category_id, (cD.get(r.category_id) || 0) + r.c);
-                for (const r of conn.prepare("SELECT strftime('%H', checkin_time) as h, COUNT(*) as c FROM guests WHERE checked_in = 1 AND checkin_time IS NOT NULL GROUP BY h").all()) hD.set(r.h, (hD.get(r.h) || 0) + r.c);
-            } catch (e) {}
+        for (const r of queryAll(conns, "SELECT date(created_at) as d, COUNT(*) as c FROM guests WHERE created_at >= ? GROUP BY d ORDER BY d", [since], report)) dR.set(r.d, (dR.get(r.d) || 0) + r.c);
+        for (const r of queryAll(conns, "SELECT date(checkin_time) as d, COUNT(*) as c FROM guests WHERE checked_in = 1 AND checkin_time >= ? GROUP BY d ORDER BY d", [since], report)) dC.set(r.d, (dC.get(r.d) || 0) + r.c);
+        for (const r of queryAll(conns, "SELECT event_id, COUNT(*) as guests, SUM(CASE WHEN checked_in = 1 THEN 1 ELSE 0 END) as checked FROM guests GROUP BY event_id", [], report)) {
+            const prev = tE.get(r.event_id) || { guests: 0, checked: 0 };
+            tE.set(r.event_id, { guests: prev.guests + r.guests, checked: prev.checked + (r.checked || 0) });
         }
+        for (const r of queryAll(conns, "SELECT strftime('%Y-%m', created_at) as m, COUNT(*) as c FROM guests GROUP BY m ORDER BY m", [], report)) mM.set(r.m, (mM.get(r.m) || 0) + r.c);
+        for (const r of queryAll(conns, "SELECT category_id, COUNT(*) as c FROM guests WHERE category_id IS NOT NULL GROUP BY category_id", [], report)) cD.set(r.category_id, (cD.get(r.category_id) || 0) + r.c);
+        for (const r of queryAll(conns, "SELECT strftime('%H', checkin_time) as h, COUNT(*) as c FROM guests WHERE checked_in = 1 AND checkin_time IS NOT NULL GROUP BY h ORDER BY h", [], report)) hD.set(r.h, (hD.get(r.h) || 0) + r.c);
+        // v12.44.859 (10-bi): si la maestra falló, las tarjetas del panel serían inventadas → 500.
+        // (El panel no se cuelga: fetchAPI lanza y loadBiDashboard lo captura en consola.)
+        if (report.masterFailed) return res.status(500).json({ error: 'Dashboard BI incompleto: falló la consulta a la base principal' });
         const conversionRate = totalGuests > 0 ? Math.round((totalChecked / totalGuests) * 100) : 0;
         const dailyRegs = Array.from(dR).sort(function(x, y) { return x[0] < y[0] ? -1 : 1; }).map(function(pr) { return { d: pr[0], c: pr[1] }; });
         const dailyCheckins = Array.from(dC).sort(function(x, y) { return x[0] < y[0] ? -1 : 1; }).map(function(pr) { return { d: pr[0], c: pr[1] }; });
@@ -393,7 +472,7 @@ router.get('/bi/dashboard', authMiddleware(['ADMIN']), (req, res) => {
         // Certificates stats (C11-08)
         const totalCerts = db.prepare("SELECT COUNT(*) as c FROM guest_certificates").get().c;
 
-        res.json({
+        const biPayload = {
             system: { totalEvents, totalGuests, totalChecked, totalUsers, conversionRate },
             gamification: { totalPolls, totalVotes, totalConnections, totalCerts },
             trends: { dailyRegistrations: dailyRegs, dailyCheckins: dailyCheckins },
@@ -405,35 +484,92 @@ router.get('/bi/dashboard', authMiddleware(['ADMIN']), (req, res) => {
             hourlyDistribution: hourlyDist,
             period,
             generatedAt: new Date().toISOString()
-        });
+        };
+        // v12.44.859 (10-bi): una BD de evento omitida no tumba el panel, pero se avisa.
+        if (report.errors.length) biPayload.parcial = true;
+        res.json(biPayload);
     } catch(err) { logger.error('[BI] Error:', err.message); res.status(500).json({ error: err.message }); }
 });
 
 // ─── Export BI (C5-02) ───
+// v12.44.859 (10-bi): suma maestra + BDs de evento sin contar dos veces (antes solo miraba la
+// maestra: los invitados de eventos con BD propia no existían para el export). El CSV neutraliza
+// las celdas con datos del usuario (nombres de evento) vía csvField de
+// src/utils/csv-safe.js (M8: Excel ejecuta como fórmula lo que empieza por =, +, -, @, tab o salto).
+// Solo cifras: no lleva datos personales de asistentes.
+
 router.get('/bi/export/:format', authMiddleware(['ADMIN']), (req, res) => {
     try {
         const format = req.params.format || 'json';
         const period = parseInt(req.query.period) || 30;
         const since = new Date(Date.now() - period * 24 * 60 * 60 * 1000).toISOString();
 
+        // BLOQUE RETIRADO (v12.44.859, 10-bi): consultas solo contra la maestra y CSV sin csvField.
+        //   const data = {
+        //       generatedAt: new Date().toISOString(),
+        //       period: period + 'd',
+        //       system: {
+        //           events: db.prepare("SELECT COUNT(*) as c FROM events").get().c,
+        //           guests: db.prepare("SELECT COUNT(*) as c FROM guests").get().c,
+        //           checkedIn: db.prepare("SELECT COUNT(*) as c FROM guests WHERE checked_in = 1").get().c,
+        //           users: db.prepare("SELECT COUNT(*) as c FROM users WHERE status = 'APPROVED'").get().c
+        //       },
+        //       trends: db.prepare("SELECT date(created_at) as date, COUNT(*) as count FROM guests WHERE created_at >= ? GROUP BY date ORDER BY date").all(since),
+        //       topEvents: db.prepare("SELECT e.name, COUNT(g.id) as guests FROM events e LEFT JOIN guests g ON g.event_id = e.id GROUP BY e.id ORDER BY guests DESC LIMIT 10").all(),
+        //       monthly: db.prepare("SELECT strftime('%Y-%m', created_at) as month, COUNT(*) as count FROM guests GROUP BY month ORDER BY month LIMIT 12").all()
+        //   };
+        const report = { errors: [], masterFailed: false };
+        const conns = guestConns();
+
+        const trendsMap = new Map();
+        for (const r of queryAll(conns, "SELECT date(created_at) as date, COUNT(*) as count FROM guests WHERE created_at >= ? GROUP BY date ORDER BY date", [since], report)) trendsMap.set(r.date, (trendsMap.get(r.date) || 0) + r.count);
+        const trends = Array.from(trendsMap).sort(function(a, b) { return a[0] < b[0] ? -1 : 1; }).map(function(p) { return { date: p[0], count: p[1] }; });
+
+        const evCountMap = new Map();
+        for (const r of queryAll(conns, "SELECT event_id, COUNT(*) as guests FROM guests GROUP BY event_id", [], report)) evCountMap.set(r.event_id, (evCountMap.get(r.event_id) || 0) + r.guests);
+        const evNames = new Map(db.prepare("SELECT id, name FROM events").all().map(function(e) { return [e.id, e]; }));
+        const topEvents = Array.from(evCountMap).sort(function(a, b) { return b[1] - a[1]; }).slice(0, 10).map(function(p) { const e = evNames.get(p[0]) || {}; return { name: e.name || 'Evento', guests: p[1] }; });
+
+        const monthMap = new Map();
+        for (const r of queryAll(conns, "SELECT strftime('%Y-%m', created_at) as month, COUNT(*) as count FROM guests GROUP BY month ORDER BY month", [], report)) monthMap.set(r.month, (monthMap.get(r.month) || 0) + r.count);
+        const monthly = Array.from(monthMap).sort(function(a, b) { return a[0] < b[0] ? -1 : 1; }).slice(0, 12).map(function(p) { return { month: p[0], count: p[1] }; });
+
+        // v12.44.859 (integración, minimización de datos): este export lleva CIFRAS. La sección de
+        // «registros del periodo» (nombre de cada invitado) la añadió el paquete 10-bi y se retira:
+        // un export de métricas no es el sitio para soltar datos personales, y antes no los llevaba.
+        // BLOQUE RETIRADO (v12.44.859, integración): lista de invitados del periodo en el CSV
+        // const CSV_GUESTS_MAX = 200;
+        // const recentGuests = queryAll(conns, "SELECT name, event_id, checked_in FROM guests WHERE created_at >= ? ORDER BY created_at LIMIT ?", [since, CSV_GUESTS_MAX], report);
+
+        // v12.44.859 (10-bi): si la maestra falló, el export sería mentira → 500 con mensaje claro.
+        if (report.masterFailed) return res.status(500).json({ error: 'Export BI incompleto: falló la consulta a la base principal' });
+
         const data = {
             generatedAt: new Date().toISOString(),
             period: period + 'd',
             system: {
                 events: db.prepare("SELECT COUNT(*) as c FROM events").get().c,
-                guests: db.prepare("SELECT COUNT(*) as c FROM guests").get().c,
-                checkedIn: db.prepare("SELECT COUNT(*) as c FROM guests WHERE checked_in = 1").get().c,
+                guests: querySum(conns, "SELECT COUNT(*) as c FROM guests", [], report),
+                checkedIn: querySum(conns, "SELECT COUNT(*) as c FROM guests WHERE checked_in = 1", [], report),
                 users: db.prepare("SELECT COUNT(*) as c FROM users WHERE status = 'APPROVED'").get().c
             },
-            trends: db.prepare("SELECT date(created_at) as date, COUNT(*) as count FROM guests WHERE created_at >= ? GROUP BY date ORDER BY date").all(since),
-            topEvents: db.prepare("SELECT e.name, COUNT(g.id) as guests FROM events e LEFT JOIN guests g ON g.event_id = e.id GROUP BY e.id ORDER BY guests DESC LIMIT 10").all(),
-            monthly: db.prepare("SELECT strftime('%Y-%m', created_at) as month, COUNT(*) as count FROM guests GROUP BY month ORDER BY month LIMIT 12").all()
+            trends: trends,
+            topEvents: topEvents,
+            monthly: monthly
         };
+        // v12.44.859 (10-bi): una BD de evento omitida no tumba el export, pero se avisa.
+        if (report.errors.length) data.parcial = true;
 
         if (format === 'csv') {
+            const { csvField } = require('../utils/csv-safe');
             let csv = 'Metrica,Valor\n';
             csv += 'Eventos,' + data.system.events + '\nInvitados,' + data.system.guests + '\nCheck-in,' + data.system.checkedIn + '\nUsuarios,' + data.system.users + '\n\nFecha,Registros\n';
-            data.trends.forEach(function(t) { csv += t.date + ',' + t.count + '\n'; });
+            data.trends.forEach(function(t) { csv += csvField(t.date) + ',' + csvField(t.count) + '\n'; });
+            csv += '\nEvento,Invitados\n';
+            data.topEvents.forEach(function(t) { csv += csvField(t.name) + ',' + csvField(t.guests) + '\n'; });
+            // BLOQUE RETIRADO (v12.44.859, integración): sección con los nombres de los invitados
+            // csv += '\nNombre,Evento,Check-in\n';
+            // recentGuests.forEach(function(g) { const e = evNames.get(g.event_id) || {}; csv += csvField(g.name) + ',' + csvField(e.name || '') + ',' + csvField(g.checked_in) + '\n'; });
             res.setHeader('Content-Type', 'text/csv');
             res.setHeader('Content-Disposition', 'attachment; filename=bi_export.csv');
             res.send(csv);
@@ -453,20 +589,36 @@ router.get('/bi/trends', authMiddleware(['ADMIN']), (req, res) => {
         const currentPeriod = new Date(now - current * 86400000).toISOString();
         const prevPeriod = new Date(now - (current + compare) * 86400000).toISOString();
 
-        const currentGuests = db.prepare("SELECT COUNT(*) as c FROM guests WHERE created_at >= ?").get(currentPeriod).c;
-        const prevGuests = db.prepare("SELECT COUNT(*) as c FROM guests WHERE created_at >= ? AND created_at < ?").get(prevPeriod, currentPeriod).c;
-        const currentChecked = db.prepare("SELECT COUNT(*) as c FROM guests WHERE checked_in = 1 AND checkin_time >= ?").get(currentPeriod).c;
-        const prevChecked = db.prepare("SELECT COUNT(*) as c FROM guests WHERE checked_in = 1 AND checkin_time >= ? AND checkin_time < ?").get(prevPeriod, currentPeriod).c;
+        // BLOQUE RETIRADO (v12.44.859, 10-bi): solo miraba la maestra — los invitados de eventos con
+        // BD propia (todos, según el montaje actual) no existían para esta ruta.
+        //   const currentGuests = db.prepare("SELECT COUNT(*) as c FROM guests WHERE created_at >= ?").get(currentPeriod).c;
+        //   const prevGuests = db.prepare("SELECT COUNT(*) as c FROM guests WHERE created_at >= ? AND created_at < ?").get(prevPeriod, currentPeriod).c;
+        //   const currentChecked = db.prepare("SELECT COUNT(*) as c FROM guests WHERE checked_in = 1 AND checkin_time >= ?").get(currentPeriod).c;
+        //   const prevChecked = db.prepare("SELECT COUNT(*) as c FROM guests WHERE checked_in = 1 AND checkin_time >= ? AND checkin_time < ?").get(prevPeriod, currentPeriod).c;
+        // v12.44.859 (10-bi): maestra + BDs de evento sin contar dos veces (dedupe), con errores
+        // registrados y marca parcial si una BD de evento se omite.
+        const report = { errors: [], masterFailed: false };
+        const conns = guestConns();
+        const currentGuests = querySum(conns, "SELECT COUNT(*) as c FROM guests WHERE created_at >= ?", [currentPeriod], report);
+        const prevGuests = querySum(conns, "SELECT COUNT(*) as c FROM guests WHERE created_at >= ? AND created_at < ?", [prevPeriod, currentPeriod], report);
+        const currentChecked = querySum(conns, "SELECT COUNT(*) as c FROM guests WHERE checked_in = 1 AND checkin_time >= ?", [currentPeriod], report);
+        const prevChecked = querySum(conns, "SELECT COUNT(*) as c FROM guests WHERE checked_in = 1 AND checkin_time >= ? AND checkin_time < ?", [prevPeriod, currentPeriod], report);
+        // v12.44.859 (10-bi): si la maestra falló, el comparativo sería inventado → 500 con mensaje
+        // claro. (El panel no se cuelga: la llamada a /bi/trends está en su propio try/catch.)
+        if (report.masterFailed) return res.status(500).json({ error: 'Tendencias incompletas: falló la consulta a la base principal' });
 
         const calcGrowth = function(curr, prev) { return prev > 0 ? Math.round(((curr - prev) / prev) * 100) : curr > 0 ? 100 : 0; };
 
-        res.json({
+        const payload = {
             current: { guests: currentGuests, checkedIn: currentChecked },
             previous: { guests: prevGuests, checkedIn: prevChecked },
             growth: { guests: calcGrowth(currentGuests, prevGuests), checkedIn: calcGrowth(currentChecked, prevChecked) },
             currentPeriod: current + 'd',
             comparePeriod: compare + 'd'
-        });
+        };
+        // v12.44.859 (10-bi): una BD de evento omitida no tumba la estadística, pero se avisa.
+        if (report.errors.length) payload.parcial = true;
+        res.json(payload);
     } catch(err) { res.status(500).json({ error: err.message }); }
 });
 
@@ -594,3 +746,9 @@ router.post('/system/backup', authMiddleware(['ADMIN']), async (req, res) => {
 
 module.exports = router;
 module.exports.requestCounterMiddleware = requestCounterMiddleware;
+// v12.44.859 (auditoría 2026-12-28, 10-bi): exportados para reuso — /api/v1/analytics en
+// apikeys.routes.js suma con los mismos ayudantes (una sola implementación del recorrido de bases)
+// y la prueba tests/hardening-bi-2026-12-30.test.js los cubre a nivel de unidad.
+module.exports.guestConns = guestConns;
+module.exports.queryAll = queryAll;
+module.exports.querySum = querySum;

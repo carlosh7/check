@@ -68,6 +68,8 @@ const logger = require("../utils/logger");
 const router = express.Router();
 // v12.44.848 (auditoría 2026-11-25, S11): control de acceso al evento en las rutas con :eventId
 const { requireEventAccess } = require('../middleware/event-access');
+// v12.44.859 (auditoría 2026-12-28, M8): csvField neutraliza fórmulas CSV y entrecomilla
+const { csvField } = require('../utils/csv-safe');
 
 function getEventGuestDb(eventId) {
     const event = db.prepare("SELECT has_own_db FROM events WHERE id = ?").get(eventId);
@@ -581,16 +583,19 @@ router.get('/:id/export-csv', authMiddleware(['ADMIN', 'PRODUCTOR', 'ORGANIZER']
         if (!raffle) return res.status(404).json({ error: 'Ruleta no encontrada' });
         const participants = db.prepare("SELECT name, email, phone, source, created_at FROM raffle_participants WHERE raffle_id = ? ORDER BY rowid ASC").all(raffle.id);
         const leads = db.prepare("SELECT lead_json, created_at FROM raffle_spins WHERE raffle_id = ? AND lead_json IS NOT NULL AND winner_name != '___visit___' ORDER BY created_at ASC").all(raffle.id);
-        const esc = function(v) { const s = v == null ? '' : String(v); return /[",;\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+        // BLOQUE RETIRADO (v12.44.859, M8): esc solo entrecomillaba y NO neutralizaba fórmulas
+        // (una celda que empieza por = + - @ se ejecuta en Excel/LibreOffice). En su lugar se usa
+        // csvField (src/utils/csv-safe.js), que neutraliza y entrecomilla. Original conservado:
+        // const esc = function(v) { const s = v == null ? '' : String(v); return /[",;\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
         // BOM UTF-8 para que Excel respete los acentos
         let csv = '\uFEFFtipo,nombre,email,telefono,fuente,fecha\n';
         participants.forEach(function(p) {
-            csv += 'participante,' + esc(p.name) + ',' + esc(p.email) + ',' + esc(p.phone) + ',' + esc(p.source) + ',' + esc(p.created_at) + '\n';
+            csv += 'participante,' + csvField(p.name) + ',' + csvField(p.email) + ',' + csvField(p.phone) + ',' + csvField(p.source) + ',' + csvField(p.created_at) + '\n';
         });
         leads.forEach(function(l) {
             let lead = {};
             try { lead = JSON.parse(l.lead_json); } catch (e) {}
-            csv += 'registro,' + esc(lead.name) + ',' + esc(lead.email) + ',' + esc(lead.phone) + ',lead,' + esc(l.created_at) + '\n';
+            csv += 'registro,' + csvField(lead.name) + ',' + csvField(lead.email) + ',' + csvField(lead.phone) + ',lead,' + csvField(l.created_at) + '\n';
         });
         const fname = (raffle.name || 'ruleta').replace(/\s+/g, '_').replace(/[^a-zA-Z0-9_-]/g, '');
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');

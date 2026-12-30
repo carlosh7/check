@@ -7,15 +7,44 @@ import { ApiServiceInstance } from './ApiService.js';
 import { AppStateManager } from '../core/State.js';
 import { ToastManager } from '../components/Toast.js';
 
+// v12.44.859 (auditoría 2026-12-28, M8): neutralización de fórmulas CSV. Una celda que empieza por
+// "=", "+", "-" o "@" (o tabulador/salto de línea tras espacios) se ejecuta como fórmula en Excel;
+// se neutraliza anteponiendo un apóstrofo y se entrecomilla si toca. Este servicio es módulo ES y
+// `public/js/modules/csv-safe.js` es un script clásico (sin `export`, lo usará app.js como
+// window.CsvSafe), así que NO se puede importar desde aquí: se duplica la MISMA lógica.
+// Fuentes de verdad (mantener sincronizadas):
+//   - public/js/modules/csv-safe.js  (navegador, script clásico → window.CsvSafe)
+//   - src/utils/csv-safe.js          (servidor, CommonJS → csvCell/csvField/csvRow)
+function csvField(value, separador) {
+    const sep = separador || ',';
+    // Un número de verdad (un importe negativo, p. ej.) no es una fórmula: tal cual, sin apóstrofo.
+    if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+    const text = (value === null || value === undefined) ? '' : String(value);
+    const safe = /^\s*[=+\-@\t\r\n]/.test(text) ? "'" + text : text;
+    return /["\r\n]/.test(safe) || safe.indexOf(sep) > -1 ? '"' + safe.replace(/"/g, '""') + '"' : safe;
+}
+
+// v12.44.859 (auditoría 2026-12-28, hallado en el ensayo de la Fase 4): la lista completa se guardaba aquí SIN
+// caducar. El panel deja pasar 30 s su propia copia y después vuelve a pedir ésta: un evento borrado desde el
+// panel reaparecía en la lista (fantasma hasta pulsar F5) y lo cambiado desde otro equipo no aparecía nunca.
+// El panel ya pide siempre al servidor (app.js, _loadEventsWithService); por si otro código usa esta copia,
+// ahora caduca a los 30 s, igual que la del panel.
+const TTL_LISTA_COMPLETA_MS = 30000;
+
 class EventService {
     constructor() {
         this.cache = new Map();
+        this._listaCargoEn = 0; // cuándo se trajo del servidor la lista completa
     }
     
     // Obtener todos los eventos
     async getAll(force = false) {
         try {
-            if (!force && this.cache.has('all')) {
+            // BLOQUE RETIRADO (v12.44.859, lista fantasma): la copia se devolvía sin mirar su edad.
+            // if (!force && this.cache.has('all')) {
+            //     return this.cache.get('all');
+            // }
+            if (!force && this.cache.has('all') && (Date.now() - this._listaCargoEn) < TTL_LISTA_COMPLETA_MS) {
                 return this.cache.get('all');
             }
             
@@ -24,13 +53,19 @@ class EventService {
             // fetchAPI devuelve array directamente o {success, events}
             const events = Array.isArray(response) ? response : (response.events || []);
             
-            if (events.length > 0) {
-                this.cache.set('all', events);
-                AppStateManager.set('events', events);
-                return events;
-            } else {
-                return [];
-            }
+            // BLOQUE RETIRADO (v12.44.859): una lista vacía no se guardaba, así que la copia vieja seguía dentro
+            // y podía devolverse como válida en la llamada siguiente. Ahora la lista vacía también se guarda.
+            // if (events.length > 0) {
+            //     this.cache.set('all', events);
+            //     AppStateManager.set('events', events);
+            //     return events;
+            // } else {
+            //     return [];
+            // }
+            this.cache.set('all', events);
+            this._listaCargoEn = Date.now();
+            AppStateManager.set('events', events);
+            return events;
         } catch (error) {
             console.error('[EVENTS] Error:', error);
             return [];
@@ -40,6 +75,7 @@ class EventService {
     // Limpiar cache
     clearCache() {
         this.cache.clear();
+        this._listaCargoEn = 0;
     }
     
     // Obtener evento por ID
@@ -216,14 +252,27 @@ class EventService {
             return;
         }
         
+        // BLOQUE RETIRADO (v12.44.859, M8): el armado casero `"${v}"` solo entrecomillaba y NO
+        // neutralizaba fórmulas (un nombre "=HYPERLINK(...)" se ejecutaba en Excel). Ahora cada
+        // celda pasa por csvField (lógica gemela de public/js/modules/csv-safe.js). Original:
+        // const csv = [
+        //     ['Nombre', 'Cliente', 'Fecha', 'Ubicación', 'Estado'].join(','),
+        //     ...events.map(e => [
+        //         `"${e.name || ''}"`,
+        //         `"${e.client || ''}"`,
+        //         `"${e.date || ''}"`,
+        //         `"${e.location || ''}"`,
+        //         `"${e.status || ''}"`
+        //     ].join(','))
+        // ].join('\n');
         const csv = [
             ['Nombre', 'Cliente', 'Fecha', 'Ubicación', 'Estado'].join(','),
             ...events.map(e => [
-                `"${e.name || ''}"`,
-                `"${e.client || ''}"`,
-                `"${e.date || ''}"`,
-                `"${e.location || ''}"`,
-                `"${e.status || ''}"`
+                csvField(e.name || ''),
+                csvField(e.client || ''),
+                csvField(e.date || ''),
+                csvField(e.location || ''),
+                csvField(e.status || '')
             ].join(','))
         ].join('\n');
         

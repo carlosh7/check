@@ -17,14 +17,32 @@ let reconnectTimer = null;
 // v12.44.846 (auditoría 2026-11-25, D1): evita que el apagado reprograme reconexiones
 let closing = false;
 const RECONNECT_INTERVAL = 30000; // 30 segundos
+// v12.44.859 (auditoría 2026-12-28): un solo aviso warn por EPISODIO de degradación (antes cada
+// intento de conexión/reconexión volvía a avisar: 8 mensajes para el mismo episodio). La bandera
+// se rearma al reconectar, así que una nueva caída vuelve a avisar una vez.
+let degradacionAvisada = false;
+
+function avisarDegradacion(mensaje) {
+    if (degradacionAvisada) return;
+    degradacionAvisada = true;
+    logger.warn('[Redis] ' + mensaje + ' — se degrada a NodeCache en memoria (la app sigue funcionando sin caché)');
+}
 
 async function initRedis() {
     if (redisClient && isConnected) return redisClient;
-    
-    const host = process.env.REDIS_HOST || 'localhost';
+
+    // v12.44.859: sin REDIS_HOST configurado NO se intenta conectar (antes caía a localhost:6379
+    // y el proceso quedaba pegado a un Redis que nadie pidió). Sin cliente, sin aviso, sin reconexión.
+    if (!String(process.env.REDIS_HOST || '').trim()) {
+        redisClient = null;
+        isConnected = false;
+        return null;
+    }
+
+    const host = process.env.REDIS_HOST;
     const port = process.env.REDIS_PORT || 6379;
     const password = process.env.REDIS_PASSWORD || '';
-    
+
     try {
         redisClient = createClient({
             url: `redis://${host}:${port}`,
@@ -32,41 +50,44 @@ async function initRedis() {
             socket: {
                 reconnectStrategy: (retries) => {
                     if (retries > 10) {
-                        console.warn('[Redis] Max reconnect attempts reached. Falling back to NodeCache.');
+                        avisarDegradacion('máximo de intentos de reconexión alcanzado; usando NodeCache');
                         return false; // Stop reconnecting
                     }
                     return Math.min(retries * 200, 5000); // Exponential backoff
                 }
             }
         });
-        
+
         redisClient.on('error', (err) => {
             if (isConnected) {
-                console.warn('[Redis] Connection lost:', err.message);
+                // Caída de una conexión que SÍ estaba activa: episodio nuevo, warn directo.
+                logger.warn('[Redis] Connection lost:', err.message);
+                degradacionAvisada = true;
             }
             isConnected = false;
             scheduleReconnect();
         });
-        
+
         redisClient.on('connect', () => {
             logger.info('[Redis] Connected');
             isConnected = true;
+            degradacionAvisada = false; // reconectó: un futuro fallo vuelve a avisar una vez
             if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
         });
-        
+
         redisClient.on('ready', () => {
             isConnected = true;
         });
-        
+
         redisClient.on('end', () => {
             isConnected = false;
             scheduleReconnect();
         });
-        
+
         await redisClient.connect();
         return redisClient;
     } catch (err) {
-        console.warn('[Redis] Connection failed:', err.message, '- Using NodeCache fallback');
+        avisarDegradacion('conexión fallida (' + err.message + '); usando NodeCache');
         redisClient = null;
         isConnected = false;
         scheduleReconnect();
@@ -77,10 +98,13 @@ async function initRedis() {
 function scheduleReconnect() {
     if (closing) return; // v12.44.846 (D1): cerrando, no reconectar
     if (reconnectTimer) return; // Ya hay un timer programado
+    // v12.44.859: .unref() — un reintento de fondo NO debe mantener el proceso vivo (era lo que
+    // dejaba colgado el cierre de Jest con Redis caído; en producción el servidor tiene otros
+    // handles vivos, así que el comportamiento no cambia).
     reconnectTimer = setTimeout(async () => {
         reconnectTimer = null;
         if (isConnected) return; // Ya reconectó
-        logger.info('[Redis] Attempting reconnect...');
+        logger.debug('[Redis] Attempting reconnect...'); // v12.44.859: rutinario, a debug
         try {
             // v12.44.852 (P6): destruir el cliente viejo antes de descartarlo (fuga de sockets)
             try { if (redisClient) redisClient.destroy(); } catch (_) {}
@@ -90,6 +114,7 @@ function scheduleReconnect() {
             // Silenciar - el handler de error reprogramará
         }
     }, RECONNECT_INTERVAL);
+    if (typeof reconnectTimer.unref === 'function') reconnectTimer.unref();
 }
 
 async function get(key) {
@@ -147,17 +172,25 @@ async function flush() {
 // v12.44.846 (auditoría 2026-11-25, D1): cierra la conexión al apagar. Antes el apagado llamaba a
 // flush() → FLUSHALL de TODA la instancia de Redis (compartida o no con otros servicios).
 async function close() {
-    if (!redisClient) return false;
+    // v12.44.859: cerrar el estado ANTES del early-return — con cliente nulo (p. ej. tras un
+    // fallo de conexión) el early-return dejaba el reconnectTimer de 30 s armado y el proceso
+    // de pruebas vivo otros 30 s (causa del «Jest did not exit» medido en esta fase).
     closing = true;
     isConnected = false;
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
-    try {
-        await redisClient.quit();
-        return true;
-    } catch (err) {
-        try { redisClient.destroy(); } catch (_) {}
-        return false;
-    }
+    if (!redisClient) return false;
+    // v12.44.859: un cliente que nunca llegó a conectar puede dejar quit() colgado para siempre
+    // (colgaba el cierre de pruebas). Carrera con tope de 1 s y destroy como seguro. El tope va
+    // con .unref(): si quit() termina antes, el timer no mantiene el proceso vivo.
+    const salida = redisClient.quit().catch(function() {});
+    const tope = new Promise(function(res) {
+        const t = setTimeout(res, 1000);
+        if (typeof t.unref === 'function') t.unref();
+    });
+    await Promise.race([salida, tope]);
+    try { redisClient.destroy(); } catch (_) {}
+    redisClient = null;
+    return true;
 }
 
 async function keys(pattern = '*') {

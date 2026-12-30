@@ -10,6 +10,8 @@
 require('dotenv').config();
 const request = require('supertest');
 const express = require('express');
+const fs = require('fs');
+const path = require('path');
 const { v4: uuidv4 } = require('uuid');
 const bcrypt = require('bcryptjs');
 const { db } = require('../database');
@@ -93,6 +95,10 @@ afterAll(function() {
     clean("DELETE FROM users WHERE id IN (?, ?)", qaProd.id, qaAdmin.id);
     // Cerrar las conexiones de bases de evento (la de evDb) para que Jest salga limpio
     try { require('../src/utils/database-manager').closeAllConnections(); } catch (e) {}
+    // v12.44.859 (Fase 4, suite autosuficiente): tras cerrar, borrar el ARCHIVO de la BD del evento
+    // (y sus -wal/-shm) — antes quedaba huérfano en <DATA_PATH>/events ensuciando otras pruebas.
+    const evFile = path.join(process.env.DATA_PATH ? path.resolve(process.env.DATA_PATH, 'events') : path.resolve(__dirname, '..', 'data', 'events'), evDb.id + '.db');
+    for (const f of [evFile, evFile + '-wal', evFile + '-shm']) { try { fs.rmSync(f, { force: true }); } catch (e) {} }
 });
 
 describe('A1 — undo/redo del evento se aplica en la base MAESTRA, campo a campo', () => {
@@ -247,7 +253,8 @@ describe('A1 — después de deshacer, la API entrega el valor deshecho (el deta
         // Sin este arranque la prueba pasaba siempre, incluso con el fallo presente.
         const cache = require('../src/utils/cache');
         const NodeCache = require('node-cache');
-        await cache.init(new NodeCache({ stdTTL: 300 }), { redis: false });
+        const cachetest = new NodeCache({ stdTTL: 300 });
+        await cache.init(cachetest, { redis: false });
         try {
             const put = await request(appApi).put('/api/events/' + ev).set(auth).send({ name: nombreOriginal + ' EDITADO' });
             if (put.status !== 200) throw new Error('renombrar respondió ' + put.status + ' ' + JSON.stringify(put.body));
@@ -264,6 +271,9 @@ describe('A1 — después de deshacer, la API entrega el valor deshecho (el deta
             if (redo.status !== 200) throw new Error('rehacer respondió ' + redo.status + ' ' + JSON.stringify(redo.body));
             expect((await request(appApi).get('/api/events/' + ev).set(auth)).body.name).toBe(nombreOriginal + ' EDITADO');
         } finally {
+            // v12.44.859 (auditoría 2026-12-28): cerrar la instancia ANTES de soltarla — el temporizador
+            // interno de NodeCache (600 s) mantenía el proceso de Jest vivo («Jest did not exit»).
+            try { cachetest.close(); } catch (e) {}
             await cache.init(null, { redis: false }); // se apaga la caché para el resto de la suite
         }
     });

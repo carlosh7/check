@@ -1,6 +1,11 @@
 /**
  * Registro Page Styles
  * Estilos para página de registro público
+ *
+ * v12.44.859 (auditoría 2026-12-28, Fase 4 / ítem 4): los acentos de marca (botón, nombre del
+ * evento, contador, casillas) consumen --brand-primary / --brand-primary-rgb, que el script de
+ * la página fija SOLO si el evento tiene marca definida; el respaldo de cada var() es el valor
+ * fijo de siempre, así que sin marca la página se ve idéntica a como siempre fue.
  */
 
 .registro-body {
@@ -12,7 +17,7 @@
 }
 
 .registro-bg-pattern {
-    background-image: radial-gradient(circle at 50% 50%, rgba(124, 58, 237, 0.1) 0%, transparent 50%);
+    background-image: radial-gradient(circle at 50% 50%, rgba(var(--brand-primary-rgb, 124, 58, 237), 0.1) 0%, transparent 50%);
 }
 
 .registro-loading {
@@ -29,7 +34,7 @@
 .registro-loading-icon {
     width: 64px;
     height: 64px;
-    background: rgba(124, 58, 237, 0.2);
+    background: rgba(var(--brand-primary-rgb, 124, 58, 237), 0.2);
     border-radius: 50%;
     display: flex;
     align-items: center;
@@ -39,7 +44,7 @@
 }
 
 .registro-loading-icon .material-symbols-outlined {
-    color: #7c3aed;
+    color: var(--brand-primary, #7c3aed);
     font-size: 32px;
 }
 
@@ -71,7 +76,7 @@
 }
 
 .registro-header {
-    background: linear-gradient(to bottom right, rgba(124, 58, 237, 0.2), rgba(2, 6, 23, 0.5));
+    background: linear-gradient(to bottom right, rgba(var(--brand-primary-rgb, 124, 58, 237), 0.2), rgba(2, 6, 23, 0.5));
     padding: 32px;
     text-align: center;
     border-bottom: 1px solid rgba(255, 255, 255, 0.05);
@@ -88,7 +93,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 10px 40px rgba(124, 58, 237, 0.1);
+    box-shadow: 0 10px 40px rgba(var(--brand-primary-rgb, 124, 58, 237), 0.1);
 }
 
 .registro-logo img {
@@ -107,7 +112,7 @@
 .registro-event-name {
     font-size: 18px;
     font-weight: 800;
-    color: #7c3aed;
+    color: var(--brand-primary, #7c3aed);
     margin-bottom: 4px;
 }
 
@@ -141,7 +146,7 @@
     font-size: 32px;
     font-weight: 800;
     font-family: monospace;
-    color: #7c3aed;
+    color: var(--brand-primary, #7c3aed);
 }
 
 .registro-countdown-label {
@@ -212,7 +217,7 @@
 .registro-radio-label input {
     width: 16px;
     height: 16px;
-    accent-color: #7c3aed;
+    accent-color: var(--brand-primary, #7c3aed);
 }
 
 .registro-radio-label span {
@@ -251,7 +256,7 @@
     width: 20px;
     height: 20px;
     margin-top: 2px;
-    accent-color: #7c3aed;
+    accent-color: var(--brand-primary, #7c3aed);
 }
 
 .registro-policy-text-small {
@@ -262,12 +267,12 @@
 .registro-submit {
     width: 100%;
     padding: 16px;
-    background: #7c3aed;
+    background: var(--brand-primary, #7c3aed);
     color: white;
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.1em;
-    box-shadow: 0 20px 40px rgba(124, 58, 237, 0.2);
+    box-shadow: 0 20px 40px rgba(var(--brand-primary-rgb, 124, 58, 237), 0.2);
     transition: transform 0.2s;
 }
 
@@ -339,9 +344,58 @@
 
 .registro-back-btn {
     padding: 12px 32px;
-    background: #7c3aed;
+    background: var(--brand-primary, #7c3aed);
     color: white;
     border-radius: 12px;
     font-weight: 600;
     display: inline-block;
+}
+
+/* ─── v12.44.859 (Fase 4, ítem 4): bloques de MARCA del organizador ───
+   Contenedores #brand-header / #brand-footer de registro.html. El script solo les quita
+   hidden si SafeHtml produjo contenido; por eso el selector :empty también los oculta. */
+.registro-brand-block {
+    color: #cbd5e1;
+    font-size: 14px;
+    line-height: 1.6;
+    text-align: center;
+    overflow-wrap: break-word;
+}
+
+.registro-brand-header {
+    padding: 20px 32px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.registro-brand-footer {
+    padding: 20px 32px;
+    border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.registro-brand-header:empty,
+.registro-brand-footer:empty { display: none; }
+
+.registro-brand-block h1,
+.registro-brand-block h2,
+.registro-brand-block h3,
+.registro-brand-block h4,
+.registro-brand-block h5,
+.registro-brand-block h6,
+.registro-brand-block p,
+.registro-brand-block ul,
+.registro-brand-block ol,
+.registro-brand-block blockquote { margin: 8px 0; }
+
+.registro-brand-block ul,
+.registro-brand-block ol { padding-left: 20px; text-align: left; }
+
+.registro-brand-block a {
+    color: var(--brand-primary, #7c3aed);
+    text-decoration: underline;
+}
+
+.registro-brand-block img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 8px;
 }

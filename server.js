@@ -311,11 +311,13 @@ app.use(helmet({
             // /vendor (auto-alojados). Y con A27 también leaflet, quill, html2canvas, html5-qrcode y los
             // generadores de códigos QR de las páginas públicas: cdn.jsdelivr.net sale de scriptSrc y
             // styleSrc porque ya no queda nada que cargar de allí (tests/hardening-qr-2026-12-29.test.js
-            // lo vigila). Solo quedan las fuentes de Google (fonts.googleapis.com / fonts.gstatic.com),
-            // pendientes de auto-alojar. No se ofrece lo que no se usa.
+            // lo vigila). v12.44.859 (Fase 4): las fuentes de Google también se retiraron — Inter,
+            // Plus Jakarta Sans, Manrope y Material Symbols se sirven de public/vendor/fonts
+            // (hojas /css/fonts.css y /css/fonts-app.css). styleSrc y fontSrc quedan solo con
+            // el propio servidor: la aplicación ya no carga nada de fuera. No se ofrece lo que no se usa.
             scriptSrc: ["'self'"],
-            styleSrc: ["'self'", "https://fonts.googleapis.com"],
-            fontSrc: ["'self'", "https://fonts.gstatic.com"],
+            styleSrc: ["'self'"],
+            fontSrc: ["'self'"],
             imgSrc: ["'self'", "data:", "https:", "blob:"],
             connectSrc: ["'self'", "wss:", "https:"],
             mediaSrc: ["'self'", "https:"],
@@ -381,8 +383,19 @@ const { limiters } = require('./src/middleware/rate-limiter'); // v12.44.849 (au
 app.set('trust proxy', 1);
 
 app.use('/api/', limiters.general);
-app.use('/api/login', limiters.auth);
-app.use('/api/signup', limiters.auth);
+// v12.44.859 (auditoría 2026-12-28, B5): el acceso lleva DOS topes por dirección: el general
+// `auth` (50/15 min) y el nuevo `login` (10/min, antes el tope fino era de 5/min y bloqueaba
+// a la sexta persona de una misma red). La fuerza bruta por CUENTA no se duplica aquí: la
+// corta el bloqueo de auth.routes.js (8 fallos/15 min por cuenta, reiniciado al acertar).
+app.use('/api/login', limiters.auth, limiters.login);
+// B5: el estado del registro es una consulta pública de solo lectura (la pide la pantalla de
+// acceso de todo el mundo): tope propio y holgado. OJO: el montaje por prefijo de '/api/signup'
+// coincidía TAMBIÉN con '/api/signup/status', así que montar el holgado antes no bastaba — el
+// `auth` de 50/15 seguía contando las consultas de estado. Se retira el montaje entero: el
+// POST /api/signup ya lleva sus topes estrictos dentro del router (authLimiter 5/min por
+// dirección + signupRateLimiter 10/h), así que la protección no se debilita, se afina.
+// BLOQUE RETIRADO (v12.44.859, B5): app.use('/api/signup', limiters.auth);
+app.use('/api/signup/status', limiters.signupStatus);
 app.use('/api/setup', limiters.auth);
 app.use('/api/password-reset', limiters.auth);
 // v12.44.846 (auditoría 2026-11-25, S10b): la ruta real es /api/password-reset-request.
@@ -423,12 +436,17 @@ app.use(securityHeaders); // Headers de seguridad
 app.use(csrfMiddleware); // Protección CSRF para state-changing requests
 
 // --- ANTI-CACHÉ SOLO PARA INDEX.HTML (siempre debe ser fresco) ---
-app.get('/', (req, res, next) => {
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, private');
-    res.setHeader('Pragma', 'no-cache');
-    res.setHeader('Expires', '0');
-    next();
-});
+// BLOQUE RETIRADO (v12.44.859, B4): era el primero de TRES registros de '/' (este, el de
+// src/routes/index.js que responde y el del fallback de más abajo). Sus cabeceras quedaban
+// sobrescritas por el siguiente registro, así que la respuesta real nunca llevó el «private».
+// El registro ÚNICO de '/' vive en src/routes/index.js y fija exactamente las cabeceras que
+// se servían de verdad: Cache-Control: no-store, no-cache, must-revalidate, proxy-revalidate.
+// app.get('/', (req, res, next) => {
+//     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, private');
+//     res.setHeader('Pragma', 'no-cache');
+//     res.setHeader('Expires', '0');
+//     next();
+// });
 
 // --- STATIC FILES CON CACHE (versionados con ?v=X.Y.Z) ---
 // CSS y JS tienen query string de versión, cacheamos pero permitimos revalidación
@@ -462,21 +480,28 @@ app.use('/vendor', express.static(path.join(__dirname, 'public/vendor'), {
 }));
 
 // Archivos subidos (logos, etc.)
+// BLOQUE RETIRADO (v12.44.859, B4): /uploads se montaba aquí 3 veces (y una cuarta vez en
+// src/routes/index.js, la única con protección de recorrido de rutas delante). Cada montaje
+// repetía la misma raíz y el que decidía era el PRIMERO, así que las opciones endurecidas y
+// el preventPathTraversal del último casi nunca llegaban a actuar. Ahora hay UN SOLO montaje
+// en src/routes/index.js, con la protección delante y las mismas raíces en el mismo orden
+// (uploads del repo → uploads de DATA_PATH → photos de DATA_PATH), para que la respuesta sea
+// idéntica a la de antes: mismo tipo MIME, caché de un día, sin listados y sin '..'.
 // v12.44.846 (auditoría 2026-11-25, H5): este montaje se registraba ANTES del de src/routes/index.js
 // y anulaba sus opciones endurecidas (index: false, dotfiles: 'deny'). Ahora usa las mismas.
-app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
-    dotfiles: 'deny',
-    index: false,
-    maxAge: '1d'
-}));
+// app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
+//     dotfiles: 'deny',
+//     index: false,
+//     maxAge: '1d'
+// }));
 // // v12.44.847 (auditoría 2026-11-25, I4): los archivos subidos viven en el volumen de datos: logos en DATA_PATH/uploads y fotos del
 // álbum en DATA_PATH/photos. Antes las fotos se guardaban ahí pero se servían desde <repo>/uploads
 // (404 en Docker) y los logos se guardaban fuera del volumen.
-if (process.env.DATA_PATH) {
-    const uploadsStatic = { dotfiles: 'deny', index: false, maxAge: '1d' };
-    app.use('/uploads', express.static(path.join(process.env.DATA_PATH, 'uploads'), uploadsStatic));
-    app.use('/uploads/photos', express.static(path.join(process.env.DATA_PATH, 'photos'), uploadsStatic));
-}
+// if (process.env.DATA_PATH) {
+//     const uploadsStatic = { dotfiles: 'deny', index: false, maxAge: '1d' };
+//     app.use('/uploads', express.static(path.join(process.env.DATA_PATH, 'uploads'), uploadsStatic));
+//     app.use('/uploads/photos', express.static(path.join(process.env.DATA_PATH, 'photos'), uploadsStatic));
+// }
 
 // Archivos estáticos raíz — WHITELIST EXPLÍCITA (P0-2 auditoría 2026-08)
 // NUNCA servir el directorio raíz del proyecto: expone server.js, package.json,
@@ -544,12 +569,19 @@ registerRoutes(app);
 
 // --- SPA FALLBACK ---
 app.use((req, res, next) => {
+    // B3 (v12.44.859): ninguna página real lleva '..' (los navegadores lo normalizan antes de
+    // enviar). Antes el fallback respondía index.html con 200 a rutas como /mi-evento/../.env:
+    // sin fuga de archivos (el path nunca se abre), pero con un 200 mentiroso. Cae al 404 limpio.
+    if (req.path.includes('..')) return next();
     // Rutas para archivos HTML en nueva estructura
     if (req.path === '/registro.html') return res.sendFile(path.join(__dirname, 'public/html/pages/registro.html'));
     if (req.path === '/survey.html') return res.sendFile(path.join(__dirname, 'public/html/pages/survey.html'));
     if (req.path === '/wheel.html') return res.sendFile(path.join(__dirname, 'public/html/pages/wheel.html'));
     if (req.path === '/ticket.html') return res.sendFile(path.join(__dirname, 'public/html/pages/ticket.html'));
-    if (req.path === '/toolbar_v16.html') return res.sendFile(path.join(__dirname, 'public/html/pages/toolbar_v16.html'));
+    // BLOQUE RETIRADO (v12.44.859, B2): la página toolbar_v16.html era un residuo sin uso
+    // (ya no existe en el disco) y esta línea mandaba la URL al manejador de errores en vez
+    // del 404 limpio. Ahora cae al final del fallback y responde «Recurso no encontrado».
+    // if (req.path === '/toolbar_v16.html') return res.sendFile(path.join(__dirname, 'public/html/pages/toolbar_v16.html'));
     if (req.path === '/app-shell.html') return res.sendFile(path.join(__dirname, 'public/html/app-shell.html'));
     // L-3.2 (v12.44.818): documentos legales públicos del operador (plantillas — completar
     // datos del responsable y validar con abogado; ver docs/LEGAL/)
@@ -558,7 +590,10 @@ app.use((req, res, next) => {
     if (req.path === '/legal/cookies') return res.sendFile(path.join(__dirname, 'public/html/pages/legal-cookies.html'));
     
     // Ruta raíz (login) cargando desde raíz del proyecto
-    if (req.path === '/' || req.path === '/index.html') {
+    // BLOQUE RETIRADO (v12.44.859, B4): la mitad de '/' de esta condición era inalcanzable (el
+    // registro único de '/' en src/routes/index.js responde antes) y se retiró; queda /index.html,
+    // que sí llega aquí y conserva su Cache-Control: no-cache de siempre.
+    if (req.path === '/index.html') {
         // v12.44.824: el HTML SIEMPRE se revalida (sin caché heurística) — así cada
         // deploy con ?v=NUEVO se ve de inmediato en todos los navegadores
         res.set('Cache-Control', 'no-cache');
@@ -566,9 +601,13 @@ app.use((req, res, next) => {
     }
     
     // Solo servir login.html para rutas que no son API/social y que aceptan HTML
+    // B2 (v12.44.859): las rutas con '.' son ARCHIVOS, no páginas del SPA — si llegan hasta aquí
+    // es que ningún montaje estático las sirvió, o sea que no existen: 404 limpio (el mismo
+    // guardia que ya aplicaba el catch-all de src/routes/index.js). Antes de jubilar la línea de
+    // toolbar_v16.html esta rama respondía el index a ese archivo retirado.
     if (!req.path.startsWith('/api') && !req.path.startsWith('/socket.io') && !req.path.startsWith('/uploads')) {
         const accept = req.headers.accept || '';
-        if (accept.includes('text/html')) {
+        if (accept.includes('text/html') && !req.path.includes('.')) {
             return res.sendFile(path.join(__dirname, 'index.html'));
         }
     }

@@ -6,14 +6,18 @@
 const logger = require('../utils/logger');
 const express = require('express');
 const multer = require('multer');
-let imageUploadMiddleware;
-try {
-    const imgOpt = require('../middleware/imageOptimizer');
-    imageUploadMiddleware = imgOpt.imageUploadMiddleware;
-} catch (e) {
-    logger.warn('⚠️ Optimización de imágenes no disponible (sharp no instalado)');
-    imageUploadMiddleware = (req, res, next) => next();
-}
+const fs = require('fs');
+// BLOQUE RETIRADO (v12.44.859, B6): este import alimentaba al «optimizador» de más abajo,
+// que solo volvía a llamar al middleware de subida (no optimizaba nada). El optimizador real
+// vive ahora en src/routes/album.routes.js y optimizeUploadedImage (más abajo) delega en él.
+// let imageUploadMiddleware;
+// try {
+//     const imgOpt = require('../middleware/imageOptimizer');
+//     imageUploadMiddleware = imgOpt.imageUploadMiddleware;
+// } catch (e) {
+//     logger.warn('⚠️ Optimización de imágenes no disponible (sharp no instalado)');
+//     imageUploadMiddleware = (req, res, next) => next();
+// }
 const authRoutes = require('./auth.routes');
 const setupRoutes = require('./setup.routes'); // Wizard de primer arranque (v12.44.802)
 const usersRoutes = require('./users.routes');
@@ -64,6 +68,8 @@ const certificatesRoutes = require('./certificates.routes');
 const networkingRoutes = require('./networking.routes');
 const albumRoutes = require('./album.routes');
 const landingRoutes = require('./landing.routes');
+// v12.44.859 (auditoría 2026-12-28, Fase 4): marca del evento para su registro público (rutas públicas)
+const brandRoutes = require('./brand.routes');
 const pluginsRoutes = require('./plugins.routes');
 
 // Configuración segura de multer (memoryStorage para import/export)
@@ -93,16 +99,15 @@ const upload = multer({
 
 // Middleware para optimizar imágenes automáticamente
 
-// eslint-disable-next-line no-unused-vars -- se conserva a propósito (regla no-borrar): middleware preparado para optimizar imágenes; sin montar aún
+// v12.44.859 (auditoría 2026-12-28, B6): la implementación anterior solo volvía a llamar al
+// middleware de subida (imageUploadMiddleware), o sea: no optimizaba nada. La optimización
+// real (rotar por EXIF, retirar metadatos, 1920 px de lado mayor, recompresión, 400 en
+// no-imágenes y en fotos de más de 50 megapíxeles) vive en src/routes/album.routes.js —
+// donde están las fotos del álbum y su multer de disco — porque este archivo ya requiere
+// ese módulo (líneas de arriba) y hacerlo al revés sería una carga circular. Este middleware
+// conserva el nombre y delega; sirve también para cualquier montaje futuro con memoria.
 function optimizeUploadedImage(req, res, next) {
-    if (!req.file) return next();
-    
-    // Solo optimizar imágenes (no PDFs, Excels, etc.)
-    const imageTypes = ['image/jpeg', 'image/png', 'image/webp'];
-    if (!imageTypes.includes(req.file.mimetype)) return next();
-    
-    // Aplicar optimización
-    imageUploadMiddleware(req, res, next);
+    return albumRoutes.optimizeUploadedImage(req, res, next);
 }
 
 // Middleware de protección path traversal
@@ -121,30 +126,69 @@ function registerRoutes(app, rootDir) {
     rootDir = rootDir || __dirname + '/../..';
     
     // SPA Routes (index.html, registro.html)
+    // B4 (v12.44.859): registro ÚNICO de '/'. Antes había tres (las cabeceras anti-caché de
+    // server.js, este que responde y el fallback de server.js) y el que decidía era el último
+    // en tocar la respuesta. Estas son exactamente las cabeceras que salían de verdad.
     app.get('/', (req, res) => {
         res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
         res.setHeader('Pragma', 'no-cache');
         res.setHeader('Expires', '0');
         res.sendFile(path.join(rootDir, 'index.html'));
     });
-    
+
     app.get('/calendar', (req, res) => {
         res.sendFile(path.join(rootDir, 'public/html/pages/calendar.html'));
     });
-    
-    app.get('/:eventName/registro', (req, res) => {
-        res.sendFile(path.join(rootDir, 'registro.html'));
+
+    // B3 (v12.44.859): este alias apuntaba a rootDir/registro.html, que no existe — el archivo
+    // real vive en public/html/pages/registro.html y la ruta respondía 404 (mejor dicho: el
+    // error de sendFile). Se prueban las carpetas candidatas por compatibilidad hacia atrás,
+    // IGUAL que hacen los alias hermanos (/:slug/kiosko, /:slug/portal, …), que ya apuntan a
+    // public/html/pages/. Seguridad: los candidatos son RUTAS FIJAS del repositorio — el
+    // parámetro :eventName NUNCA entra en el path del archivo, así que no hay agujero posible.
+    const registroCandidates = [
+        'public/html/pages/registro.html', // ubicación actual (la misma del resto de páginas)
+        'public/registro.html',            // compatibilidad: disposición antigua
+        'registro.html'                    // compatibilidad: raíz del proyecto (nunca ha existido, se deja de última)
+    ];
+    const registroFile = registroCandidates
+        .map((rel) => path.join(rootDir, rel))
+        .find((absoluto) => { try { return fs.existsSync(absoluto) && fs.statSync(absoluto).isFile(); } catch (e) { return false; } });
+    app.get('/:eventName/registro', (req, res, next) => {
+        if (!registroFile) return next();
+        res.sendFile(registroFile);
     });
-    
-    // Static files - CON protección path traversal
-    app.use('/uploads', 
+
+    // B4 (v12.44.859): montaje ÚNICO de /uploads. Antes se registraba aquí Y hasta tres veces
+    // más en server.js; cada registro repetía la misma raíz y el que decidía era el primero,
+    // así que la protección de recorrido de rutas de este sitio casi nunca llegaba a actuar.
+    // Se conservan las MISMAS raíces en el MISMO orden de siempre (primero uploads del repo,
+    // luego el volumen de datos: logos en DATA_PATH/uploads) y las mismas opciones endurecidas,
+    // para que la respuesta no cambie: mismo tipo MIME, caché de un día, sin listado de
+    // directorios y sin '.'.
+    const uploadsOptions = {
+        dotfiles: 'deny', // Denegar archivos que empiezan con .
+        index: false, // No servir index.html de directorios
+        maxAge: '1d'
+    };
+    const uploadsRoots = [path.join(rootDir, 'uploads')];
+    if (process.env.DATA_PATH) uploadsRoots.push(path.join(process.env.DATA_PATH, 'uploads'));
+    app.use('/uploads',
         preventPathTraversal,
-        express.static(path.join(rootDir, 'uploads'), {
-            dotfiles: 'deny', // Denegar archivos que empiezan con .
-            index: false, // No servir index.html de directorios
-            maxAge: '1d'
-        })
+        ...uploadsRoots.map((raiz) => express.static(raiz, uploadsOptions))
     );
+    // v12.44.859 (Fase 4, corrección de la unificación): las fotos del ÁLBUM viven en
+    // DATA_PATH/photos y la API del álbum las entrega con la dirección /uploads/photos/<archivo>
+    // (src/routes/album.routes.js, p.url). Antes de unificar, su carpeta se montaba JUSTO bajo
+    // /uploads/photos; al colgarla de /uploads/ sin ese tramo la dirección buscaba
+    // <datos>/photos/photos/<archivo> y todas las fotos del álbum daban 404. Se conserva el
+    // montaje con su prefijo, y solo con él: la carpeta de fotos no cuelga de /uploads/ sin más.
+    if (process.env.DATA_PATH) {
+        app.use('/uploads/photos',
+            preventPathTraversal,
+            express.static(path.join(process.env.DATA_PATH, 'photos'), uploadsOptions)
+        );
+    }
     
     // Auth (login, signup, password reset)
     app.use('/api', authRoutes);
@@ -281,6 +325,7 @@ app.use('/api/compliance', complianceRoutes);
     app.use('/api/networking', networkingRoutes);
     app.use('/api/album', albumRoutes);
     app.use('/api/landing', landingRoutes);
+    app.use('/api/brand', brandRoutes);
 
     googleRoutes.startSyncWorker();
 
@@ -361,4 +406,11 @@ app.use('/api/compliance', complianceRoutes);
     logger.info('✓ Rutas registradas (modulares)');
 }
 
-module.exports = { registerRoutes };
+// v12.44.859 (B6): el optimizador y sus constantes se exportan para pruebas y montajes futuros;
+// las constantes viven en album.routes.js (donde está la implementación real).
+module.exports = {
+    registerRoutes,
+    optimizeUploadedImage,
+    MAX_ALBUM_PHOTO_SIDE: albumRoutes.MAX_ALBUM_PHOTO_SIDE,
+    MAX_ALBUM_PHOTO_PIXELS: albumRoutes.MAX_ALBUM_PHOTO_PIXELS
+};

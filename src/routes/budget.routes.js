@@ -6,6 +6,8 @@ const express = require('express');
 const { v4: uuidv4 } = require('uuid');
 const { db } = require('../../database');
 const { authMiddleware } = require('../middleware/auth');
+// v12.44.859 (auditoría 2026-12-28, M8): csvField neutraliza fórmulas CSV y entrecomilla
+const { csvField } = require('../utils/csv-safe');
 
 const router = express.Router();
 // v12.44.848 (auditoría 2026-11-25, S11): control de acceso al evento en las rutas con :eventId
@@ -102,13 +104,24 @@ router.get('/events/:eventId/budget/export', authMiddleware(['ADMIN', 'PRODUCTOR
         const total = items.reduce(function(sum, i) { return sum + (parseFloat(i.amount) || 0); }, 0);
         
         // CSV format
+        // BLOQUE RETIRADO (v12.44.859, M8): el entrecomillado casero `"…"` con `""` interno NO
+        // neutralizaba fórmulas (un concepto o nota que empieza por "= + - @" se ejecutaba en
+        // Excel). Cada celda pasa por csvField (src/utils/csv-safe.js). Original conservado:
+        // let csv = 'Concept,Amount,Category,Notes,Created\n';
+        // items.forEach(function(i) {
+        //     csv += '"' + (i.concept || '').replace(/"/g, '""') + '",' +
+        //            (parseFloat(i.amount) || 0) + ',' +
+        //            '"' + (i.category || 'general') + '",' +
+        //            '"' + (i.notes || '').replace(/"/g, '""') + '",' +
+        //            '"' + (i.created_at || '') + '"\n';
+        // });
         let csv = 'Concept,Amount,Category,Notes,Created\n';
         items.forEach(function(i) {
-            csv += '"' + (i.concept || '').replace(/"/g, '""') + '",' +
-                   (parseFloat(i.amount) || 0) + ',' +
-                   '"' + (i.category || 'general') + '",' +
-                   '"' + (i.notes || '').replace(/"/g, '""') + '",' +
-                   '"' + (i.created_at || '') + '"\n';
+            csv += csvField(i.concept || '') + ',' +
+                   csvField(parseFloat(i.amount) || 0) + ',' +
+                   csvField(i.category || 'general') + ',' +
+                   csvField(i.notes || '') + ',' +
+                   csvField(i.created_at || '') + '\n';
         });
         csv += '\nTOTAL,' + total + ',,,""\n';
         

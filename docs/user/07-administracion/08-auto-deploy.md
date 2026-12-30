@@ -42,3 +42,31 @@ construyó (que Portainer redeploye el stack al llegar un push de GitHub) perten
 la receta Portainer retirada. Hoy el despliegue oficial es `scripts/qa/deploy.sh` y el
 endpoint queda desacoplado de ese flujo; si algún día se quiere automatizar el aviso,
 se apoyará en la receta única, no en las plantillas retiradas.
+
+### Estado: DESACTIVADO por defecto (v12.44.859)
+
+El webhook **no hace nada si no se configura**: mientras `DEPLOY_WEBHOOK_SECRET` no
+esté definida en el entorno o el `.env`, toda petición a `POST /api/deploy/webhook`
+recibe un **503** con el mensaje «Webhook de despliegue desactivado en este servidor»
+y no se despliega nada. (Antes de v12.44.859 respondía 401 «Invalid signature», que
+confundía: parecía que el secreto de quien llamaba estaba mal, cuando en realidad el
+webhook ni siquiera estaba activado en el servidor.)
+
+**Qué hace cuando está activado:** recibe el aviso de un push de GitHub firmado con
+HMAC-SHA256, comprueba la firma y, si el push es a la rama principal, dispara el
+redeploy (URL de Portainer o script de host, según qué variable esté configurada) y
+lo deja anotado en `deploy_logs`. Sin el aviso, nada de esto ocurre.
+
+**Cómo se activa** (solo si algún día se quiere usar):
+
+1. Definir `DEPLOY_WEBHOOK_SECRET` como variable del `.env` (genera una clave larga y
+   aleatoria de 32+ caracteres; el mismo secreto se configura en GitHub como "Webhook
+   secret" del repositorio — el valor no se comparte en documentos ni mensajes).
+2. Definir además `PORTAINER_WEBHOOK_URL` (redeploy por Portainer) o
+   `DEPLOY_SCRIPT_PATH` (redeploy por script del host).
+3. Reiniciar el contenedor: el arranque muestra `✅ DEPLOY_WEBHOOK_SECRET viene del
+   entorno` / `ya está en .env` / `auto-generado en .env`.
+
+Mientras no se configure, el arranque lo dice en claro:
+`ℹ️ DEPLOY_WEBHOOK_SECRET no definida: el webhook de despliegue queda DESACTIVADO…`.
+Eso es el estado normal esperado, no un fallo.

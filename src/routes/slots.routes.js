@@ -54,6 +54,8 @@ const { requireEventAccess } = require('../middleware/event-access');
 const { hasEventAccess } = require('../utils/helpers');
 const { verifyToken } = require('../security/jwt');
 const crypto = require('crypto');
+// v12.44.859 (auditoría 2026-12-28, M8): csvField neutraliza fórmulas CSV y entrecomilla
+const { csvField } = require('../utils/csv-safe');
 
 // ── helpers ──
 
@@ -333,11 +335,14 @@ router.get('/:id/export-csv', authMiddleware(['ADMIN', 'PRODUCTOR', 'ORGANIZER']
         const s = getSlot(req.params.id);
         if (!s) return res.status(404).json({ error: 'Tragamonedas no encontrada' });
         const plays = db.prepare("SELECT email, name, apellido, phone, symbols_json, prize_label, prize_type, prize_value, created_at FROM slot_plays WHERE slot_id = ? ORDER BY created_at ASC").all(s.id);
-        const esc = function(v) { const sv = v == null ? '' : String(v); return /[",;\n]/.test(sv) ? '"' + sv.replace(/"/g, '""') + '"' : sv; };
+        // BLOQUE RETIRADO (v12.44.859, M8): esc solo entrecomillaba y NO neutralizaba fórmulas
+        // (= + - @ al inicio de la celda se ejecutan en Excel). Se usa csvField
+        // (src/utils/csv-safe.js), que neutraliza y entrecomilla. Original conservado:
+        // const esc = function(v) { const sv = v == null ? '' : String(v); return /[",;\n]/.test(sv) ? '"' + sv.replace(/"/g, '""') + '"' : sv; };
         const combo = function(str) { const a = parseJsonSafe(str, []); return Array.isArray(a) ? a.join(' ') : ''; };
         let csv = '\uFEFFemail,nombre,apellido,telefono,combinacion,premio,tipo,valor,fecha\n';
         plays.forEach(function(p) {
-            csv += esc(p.email) + ',' + esc(p.name) + ',' + esc(p.apellido) + ',' + esc(p.phone) + ',' + esc(combo(p.symbols_json)) + ',' + esc(p.prize_label) + ',' + esc(p.prize_type) + ',' + esc(p.prize_value) + ',' + esc(p.created_at) + '\n';
+            csv += csvField(p.email) + ',' + csvField(p.name) + ',' + csvField(p.apellido) + ',' + csvField(p.phone) + ',' + csvField(combo(p.symbols_json)) + ',' + csvField(p.prize_label) + ',' + csvField(p.prize_type) + ',' + csvField(p.prize_value) + ',' + csvField(p.created_at) + '\n';
         });
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
         res.setHeader('Content-Disposition', 'attachment; filename=tragamonedas_leads.csv');

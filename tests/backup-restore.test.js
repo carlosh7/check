@@ -6,13 +6,20 @@
  * quedó CIFRADO en disco, y verifica su restauración (descifrado + gunzip + apertura
  * como BD SQLite válida con las tablas críticas) vía verifyBackupRestorable().
  *
- * Requiere que process.env.DATA_PATH y ENCRYPTION_KEY estén definidos ANTES de los
- * requires (el módulo backup resuelve el directorio al cargar).
+ * v12.44.859 (Fase 4, suite autosuficiente): este archivo crea SIEMPRE su propia carpeta de datos
+ * temporal (mkdtempSync) y la fija en process.env.DATA_PATH ANTES de los requires — el módulo
+ * backup resuelve BACKUP_DIR al cargar (no en cada llamada) y database.js la BD maestra igual.
+ * Antes solo se temporalizaba si DATA_PATH no venía definida y los contadores exactos
+ * (created.events.count = 1, r.tables.guests = 1) contaban restos que otras pruebas dejaban.
  */
-process.env.DATA_PATH = process.env.DATA_PATH || require('path').join(require('os').tmpdir(), 'check-test-backups-' + Date.now());
-process.env.ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || 'clave-de-test-backup-restore-2026';
-
 const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const prevDataPath = process.env.DATA_PATH;
+const prevEncryptionKey = process.env.ENCRYPTION_KEY;
+const qaDataRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'check-backup-restore-'));
+process.env.DATA_PATH = qaDataRoot;
+process.env.ENCRYPTION_KEY = prevEncryptionKey || 'clave-de-test-backup-restore-2026';
 
 const backup = require('../src/utils/backup');
 const encryption = require('../src/security/encryption');
@@ -174,4 +181,13 @@ describe('verifyBackupRestorable entiende los tres tipos de respaldo (v12.44.847
         expect(r.ok).toBe(true);
         expect(typeof r.tables.users).toBe('number');
     });
+});
+
+// v12.44.859: al terminar, borrar la carpeta temporal propia y devolver el entorno a como estaba.
+// Jest reutiliza workers: sin restaurar, el siguiente archivo del mismo worker heredaría una
+// DATA_PATH que aquí acabamos de borrar.
+afterAll(() => {
+    try { fs.rmSync(qaDataRoot, { recursive: true, force: true }); } catch (e) {}
+    if (prevDataPath === undefined) delete process.env.DATA_PATH; else process.env.DATA_PATH = prevDataPath;
+    if (prevEncryptionKey === undefined) delete process.env.ENCRYPTION_KEY; else process.env.ENCRYPTION_KEY = prevEncryptionKey;
 });

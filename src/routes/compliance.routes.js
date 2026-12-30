@@ -7,6 +7,8 @@ const { db } = require('../../database');
 const { getEventDb } = require('../utils/event-db');
 const { hasEventAccess } = require('../utils/helpers');
 const { authMiddleware } = require('../middleware/auth');
+// v12.44.859 (auditoría 2026-12-28, M8): csvField neutraliza fórmulas CSV y entrecomilla
+const { csvField } = require('../utils/csv-safe');
 
 const logger = require("../utils/logger");
 const router = express.Router();
@@ -394,30 +396,31 @@ router.get('/access-logs', authMiddleware(['ADMIN', 'PRODUCTOR']), (req, res) =>
 
 // ─── CONSENT TRACKING (GDPR) ───
 
-// Ensure consent_logs table exists
+// v12.44.859 (auditoría 2026-12-28, M3): la tabla consent_logs y sus dos índices nacen ahora en
+// el esquema central (src/utils/schema.js, justo tras data_access_log), igual que todas las
+// demás. Aquí se creaban a nivel de módulo, dentro de un try/catch que se tragaba cualquier fallo
+// de creación, y una base recién creada no la tenía hasta que se cargaba este router.
+// BLOQUE RETIRADO (v12.44.859, M3): CREATE TABLE/INDEX de consent_logs en el router:
+// try {
+//     db.exec(`CREATE TABLE IF NOT EXISTS consent_logs (…id, guest_id, event_id, consent_type,
+//              consent_given, consent_text, ip_address, user_agent, created_at…)`);
+//     db.exec(`CREATE INDEX IF NOT EXISTS idx_consent_guest ON consent_logs(guest_id)`);
+//     db.exec(`CREATE INDEX IF NOT EXISTS idx_consent_event ON consent_logs(event_id)`);
+//     … seed C-4 de data_classification (se conserva justo debajo) …
+// } catch(e) {}
+
+// C-4 (v12.44.820): alergias/restricciones alimentarias = dato SENSIBLE (salud, Ley 1581
+// art. 6). Clasificación sembrada una sola vez para el expediente de compliance.
+// OR IGNORE: la tabla es UNIQUE(table_name, column_name) y varios workers pueden
+// correr el ensure a la vez sobre la misma BD (corridas de tests en paralelo).
+// v12.44.859: es un seed de DATOS (no de esquema), así que se queda en este router; pero un fallo
+// ya no se traga en silencio: se deja en el registro.
 try {
-    db.exec(`CREATE TABLE IF NOT EXISTS consent_logs (
-        id TEXT PRIMARY KEY,
-        guest_id TEXT NOT NULL,
-        event_id TEXT NOT NULL,
-        consent_type TEXT NOT NULL,
-        consent_given INTEGER NOT NULL DEFAULT 0,
-        consent_text TEXT,
-        ip_address TEXT,
-        user_agent TEXT,
-        created_at TEXT DEFAULT (datetime('now'))
-    )`);
-    db.exec(`CREATE INDEX IF NOT EXISTS idx_consent_guest ON consent_logs(guest_id)`);
-    db.exec(`CREATE INDEX IF NOT EXISTS idx_consent_event ON consent_logs(event_id)`);
-    // C-4 (v12.44.820): alergias/restricciones alimentarias = dato SENSIBLE (salud, Ley 1581
-    // art. 6). Clasificación sembrada una sola vez para el expediente de compliance.
-    // OR IGNORE: la tabla es UNIQUE(table_name, column_name) y varios workers pueden
-    // correr el ensure a la vez sobre la misma BD (corridas de tests en paralelo).
-    try {
-        db.prepare("INSERT OR IGNORE INTO data_classification (id, table_name, column_name, classification, category, description, is_pii, is_spi, created_at) VALUES (?, 'guests', 'dietary_notes', 'restricted', 'health', 'Alergias/restricciones alimentarias: revelan condiciones de salud (dato sensible, Ley 1581 art. 6). Consentimiento diferenciado sensitive_data en el registro público.', 1, 1, ?)")
-          .run(uuidv4(), new Date().toISOString());
-    } catch (_) {}
-} catch(e) {}
+    db.prepare("INSERT OR IGNORE INTO data_classification (id, table_name, column_name, classification, category, description, is_pii, is_spi, created_at) VALUES (?, 'guests', 'dietary_notes', 'restricted', 'health', 'Alergias/restricciones alimentarias: revelan condiciones de salud (dato sensible, Ley 1581 art. 6). Consentimiento diferenciado sensitive_data en el registro público.', 1, 1, ?)")
+      .run(uuidv4(), new Date().toISOString());
+} catch (e) {
+    logger.error('[COMPLIANCE] No se pudo sembrar la clasificación del dato sensible dietary_notes:', e.message);
+}
 
 // POST /api/compliance/consent — Record consent
 // L-1A (v12.44.818): ya no es público. La escritura de consentimientos ocurre
@@ -474,10 +477,13 @@ router.get('/consent/:eventId/stats', authMiddleware(['ADMIN', 'PRODUCTOR']), re
 // (Responsable) y del operador (Encargado) ante la SIC.
 router.get('/consent/:eventId/export', authMiddleware(['ADMIN', 'PRODUCTOR']), requireEventAccess(), (req, res) => {
     try {
-        const csvEscape = (v) => {
-            const s = v == null ? '' : String(v);
-            return '"' + s.replace(/"/g, '""') + '"';
-        };
+        // BLOQUE RETIRADO (v12.44.859, M8): csvEscape solo entrecomillaba (siempre entre comillas) y
+        // NUNCA neutralizó fórmulas: un consentimiento cuyo texto empieza por "=…", "@…" etc. se
+        // ejecutaba al abrir el CSV en Excel. Se usa csvField (src/utils/csv-safe.js). Original:
+        // const csvEscape = (v) => {
+        //     const s = v == null ? '' : String(v);
+        //     return '"' + s.replace(/"/g, '""') + '"';
+        // };
         const rows = db.prepare(`
             SELECT cl.created_at, cl.consent_type, cl.consent_given, cl.consent_text,
                    cl.ip_address, g.name as guest_name, g.email as guest_email
@@ -490,7 +496,7 @@ router.get('/consent/:eventId/export', authMiddleware(['ADMIN', 'PRODUCTOR']), r
         const lines = rows.map(r => [
             r.created_at, r.consent_type, r.consent_given ? 'SI' : 'NO',
             r.guest_name || '', r.guest_email || '', r.ip_address || '', r.consent_text || ''
-        ].map(csvEscape).join(','));
+        ].map(csvField).join(','));
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
         res.setHeader('Content-Disposition', 'attachment; filename="consentimientos-' + req.params.eventId + '.csv"');
         res.send('\uFEFF' + header + '\n' + lines.join('\n'));

@@ -30,6 +30,17 @@ Además del listado, puedes generar **gafetes identificativos** con código QR:
 2. Personaliza el diseño (elementos, fondo, tamaño)
 3. Descarga en PDF
 
+## Nota v12.44.859 — nombres que empiezan por `=`, `+`, `-` o `@`
+Si un invitado (o un jugador de ruleta, trivia, quiz, encuesta, etc.) apunta su nombre empezando
+por `=`, `+`, `-` o `@`, el archivo exportado le pone **un apóstrofo delante** (`'=...`). Eso evita
+que Excel o LibreOffice lo interprete como una **fórmula** al abrir el archivo (antes, un nombre
+como `=HYPERLINK(...)` se convertía en un enlace vivo). El texto se ve tal cual en Excel; si abres
+el archivo con el Bloc de notas, verás el apóstrofo al principio de esa celda. Los importes
+negativos reales (por ejemplo `-5` como número) no llevan apóstrofo: solo el texto que empieza por
+esos caracteres. **Esto vale también para las exportaciones hechas desde el propio panel**
+(botonera Exportar del evento, listado de asistentes en CSV y su versión Excel/XLSX): todas pasan
+por la misma protección del navegador (`csv-safe.js`).
+
 ## Ver también
 - [Importar invitados](01-importar.md)
 - [Check-in](02-checkin.md)

@@ -22,6 +22,14 @@ router.post('/deploy/webhook', async (req, res) => {
     const signature = req.headers['x-hub-signature-256'];
     const event = req.headers['x-github-event'];
 
+    // v12.44.859 (auditoría 2026-12-28): sin DEPLOY_WEBHOOK_SECRET el webhook está DESACTIVADO en
+    // este servidor — no es un error de firma. Un 401 hacía creer a quien llama que su secreto
+    // estaba mal; 503 dice claramente que el servicio no está disponible aquí.
+    if (!process.env.DEPLOY_WEBHOOK_SECRET) {
+        logger.warn('[DEPLOY] Webhook de despliegue desactivado: DEPLOY_WEBHOOK_SECRET no está configurada (petición de ' + req.ip + ')');
+        return res.status(503).json({ error: 'Webhook de despliegue desactivado en este servidor' });
+    }
+
     if (!verifyGitHubSignature(req.body, signature)) {
         logger.warn('[DEPLOY] Invalid signature from ' + req.ip);
         return res.status(401).json({ error: 'Invalid signature' });

@@ -71,8 +71,19 @@ describe('Smoke test de escritura en routers (v12.44.850)', () => {
     const files = fs.readdirSync(ROUTES_DIR).filter(f => f.endsWith('.routes.js')).sort();
     const src = fs.readFileSync(path.join(ROUTES_DIR, 'index.js'), 'utf8');
     const prefixes = mountPrefixes();
-    const admin = db.prepare("SELECT id, username, role FROM users WHERE role = 'ADMIN' AND status = 'APPROVED' LIMIT 1").get();
+    // v12.44.859 (Fase 4, suite autosuficiente): admin PROPIO del test (en una base recién creada no hay
+    // ADMIN sembrado y el archivo moría al cargar salvo que otra prueba hubiera sembrado uno antes).
+    // BLOQUE RETIRADO (v12.44.859): const admin = db.prepare("SELECT id, username, role FROM users WHERE role = 'ADMIN' AND status = 'APPROVED' LIMIT 1").get();
+    const admin = { id: require('crypto').randomUUID(), username: 'qa-wsmoke-admin-' + Date.now() + '@test.local', role: 'ADMIN' };
     const adminToken = generateToken({ userId: admin.id, username: admin.username, role: admin.role });
+
+    beforeAll(() => {
+        db.prepare("INSERT INTO users (id, username, password, role, display_name, status, created_at) VALUES (?, ?, ?, 'ADMIN', 'QA write smoke', 'APPROVED', ?)")
+          .run(admin.id, admin.username, 'sin-acceso-' + admin.id, new Date().toISOString());
+    });
+    afterAll(() => {
+        try { db.prepare("DELETE FROM users WHERE id = ?").run(admin.id); } catch (e) {}
+    });
     const loaded = files.map(function(f) {
         const mod = require(path.join(ROUTES_DIR, f));
         return { file: f, router: mod.router || mod, prefix: prefixFor(f, prefixes, src) };

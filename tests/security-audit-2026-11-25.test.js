@@ -40,7 +40,12 @@ function createTestApp() {
 
 const app = createTestApp();
 const tag = Date.now();
-const admin = db.prepare("SELECT id, username, role FROM users WHERE role = 'ADMIN' AND status = 'APPROVED' LIMIT 1").get();
+// BLOQUE RETIRADO (v12.44.859, Fase 4 suite autosuficiente): buscaba el primer ADMIN de la base; en una
+// base de datos recién creada no hay ninguno y el archivo moría al cargar (admin.id de undefined).
+// const admin = db.prepare("SELECT id, username, role FROM users WHERE role = 'ADMIN' AND status = 'APPROVED' LIMIT 1").get();
+// v12.44.859: admin PROPIO del test (se siembra en beforeAll y se borra en afterAll), como
+// tests/hardening-undo-2026-12-28.test.js
+const admin = { id: uuidv4(), username: `qa-audit-admin-${tag}@test.local`, role: 'ADMIN' };
 const adminToken = generateToken({ userId: admin.id, username: admin.username, role: admin.role });
 
 // Fixtures del PRODUCTOR de prueba
@@ -58,6 +63,7 @@ const sentinel = path.join(__dirname, '..', 'src', '__audit_sentinel_' + tag + '
 
 beforeAll(function() {
     const hash = bcrypt.hashSync(password, 10);
+    db.prepare("INSERT INTO users (id, username, password, role, display_name, status, created_at) VALUES (?, ?, ?, 'ADMIN', 'QA Auditoría admin', 'APPROVED', ?)").run(admin.id, admin.username, hash, new Date().toISOString());
     db.prepare("INSERT INTO users (id, username, password, role, display_name, status, created_at) VALUES (?, ?, ?, 'PRODUCTOR', 'QA Auditoría', 'APPROVED', ?)").run(prod.id, prod.username, hash, new Date().toISOString());
     db.prepare("INSERT INTO users (id, username, password, role, display_name, status, created_at) VALUES (?, ?, ?, 'PRODUCTOR', 'QA Auditoría 2', 'APPROVED', ?)").run(otherProd.id, otherProd.username, hash, new Date().toISOString());
     db.prepare("INSERT INTO groups (id, name, email, status, description, created_at) VALUES (?, ?, ?, 'ACTIVE', 'QA', ?)").run(ownGroup.id, ownGroup.name, `qa-${tag}@test.local`, new Date().toISOString());
@@ -79,7 +85,7 @@ afterAll(function() {
     clean("DELETE FROM events WHERE id IN (?, ?)", ownEvent.id, otherEvent.id);
     if (previousAiKey === null) clean("DELETE FROM settings WHERE setting_key = 'ai_openrouter_key'");
     else clean("UPDATE settings SET setting_value = ? WHERE setting_key = 'ai_openrouter_key'", previousAiKey);
-    clean("DELETE FROM users WHERE id IN (?, ?)", prod.id, otherProd.id);
+    clean("DELETE FROM users WHERE id IN (?, ?, ?)", prod.id, otherProd.id, admin.id);
 });
 
 // ─── S1: la importación ya no deja que un PRODUCTOR se haga ADMIN ───

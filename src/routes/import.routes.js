@@ -13,6 +13,8 @@ const ExcelJS = require('exceljs');
 // conforme a RFC 4180 para los archivos CSV que /validate admitía pero /execute rechazaba con 500.
 const { getEventDb } = require('../utils/event-db');
 const { parseCsv } = require('../utils/csv');
+// v12.44.859 (auditoría 2026-12-28, M8): csvCell neutraliza fórmulas en celdas de la exportación
+const { csvCell } = require('../utils/csv-safe');
 
 // v12.44.854 (auditoría 2026-12-28, I4): bloque muerto retirado — el try/catch "de importación
 // condicional de jspdf" estaba VACÍO (no importaba nada) y su catch además usaba `logger` antes de
@@ -1326,7 +1328,9 @@ router.get('/:type', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res) =>
             // v12.44.854 (auditoría 2026-12-28, I1): solo las empresas del propio PRODUCTOR
             const groups = db.prepare("SELECT id, name, email, phone, status, description FROM groups ORDER BY created_at DESC").all()
                 .filter(function(g) { return canUseGroup(g.id); });
-            groupsSheet.addRows(groups.map(function(g) { return { name: g.name, email: g.email, phone: g.phone, status: g.status, description: g.description }; }));
+            // v12.44.859 (auditoría 2026-12-28, M8): cada celda de texto pasa por csvCell (neutraliza
+            // "= + - @" iniciales). ExcelJS no convierte texto en fórmula, pero el dato queda blindado.
+            groupsSheet.addRows(groups.map(function(g) { return { name: csvCell(g.name), email: csvCell(g.email), phone: csvCell(g.phone), status: csvCell(g.status), description: csvCell(g.description) }; }));
 
             groupsSheet.getRow(1).font = { bold: true };
             groupsSheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF7c3aed' } };
@@ -1353,7 +1357,8 @@ router.get('/:type', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res) =>
                 LEFT JOIN groups g ON e.group_id = g.id
                 ORDER BY e.created_at DESC
             `).all().filter(function(ev) { return canUseEvent(ev.id); });
-            eventsSheet.addRows(events.map(function(ev) { return { name: ev.name, date: ev.date, location: ev.location, description: ev.description, company_name: ev.company_name }; }));
+            // v12.44.859 (auditoría 2026-12-28, M8): celdas neutralizadas con csvCell (ver Empresas)
+            eventsSheet.addRows(events.map(function(ev) { return { name: csvCell(ev.name), date: csvCell(ev.date), location: csvCell(ev.location), description: csvCell(ev.description), company_name: csvCell(ev.company_name) }; }));
 
             eventsSheet.getRow(1).font = { bold: true };
             eventsSheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF3b82f6' } };
@@ -1388,7 +1393,8 @@ router.get('/:type', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res) =>
                 ORDER BY u.created_at DESC
             `).all().filter(function(u) { return canUseGroup(u.group_id); });
             // Add password column as empty (security - don't export passwords)
-            usersSheet.addRows(users.map(u => ({ display_name: u.display_name, username: u.username, role: u.role, phone: u.phone, company_name: u.company_name, event_name: u.event_name, password: '' })));
+            // v12.44.859 (auditoría 2026-12-28, M8): celdas neutralizadas con csvCell (ver Empresas)
+            usersSheet.addRows(users.map(u => ({ display_name: csvCell(u.display_name), username: csvCell(u.username), role: csvCell(u.role), phone: csvCell(u.phone), company_name: csvCell(u.company_name), event_name: csvCell(u.event_name), password: '' })));
 
             usersSheet.getRow(1).font = { bold: true };
             usersSheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF8b5cf6' } };
@@ -1414,7 +1420,8 @@ router.get('/:type', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res) =>
                 LEFT JOIN groups g ON c.group_id = g.id
                 ORDER BY c.created_at DESC
             `).all().filter(function(c) { return canUseGroup(c.group_id); });
-            clientsSheet.addRows(clients.map(function(c) { return { name: c.name, email: c.email, phone: c.phone, status: c.status, company_name: c.company_name }; }));
+            // v12.44.859 (auditoría 2026-12-28, M8): celdas neutralizadas con csvCell (ver Empresas)
+            clientsSheet.addRows(clients.map(function(c) { return { name: csvCell(c.name), email: csvCell(c.email), phone: csvCell(c.phone), status: csvCell(c.status), company_name: csvCell(c.company_name) }; }));
 
             clientsSheet.getRow(1).font = { bold: true };
             clientsSheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF10b981' } };

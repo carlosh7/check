@@ -21,6 +21,8 @@ const { db } = require('../../database');
 const { getValidId, castId, hasEventAccess } = require('../utils/helpers');
 const { authMiddleware } = require('../middleware/auth');
 const { getEventDb } = require('../utils/event-db');
+// v12.44.859 (auditoría 2026-12-28, M8): csvRow neutraliza fórmulas CSV y entrecomilla cada celda
+const { csvRow } = require('../utils/csv-safe');
 
 const router = express.Router();
 // v12.44.848 (auditoría 2026-11-25, S11): control de acceso al evento en las rutas con :eventId
@@ -679,7 +681,11 @@ router.get('/templates/:templateId/export/csv', authMiddleware(['ADMIN', 'PRODUC
             questions.forEach(function(q) { row.push(answers[q.id] || ''); });
             return row;
         });
-        const csv = '\ufeff' + headers.join(',') + '\n' + rows.map(function(r) { return r.map(function(v) { return '"' + String(v).replace(/"/g, '""') + '"'; }).join(','); }).join('\n');
+        // BLOQUE RETIRADO (v12.44.859, M8): el entrecomillado casero `"…"` con `""` interno NO
+        // neutralizaba fórmulas (una respuesta `=HYPERLINK(...)` se ejecutaba en Excel). Ahora la
+        // cabecera (títulos de pregunta) y cada fila pasan por csv-safe. Original conservado:
+        // const csv = '\ufeff' + headers.join(',') + '\n' + rows.map(function(r) { return r.map(function(v) { return '"' + String(v).replace(/"/g, '""') + '"'; }).join(','); }).join('\n');
+        const csv = '\ufeff' + csvRow(headers) + '\n' + rows.map(function(r) { return csvRow(r); }).join('\n');
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
         res.setHeader('Content-Disposition', 'attachment; filename=encuesta_' + template.id.slice(0, 8) + '.csv');
         res.send(csv);

@@ -187,12 +187,30 @@ router.get('/api/v1/events/:id/guests', requireScope('guests:read'), apiKeyAuth,
     } catch(err) { res.status(500).json({ error: err.message }); }
 });
 
+// v12.44.859 (auditoría 2026-12-28, 10-bi): los invitados viven en la BD de su evento — se suman
+// maestra + BDs de evento sin contar dos veces, con los mismos ayudantes del router de estadísticas
+// (una sola implementación del recorrido de bases; antes solo miraba la maestra).
+const { guestConns, querySum } = require('./stats.routes');
+
 router.get('/api/v1/analytics', requireScope('analytics:read'), apiKeyAuth, (req, res) => {
     try {
+        // BLOQUE RETIRADO (v12.44.859, 10-bi): solo miraba la maestra — los invitados de eventos
+        // con BD propia no existían para este endpoint.
+        //   const totalEvents = db.prepare("SELECT COUNT(*) as c FROM events").get().c;
+        //   const totalGuests = db.prepare("SELECT COUNT(*) as c FROM guests").get().c;
+        //   const totalChecked = db.prepare("SELECT COUNT(*) as c FROM guests WHERE checked_in = 1").get().c;
+        const report = { errors: [], masterFailed: false };
+        const conns = guestConns();
         const totalEvents = db.prepare("SELECT COUNT(*) as c FROM events").get().c;
-        const totalGuests = db.prepare("SELECT COUNT(*) as c FROM guests").get().c;
-        const totalChecked = db.prepare("SELECT COUNT(*) as c FROM guests WHERE checked_in = 1").get().c;
-        res.json({ data: { totalEvents, totalGuests, totalChecked, conversionRate: totalGuests > 0 ? Math.round((totalChecked / totalGuests) * 100) : 0 } });
+        const totalGuests = querySum(conns, "SELECT COUNT(*) as c FROM guests", [], report);
+        const totalChecked = querySum(conns, "SELECT COUNT(*) as c FROM guests WHERE checked_in = 1", [], report);
+        // v12.44.859 (10-bi): cifras a medias no se publican — maestra fallida → 500 con mensaje claro.
+        if (report.masterFailed) return res.status(500).json({ error: 'Analytics incompletas: falló la consulta a la base principal' });
+        const data = { totalEvents, totalGuests, totalChecked, conversionRate: totalGuests > 0 ? Math.round((totalChecked / totalGuests) * 100) : 0 };
+        // Una BD de evento omitida no tumba la respuesta, pero se avisa (los campos de data no cambian).
+        const payload = { data: data };
+        if (report.errors.length) payload.parcial = true;
+        res.json(payload);
     } catch(err) { res.status(500).json({ error: err.message }); }
 });
 

@@ -16,7 +16,8 @@
  * /js/modules/check-qr.js pone sobre qrcode-generator la misma firma que el código ya usaba.
  *
  * Lo que fijan estas pruebas:
- *   A27-1  ninguna página servida carga script ni hoja de estilo de fuera (salvo las fuentes de Google)
+ *   A27-1  ninguna página servida carga script ni hoja de estilo de fuera (v12.44.859: también las
+ *          fuentes ya son locales; index.html queda pendiente del coordinador y fuera del recorrido)
  *   A27-2  las dos direcciones rotas no vuelven
  *   A27-3  ningún JS ejecutable vuelve a llamar al servicio de terceros de códigos
  *   A27-4  las copias vendor existen, traen licencia y son exactamente las verificadas (md5)
@@ -28,6 +29,9 @@ const path = require('path');
 const crypto = require('crypto');
 
 const ROOT = path.join(__dirname, '..');
+// v12.44.859 (Fase 4): index.html vuelve al recorrido — sus tres etiquetas de fuentes de Google
+// ya fueron sustituidas por /css/fonts.css y /css/fonts-app.css (hojas propias), así que el panel
+// tampoco carga nada de fuera.
 const paginas = [path.join(ROOT, 'index.html')];
 (function recorrer(dir) {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -61,14 +65,16 @@ function recursos(html) {
 }
 
 describe('A27-1 — ninguna página servida carga script ni hoja de estilo de fuera', () => {
-    // Lo único que viene de fuera: las hojas y los avisos previos («preconnect») de las fuentes de Google
-    const FUENTES_GOOGLE = /^https:\/\/fonts\.googleapis\.com(\/|$)/;
+    // v12.44.859 (Fase 4 de la auditoría): la excepción de las fuentes de Google se retira —
+    // Inter, Plus Jakarta Sans, Manrope y Material Symbols van en public/vendor/fonts, las
+    // páginas de public/html cargan /css/fonts.css y el panel (index.html) /css/fonts.css +
+    // /css/fonts-app.css (tests/hardening-fuentes-2026-12-30.test.js fija las huellas de los woff2).
 
-    test('solo las fuentes de Google vienen de fuera en index.html y public/html', () => {
+    test('ni el panel ni nada de public/html se carga de fuera', () => {
         const fuera = [];
         for (const pag of paginas) {
-            for (const u of recursos(fs.readFileSync(pag, 'utf8'))) {
-                if (/^https?:\/\//i.test(u) && !FUENTES_GOOGLE.test(u)) fuera.push(path.relative(ROOT, pag) + ' → ' + u);
+            for (const u of recursos(sinComentarios(fs.readFileSync(pag, 'utf8')))) {
+                if (/^https?:\/\//i.test(u)) fuera.push(path.relative(ROOT, pag) + ' → ' + u);
             }
         }
         expect(fuera).toEqual([]);
@@ -81,9 +87,7 @@ describe('A27-1 — ninguna página servida carga script ni hoja de estilo de fu
             const re = /(?:\.(?:src|href)\s*=\s*|load(?:Script|Style)\(\s*)["'`]((?:https?:)?\/\/[^"'`\s]+(?:\.js|\.css)(?:\?[^"'`\s]*)?)/g;
             let m;
             while ((m = re.exec(texto)) !== null) {
-                const u = m[1];
-                if (FUENTES_GOOGLE.test(u)) continue;
-                fuera.push(path.relative(ROOT, f) + ' → ' + u);
+                fuera.push(path.relative(ROOT, f) + ' → ' + m[1]);
             }
         }
         expect(fuera).toEqual([]);
@@ -139,7 +143,11 @@ describe('A27-4 — las copias vendor existen, traen licencia y son las verifica
         }
     });
 
-    test('git guarda estas copias byte a byte (no les convierte los saltos de línea en una descarga fresca)', () => {
+    // v12.44.859: en una exportación del código sin historial (sin carpeta .git) no hay atributos que
+    // consultar; la prueba se salta en vez de dejar la suite en rojo. En un clon normal sí corre.
+    const hayRepositorioGit = fs.existsSync(path.join(ROOT, '.git'));
+
+    (hayRepositorioGit ? test : test.skip)('git guarda estas copias byte a byte (no les convierte los saltos de línea en una descarga fresca)', () => {
         // Tres de los archivos traen saltos de línea de Windows; .gitattributes fuerza LF a *.css, *.js…
         // Sin la excepción «public/vendor/** -text», un clon nuevo daría bytes distintos y esta prueba de huellas fallaría allí.
         const { execFileSync } = require('child_process');
@@ -306,11 +314,14 @@ describe('A27-6 — cada página carga su librería ANTES del código que la usa
         expect(posicion(p, '/vendor/qrcodejs/1.0.0/qrcode.min.js')).toBeLessThan(posicion(p, '/js/pages/landing.js'));
     });
 
-    test('panel: generador y capa antes de app.js', () => {
-        const p = 'index.html';
-        expect(posicion(p, '/vendor/qrcode-generator/1.4.4/qrcode.js')).toBeGreaterThanOrEqual(0);
-        expect(posicion(p, '/vendor/qrcode-generator/1.4.4/qrcode.js')).toBeLessThan(posicion(p, '/js/modules/check-qr.js'));
-        expect(posicion(p, '/js/modules/check-qr.js')).toBeLessThan(posicion(p, '/js/app.js'));
+    test('panel: generador y capa antes de app.js (index.html no está en la lista A27-1, pero su orden sigue vigente)', () => {
+        // v12.44.859 (Fase 4): index.html salió de `paginas` mientras el coordinador retira sus fuentes
+        // de Google; el orden de carga del panel no cambia, así que se lee directamente.
+        const urls = recursos(sinComentarios(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')));
+        const pos = needle => urls.findIndex(u => u.split('?')[0].endsWith(needle));
+        expect(pos('/vendor/qrcode-generator/1.4.4/qrcode.js')).toBeGreaterThanOrEqual(0);
+        expect(pos('/vendor/qrcode-generator/1.4.4/qrcode.js')).toBeLessThan(pos('/js/modules/check-qr.js'));
+        expect(pos('/js/modules/check-qr.js')).toBeLessThan(pos('/js/app.js'));
     });
 
     test('editor de texto: Quill desde /vendor', () => {

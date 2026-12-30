@@ -186,11 +186,9 @@ function toggleQR() {
   html5QrCode = new Html5Qrcode('reader');
     html5QrCode.start({ facingMode: 'environment' }, { fps: 10, qrbox: 250 },
       function(qrText) {
-        // QR scanned - extract guest token from URL
-        const token = qrText.split('/').pop();
-        if (token && token.length > 5) {
-          handleQRToken(token);
-        }
+        // A28 (v12.44.859): el lector reconoce los tres códigos que genera la aplicación
+        // (credencial impresa, billete digital, código del portal) en vez de recortar a ciegas.
+        handleCodigoQr(normalizarCodigoQr(qrText));
         if (html5QrCode) { html5QrCode.stop(); html5QrCode = null; }
         reader.style.display = 'none';
       },
@@ -212,8 +210,51 @@ function avisoLector(reader, mensaje) {
   reader.appendChild(aviso);
 }
 
-function handleQRToken(token) {
-  fetch(API + '/kiosk/checkin', { method: 'POST', headers: kioskHeaders(), body: JSON.stringify({ guest_token: token }) })
+// A28 (v12.44.859): los tres códigos QR que la aplicación genera y lo que traen dentro.
+// Devuelve { tipo:'token', token } para el secreto de la credencial y del portal,
+// { tipo:'billete', guestId, eventId } para el JSON del billete digital,
+// { tipo:'por-id', guestId } para la URL …/api/guests/by-id/<id> del QR antiguo del portal,
+// o null si el texto no es ninguno (para avisar al operador en vez de mandar basura al servidor).
+function normalizarCodigoQr(texto) {
+  const t = String(texto || '').trim();
+  if (!t) return null;
+  if (t.charAt(0) === '{') {
+    try {
+      const j = JSON.parse(t);
+      const g = j && typeof j.g === 'string' && j.g.trim();
+      if (!g) return null;
+      return { tipo: 'billete', guestId: g, eventId: (typeof j.e === 'string' && j.e.trim()) || null };
+    } catch (_) { return null; }
+  }
+  const marcador = '/api/guests/by-id/';
+  const pos = t.indexOf(marcador);
+  if (pos !== -1) {
+    const id = t.slice(pos + marcador.length).split('?')[0].split('#')[0].replace(/\/+$/, '');
+    if (!id || id.indexOf('/') !== -1) return null;
+    return { tipo: 'por-id', guestId: id };
+  }
+  // El secreto va desnudo: cualquier URL, data: o esquema extraño no es un código de la aplicación
+  if (t.indexOf('/') !== -1 || /^data:/i.test(t) || /^[a-z][a-z0-9+.-]*:\/\//i.test(t)) return null;
+  if (t.length < 6) return null;
+  return { tipo: 'token', token: t };
+}
+
+function handleCodigoQr(codigo) {
+  if (!codigo) { showError('Código no reconocido. Usa la credencial, el billete o el código del portal.'); return; }
+  // Billete de otro evento: se avisa en el sitio, sin llamada al servidor
+  if (codigo.tipo === 'billete' && eventId && codigo.eventId && String(codigo.eventId) !== String(eventId)) {
+    showError('Ese código no es de este evento');
+    return;
+  }
+  const body = {};
+  if (codigo.tipo === 'token') {
+    body.guest_token = codigo.token;
+  } else {
+    // Identificación por id: el servidor solo la acepta con la clave de kiosco de este evento
+    body.guest_id = codigo.guestId;
+    if (eventId) body.event_id = eventId;
+  }
+  fetch(API + '/kiosk/checkin', { method: 'POST', headers: kioskHeaders(), body: JSON.stringify(body) })
   .then(function(r) { return r.json(); })
   .then(function(res) {
     if (res && res.success) {
@@ -225,6 +266,25 @@ function handleQRToken(token) {
     }
   }).catch(function() { showError('Error al procesar QR'); });
 }
+
+// BLOQUE RETIRADO (v12.44.859, A28): recortaba cualquier QR a ciegas con split('/').pop() y solo
+// entendía el token crudo de la credencial impresa — el billete digital (JSON {g,e}) y el QR del
+// portal (URL by-id) llegaban al servidor como texto ajeno y respondían 404 «Invitado no encontrado».
+// Su trabajo lo hacen normalizarCodigoQr() y handleCodigoQr() de arriba.
+// function handleQRToken(token) {
+// fetch(API + '/kiosk/checkin', { method: 'POST', headers: kioskHeaders(), body: JSON.stringify({ guest_token: token }) })
+// .then(function(r) { return r.json(); })
+// .then(function(res) {
+// if (res && res.success) {
+// if (res.alreadyCheckedIn) showAlready(res.guest.name);
+// else showSuccess(res.guest.name);
+// updateStats();
+// } else {
+// showError(res && res.error ? res.error : 'QR no válido');
+// }
+// }).catch(function() { showError('Error al procesar QR'); });
+// }
+
 
 function showError(msg) {
   const el = document.getElementById('error-msg');

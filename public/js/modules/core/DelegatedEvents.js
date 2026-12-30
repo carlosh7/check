@@ -20,6 +20,13 @@
  *     openLanding          (landing del evento actual)
  *     thenCall             data-call="m1" data-then="m2:arg" (m1(); App.m2(arg))
  *
+ * v12.44.859 (auditoría 2026-12-28, F4-06a): un gesto del usuario ejecuta la acción UNA sola vez.
+ * Antes cualquier data-act se disparaba para click+submit+input+change+focus+blur, y un solo gesto
+ * llega como varios de esos eventos nativos (casilla: click→input→change) → 2-3 ejecuciones por clic.
+ * El evento que dispara cada elemento lo fija DISPARO_POR_ELEMENTO; si un data-act concreto necesita
+ * otro evento se declara EN el atributo con el modificador "call:onchange" (también oninput, onclick,
+ * onsubmit, onkeydown, onkeyup, onfocus, onblur, onbeforeinput). Nada queda a deducción implícita.
+ *
  * Estilos: data-style="css" se aplica vía CSSOM (el.style.cssText), que no está
  * sujeto a style-src. Un MutationObserver procesa los nodos que se añadan.
  */
@@ -67,7 +74,8 @@ function expandArg(a, node) {
 }
 
 function act(node, event) {
-    const kind = node.dataset.act;
+    // v12.44.859: kind sin el modificador ":on<evento>" (data-act="call:onchange" ejecuta la rama "call")
+    const kind = String(node.dataset.act || '').split(':')[0];
     if (!kind) return;
     const d = node.dataset;
     const target = (id) => document.getElementById(id);
@@ -197,11 +205,46 @@ function act(node, event) {
 // sobre un elemento enfocado con data-act ejecutaba su acción: Tab sobre «Eliminar asistencia»
 // abría la confirmación de borrado. El teclado solo cuenta para data-act="onEnter".
 const ACT_KEY_EVENTS = { onEnter: ['keydown'] };
-const USER_EVENT_TYPES = ['click', 'submit', 'input', 'change', 'focus', 'blur'];
-function eventTriggersAct(kind, type) {
+// BLOQUE RETIRADO (v12.44.859, delegación ×3): USER_EVENT_TYPES ejecutaba CUALQUIER data-act para
+// click+submit+input+change+focus+blur; un gesto único del usuario llega como varios de esos eventos
+// nativos (casilla: click→input→change; selector: click→input→change; texto: input por tecla + change
+// al salir) y la acción se disparaba 2-3 veces por clic. Lo sustituye DISPARO_POR_ELEMENTO.
+// const USER_EVENT_TYPES = ['click', 'submit', 'input', 'change', 'focus', 'blur'];
+
+// v12.44.859 (auditoría 2026-12-28, F4-06a): tabla «qué evento nativo dispara cada elemento».
+// Un gesto del usuario ejecuta la acción UNA sola vez:
+//   casilla y radio → change · selector → change · archivo → change
+//   texto/número/fecha/color/rango y textarea → input (respuesta en vivo; SIN disparo al enfocar
+//   ni al salir del campo) · botones, enlaces, th, div, span y el resto → click.
+// Caso especial EXPLÍCITO por elemento: si algún data-act concreto necesita otro evento se declara
+// EN el propio atributo con el modificador data-act="call:onchange" (válido: oninput, onclick,
+// onchange, onsubmit, onkeydown, onkeyup, onfocus, onblur, onbeforeinput). Ejemplo: guardar al SALIR
+// de un campo de texto → data-act="call:onchange". Sin modificador manda la tabla; nada implícito.
+const DISPARO_POR_ELEMENTO = [
+    { sel: 'input[type="checkbox"], input[type="radio"]', ev: 'change' },
+    { sel: 'input[type="file"]', ev: 'change' },
+    { sel: 'select', ev: 'change' },
+    { sel: 'textarea, input:not([type]), input[type="text"], input[type="number"], input[type="date"], input[type="time"], input[type="datetime-local"], input[type="month"], input[type="week"], input[type="email"], input[type="password"], input[type="search"], input[type="tel"], input[type="url"], input[type="color"], input[type="range"]', ev: 'input' },
+];
+const DISPARO_POR_MODIFICADOR = {
+    onbeforeinput: 'beforeinput', oninput: 'input', onchange: 'change', onclick: 'click',
+    onsubmit: 'submit', onkeydown: 'keydown', onkeyup: 'keyup', onfocus: 'focus', onblur: 'blur',
+};
+function disparoDe(actValor, node) {
+    const dosPuntos = actValor.indexOf(':');
+    if (dosPuntos > 0) {
+        const sufijo = actValor.slice(dosPuntos + 1);
+        if (DISPARO_POR_MODIFICADOR[sufijo]) return DISPARO_POR_MODIFICADOR[sufijo];
+        console.warn('[DELEG] Modificador de evento desconocido en data-act:', actValor);
+    }
+    if (node && node.tagName === 'FORM') return 'submit'; // los formularios reaccionan a su envío
+    for (const r of DISPARO_POR_ELEMENTO) if (node.matches && node.matches(r.sel)) return r.ev;
+    return 'click';
+}
+function eventTriggersAct(kind, type, node) {
     if (kind === 'block') return true; // debe poder cancelar el evento que sea
     if (ACT_KEY_EVENTS[kind]) return ACT_KEY_EVENTS[kind].includes(type);
-    return USER_EVENT_TYPES.includes(type);
+    return disparoDe(node.dataset.act, node) === type;
 }
 
 function handle(event) {
@@ -210,7 +253,7 @@ function handle(event) {
         if (node.dataset && node.dataset.act) {
             // en submit el interés es el form; en el resto, el elemento con data-act
             if (event.type === 'submit' && node.tagName !== 'FORM') { node = node.parentElement; continue; }
-            if (!eventTriggersAct(node.dataset.act, event.type)) return;
+            if (!eventTriggersAct(node.dataset.act.split(':')[0], event.type, node)) return; // v12.44.859: kind sin modificador
             act(node, event);
             return;
         }
@@ -236,7 +279,8 @@ function applyStylesIn(root) {
 let observer = null;
 
 function initDelegatedEvents() {
-    HANDLED.forEach(ev => document.addEventListener(ev, handle, ev === 'submit' || ev === 'keydown'));
+    // v12.44.859: focus y blur en captura (no burbujean) para que el modificador data-act="call:onfocus|onblur" llegue
+    HANDLED.forEach(ev => document.addEventListener(ev, handle, ['submit', 'keydown', 'focus', 'blur'].includes(ev)));
 
     // estilos existentes al arrancar + los que lleguen por mutación
     applyStylesIn(document);

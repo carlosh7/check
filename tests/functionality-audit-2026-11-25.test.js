@@ -44,8 +44,11 @@ const app = createTestApp();
 const call = (method, url, token, body) => request(app)[method](url).set('Authorization', 'Bearer ' + token).send(body);
 
 const tag = Date.now();
-const admin = db.prepare("SELECT id, username, role FROM users WHERE role = 'ADMIN' AND status = 'APPROVED' LIMIT 1").get();
-const adminToken = generateToken({ userId: admin.id, username: admin.username, role: admin.role });
+// v12.44.859 (Fase 4, suite autosuficiente): admin PROPIO del test — en una BD de datos fresca no hay
+// admin sembrado y antes el archivo moría al cargar (admin.id de undefined). Mismo patrón que
+// tests/hardening-undo-2026-12-28.test.js ("en una BD fresca de test no hay admin sembrado").
+const qaAdmin = { id: uuidv4(), username: `qa-func-admin-${tag}@test.local` };
+const adminToken = generateToken({ userId: qaAdmin.id, username: qaAdmin.username, role: 'ADMIN' });
 const prod = { id: uuidv4(), username: `qa-func-${tag}@test.local` };
 const ownEvent = { id: uuidv4(), name: `QA-FUNC propio ${tag}` };
 const otherEvent = { id: uuidv4(), name: `QA-FUNC ajeno ${tag}` };
@@ -54,14 +57,17 @@ const gOnlyEvent = { id: uuidv4(), email: `qa-solo-evento-${tag}@test.local` }; 
 const gBoth = { id: uuidv4(), email: `qa-ambas-${tag}@test.local` };              // vive en las dos BDs
 const gOther = { id: uuidv4(), email: `qa-ajeno-${tag}@test.local` };
 let prodToken = null;
-const eventDbFile = (id) => path.join(__dirname, '..', 'data', 'events', id + '.db');
+// v12.44.859 (Fase 4, suite autosuficiente): respeta DATA_PATH como database-manager.js:15 — la ruta
+// fija fallaba (D5) con carpeta de datos temporal y "limpiaba" en el sitio equivocado dejando huérfanos.
+const eventDbFile = (id) => path.join(process.env.DATA_PATH ? path.resolve(process.env.DATA_PATH, 'events') : path.join(__dirname, '..', 'data', 'events'), id + '.db');
 const insertGuest = (conn, g, eventId) => conn.prepare("INSERT INTO guests (id, event_id, name, email, qr_token, created_at) VALUES (?, ?, ?, ?, ?, ?)")
     .run(g.id, eventId, 'QA ' + g.email, g.email, 'qr-' + g.id, new Date().toISOString());
 
 beforeAll(function() {
+    db.prepare("INSERT INTO users (id, username, password, role, display_name, status, created_at) VALUES (?, ?, ?, 'ADMIN', 'QA Funcionalidad Admin', 'APPROVED', ?)").run(qaAdmin.id, qaAdmin.username, bcrypt.hashSync('QaPass12345', 10), new Date().toISOString());
     db.prepare("INSERT INTO users (id, username, password, role, display_name, status, created_at) VALUES (?, ?, ?, 'PRODUCTOR', 'QA Funcionalidad', 'APPROVED', ?)").run(prod.id, prod.username, bcrypt.hashSync('QaPass12345', 10), new Date().toISOString());
     db.prepare("INSERT INTO events (id, user_id, name, date, status, created_at, has_own_db) VALUES (?, ?, ?, '2026-12-01', 'ACTIVE', ?, 1)").run(ownEvent.id, prod.id, ownEvent.name, new Date().toISOString());
-    db.prepare("INSERT INTO events (id, user_id, name, date, status, created_at) VALUES (?, ?, ?, '2026-12-01', 'ACTIVE', ?)").run(otherEvent.id, admin.id, otherEvent.name, new Date().toISOString());
+    db.prepare("INSERT INTO events (id, user_id, name, date, status, created_at) VALUES (?, ?, ?, '2026-12-01', 'ACTIVE', ?)").run(otherEvent.id, qaAdmin.id, otherEvent.name, new Date().toISOString());
     db.prepare("INSERT INTO events (id, user_id, name, date, status, created_at, has_own_db) VALUES (?, ?, ?, '2026-12-01', 'ACTIVE', ?, 1)").run(tempEvent.id, prod.id, tempEvent.name, new Date().toISOString());
     dm.createEventDatabase(ownEvent.id);
     dm.createEventDatabase(tempEvent.id);
@@ -77,7 +83,7 @@ afterAll(function() {
     const clean = (sql, ...p) => { try { db.prepare(sql).run(...p); } catch (e) {} };
     clean("DELETE FROM guests WHERE id IN (?, ?, ?)", gOnlyEvent.id, gBoth.id, gOther.id);
     clean("DELETE FROM events WHERE id IN (?, ?, ?)", ownEvent.id, otherEvent.id, tempEvent.id);
-    clean("DELETE FROM users WHERE id = ?", prod.id);
+    clean("DELETE FROM users WHERE id IN (?, ?)", qaAdmin.id, prod.id);
     dm.closeAllConnections();
     for (const id of [ownEvent.id, tempEvent.id]) { try { fs.unlinkSync(eventDbFile(id)); } catch (e) {} }
 });
@@ -171,8 +177,12 @@ describe('Frontend y juegos (comprobación del código)', () => {
 
     test('F6 — el teclado ya no dispara acciones de data-act (salvo onEnter)', () => {
         const src = read('public/js/modules/core/DelegatedEvents.js');
-        expect(src).toMatch(/function eventTriggersAct\(kind, type\)/);
-        expect(src).toMatch(/if \(!eventTriggersAct\(node\.dataset\.act, event\.type\)\) return;\s*\n\s*act\(node, event\);/);
+        // v12.44.859 (Fase 4, delegación ×3): eventTriggersAct recibe también el nodo para mirar en la
+        // tabla qué evento nativo dispara a ese tipo de elemento (una casilla solo en «change», etc.).
+        // Lo que esta prueba protege no cambia: el teclado no dispara salvo onEnter. El comportamiento
+        // real, gesto a gesto, lo fija tests/delegated-events-2026-12-30.test.js.
+        expect(src).toMatch(/function eventTriggersAct\(kind, type, node\)/);
+        expect(src).toMatch(/if \(!eventTriggersAct\(node\.dataset\.act\.split\(':'\)\[0\], event\.type, node\)\) return;[^\n]*\n\s*act\(node, event\);/);
         expect(src).toMatch(/const ACT_KEY_EVENTS = \{ onEnter: \['keydown'\] \}/);
     });
 

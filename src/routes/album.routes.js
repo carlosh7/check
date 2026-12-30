@@ -8,6 +8,7 @@ const path = require('path');
 const fs = require('fs');
 const { db } = require('../../database');
 const { authMiddleware } = require('../middleware/auth');
+const logger = require('../utils/logger'); // B6 (v12.44.859): avisos del optimizador de fotos
 
 const router = express.Router();
 // v12.44.848 (auditoría 2026-11-25, S11): control de acceso al evento en las rutas con :eventId
@@ -46,8 +47,122 @@ const upload = multer({
     }
 });
 
+// ─── v12.44.859 (auditoría 2026-12-28, B6): optimizador real de las fotos del álbum ───
+// El «optimizador» que vivía en src/routes/index.js solo volvía a llamar al middleware de
+// subida: las fotos se guardaban tal cual (y sus EXIF — con la ubicación donde se tomó la
+// foto, un dato personal — viajaban hasta la carpeta pública). Este es el optimizador de
+// verdad, montado SOLO en la subida del álbum: logos, favoritos y fotos de perfil usan otras
+// rutas que no pasan por aquí, así que no les afecta.
+const MAX_ALBUM_PHOTO_SIDE = 1920;                    // lado mayor máximo (px) de la foto guardada
+const MAX_ALBUM_PHOTO_PIXELS = 50 * 1000 * 1000;      // techo de 50 megapíxeles (anti-DoS al decodificar)
+const ALBUM_PHOTO_QUALITY = 82;                       // recompresión JPEG/WebP
+// Firmas mágicas por mimetype: para separar «declara ser imagen y lo es» de «solo lo declara».
+const ALBUM_PHOTO_MAGICS = {
+    'image/jpeg': (b) => b.length >= 3 && b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF,
+    'image/png': (b) => b.length >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47,
+    'image/webp': (b) => b.length >= 12 && b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP',
+    'image/gif': (b) => b.length >= 4 && b.toString('ascii', 0, 3) === 'GIF'
+};
+
+function rechazarNoImagen(req, res) {
+    // el archivo ya estaba en disco (multer de disco): se retira antes de responder 400
+    if (req.file && req.file.path) { try { fs.unlinkSync(req.file.path); } catch (e) {} }
+    return res.status(400).json({ error: 'El archivo no es una imagen válida (jpg, png o webp)' });
+}
+
+async function optimizeUploadedImage(req, res, next) {
+    if (!req.file) return next();
+    // los GIF pasan intactos: sharp no trata bien los animados y redimensionarlos los rompería
+    if (req.file.mimetype === 'image/gif') return next();
+    let sharp;
+    try { sharp = require('sharp'); } catch (e) { logger.warn('[ALBUM] sharp no disponible: la foto se guarda sin optimizar'); return next(); }
+    // buffer de memoria o archivo en disco (el álbum usa multer de disco)
+    let buffer = req.file.buffer;
+    if (!buffer && req.file.path) { try { buffer = fs.readFileSync(req.file.path); } catch (e) { buffer = null; } }
+    if (!buffer) return next();
+    // un archivo que declara ser imagen pero no tiene su firma → 400 (sin dejar nada en disco)
+    const tieneFirma = ALBUM_PHOTO_MAGICS[req.file.mimetype];
+    if (!tieneFirma || !tieneFirma(buffer)) return rechazarNoImagen(req, res);
+    try {
+        // los metadatos se leen SIN techo (solo la cabecera, sin decodificar): así el 400 por
+        // megapíxeles es nuestro y no una excepción genérica de sharp
+        const meta = await sharp(buffer).metadata();
+        if (meta.width && meta.height && (meta.width * meta.height) > MAX_ALBUM_PHOTO_PIXELS) {
+            if (req.file.path) { try { fs.unlinkSync(req.file.path); } catch (e) {} }
+            return res.status(400).json({ error: 'La imagen supera el máximo de ' + (MAX_ALBUM_PHOTO_PIXELS / 1e6) + ' megapíxeles' });
+        }
+        // rotar según la orientación EXIF (el giro queda horneado en los píxeles) y NO copiar
+        // metadatos: sharp los descarta salvo lo que se pida explícitamente — el EXIF (con la
+        // ubicación GPS) se va; solo se conserva el perfil de color, que no es dato personal.
+        let pipeline = sharp(buffer, { limitInputPixels: MAX_ALBUM_PHOTO_PIXELS })
+            .rotate()
+            .resize(MAX_ALBUM_PHOTO_SIDE, MAX_ALBUM_PHOTO_SIDE, { fit: 'inside', withoutEnlargement: true })
+            .keepIccProfile();
+        // recomprimir SIEMPRE en su propio formato (un logo PNG con transparencia sigue siendo PNG)
+        if (req.file.mimetype === 'image/png') pipeline = pipeline.png({ compressionLevel: 9 });
+        else if (req.file.mimetype === 'image/webp') pipeline = pipeline.webp({ quality: ALBUM_PHOTO_QUALITY });
+        else pipeline = pipeline.jpeg({ quality: ALBUM_PHOTO_QUALITY, mozjpeg: true });
+        const optimizado = await pipeline.toBuffer();
+        if (req.file.path) {
+            // escritura atómica: temp + rename — nunca un archivo a medias servible en disco
+            const tmp = req.file.path + '.tmp-' + process.pid + '-' + Date.now();
+            fs.writeFileSync(tmp, optimizado);
+            fs.renameSync(tmp, req.file.path);
+        } else {
+            req.file.buffer = optimizado;
+        }
+        req.file.size = optimizado.length;
+        req.file.optimized = true;
+        return next();
+    } catch (e) {
+        // imagen con firma válida pero ilegible (p. ej. JPEG recortado sin datos de imagen):
+        // se conserva el original tal como llegaba hasta ahora — el mismo comportamiento de antes.
+        logger.warn('[ALBUM] foto no optimizable, se conserva el original: ' + e.message);
+        return next();
+    }
+}
+
+// ─── v12.44.859: el permiso se comprueba ANTES de procesar la foto ───
+// El optimizador corre entre la subida y el manejador, así que la imagen se decodificaba, giraba y
+// reescalaba ANTES de mirar si quien la mandaba tenía acceso al evento: quien no lo tenía hacía
+// gastar procesador al servidor (hasta 50 megapíxeles por intento) y recibía un 400 de «no es una
+// imagen» en vez del 403 de siempre (lo detectó la regresión de la Fase 0 en el ensayo de esta fase).
+// Esta pieza repite la decisión del manejador —asistente con credencial de ESE evento, u organizador
+// con acceso— y no deja pasar a la foto hasta tener el permiso. Las comprobaciones del manejador se
+// quedan como estaban: dos puertas, no una.
+function authorizeAlbumUpload(req, res, next) {
+    try {
+        if (!req.file) return next(); // sin archivo: el manejador responde «Archivo requerido»
+        const { guest_token, event_id } = req.body || {};
+        const retirarArchivo = function() { if (req.file && req.file.path) { try { fs.unlinkSync(req.file.path); } catch (e) {} } };
+        if (!event_id) { retirarArchivo(); return res.status(400).json({ error: 'event_id requerido' }); }
+        if (guest_token) {
+            const found = require('../utils/event-db').findGuestByQrToken(guest_token);
+            const guest = found && String(found.guest.event_id) === String(event_id) ? found.guest : null;
+            if (!guest) { retirarArchivo(); return res.status(401).json({ error: 'Invitado no válido' }); }
+            return next();
+        }
+        const auth = (req.headers.authorization || '').replace('Bearer ', '');
+        const payload = auth ? require('../security/jwt').verifyToken(auth) : null;
+        if (!payload) { retirarArchivo(); return res.status(401).json({ error: 'Autenticación requerida' }); }
+        const user = db.prepare("SELECT id, role FROM users WHERE id = ?").get(String(payload.userId));
+        if (!user || !hasEventAccess(user.id, event_id, user.role)) {
+            retirarArchivo();
+            return res.status(403).json({ error: 'No tienes acceso a este evento' });
+        }
+        return next();
+    } catch (e) {
+        return res.status(500).json({ error: 'Error interno' });
+    }
+}
+
 // Subir foto (público — con guest_token)
-router.post('/upload', upload.single('photo'), (req, res) => {
+// B6 (v12.44.859): la foto pasa por el optimizador real ANTES de guardarse definitivamente:
+// rota por orientación EXIF, retira metadatos (ubicación), limita a 1920 px el lado mayor,
+// recompresión en su propio formato, 400 para no-imágenes y para fotos de más de 50 MP.
+// v12.44.859: antes del optimizador va la comprobación de permiso (authorizeAlbumUpload).
+// BLOQUE RETIRADO (v12.44.859, permiso antes de procesar): router.post('/upload', upload.single('photo'), optimizeUploadedImage, …
+router.post('/upload', upload.single('photo'), authorizeAlbumUpload, optimizeUploadedImage, (req, res) => {
     try {
         if (!req.file) return res.status(400).json({ error: 'Archivo requerido' });
         const { guest_token, caption, event_id } = req.body;
@@ -176,3 +291,8 @@ router.delete('/:eventId/:photoId', authMiddleware(['ADMIN', 'PRODUCTOR']), requ
 });
 
 module.exports = router;
+// B6 (v12.44.859): el optimizador y sus constantes, para que src/routes/index.js los reexporte
+// (delegar en el otro sentido sería una carga circular) y para las pruebas.
+module.exports.optimizeUploadedImage = optimizeUploadedImage;
+module.exports.MAX_ALBUM_PHOTO_SIDE = MAX_ALBUM_PHOTO_SIDE;
+module.exports.MAX_ALBUM_PHOTO_PIXELS = MAX_ALBUM_PHOTO_PIXELS;

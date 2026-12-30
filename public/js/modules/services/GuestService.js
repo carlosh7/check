@@ -7,6 +7,23 @@ import { ApiServiceInstance } from './ApiService.js';
 import { AppStateManager } from '../core/State.js';
 import { ToastManager } from '../components/Toast.js';
 
+// v12.44.859 (auditoría 2026-12-28, M8): neutralización de fórmulas CSV. Una celda que empieza por
+// "=", "+", "-" o "@" (o tabulador/salto de línea tras espacios) se ejecuta como fórmula en Excel;
+// se neutraliza anteponiendo un apóstrofo y se entrecomilla si toca. Este servicio es módulo ES y
+// `public/js/modules/csv-safe.js` es un script clásico (sin `export`, lo usará app.js como
+// window.CsvSafe), así que NO se puede importar desde aquí: se duplica la MISMA lógica.
+// Fuentes de verdad (mantener sincronizadas):
+//   - public/js/modules/csv-safe.js  (navegador, script clásico → window.CsvSafe)
+//   - src/utils/csv-safe.js          (servidor, CommonJS → csvCell/csvField/csvRow)
+function csvField(value, separador) {
+    const sep = separador || ',';
+    // Un número de verdad (un importe negativo, p. ej.) no es una fórmula: tal cual, sin apóstrofo.
+    if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+    const text = (value === null || value === undefined) ? '' : String(value);
+    const safe = /^\s*[=+\-@\t\r\n]/.test(text) ? "'" + text : text;
+    return /["\r\n]/.test(safe) || safe.indexOf(sep) > -1 ? '"' + safe.replace(/"/g, '""') + '"' : safe;
+}
+
 class GuestService {
     constructor() {
         this.cache = new Map();
@@ -218,15 +235,29 @@ class GuestService {
             return;
         }
         
+        // BLOQUE RETIRADO (v12.44.859, M8): el armado casero `"${v}"` solo entrecomillaba y NO
+        // neutralizaba fórmulas (un nombre "=HYPERLINK(...)" se ejecutaba en Excel). Ahora cada
+        // celda pasa por csvField (lógica gemela de public/js/modules/csv-safe.js). Original:
+        // const csv = [
+        //     ['Nombre', 'Email', 'Empresa', 'Cargo', 'Teléfono', 'Estado'].join(','),
+        //     ...guests.map(g => [
+        //         `"${g.name || ''}"`,
+        //         `"${g.email || ''}"`,
+        //         `"${g.organization || ''}"`,
+        //         `"${g.position || ''}"`,
+        //         `"${g.phone || ''}"`,
+        //         `"${g.status || ''}"`
+        //     ].join(','))
+        // ].join('\n');
         const csv = [
             ['Nombre', 'Email', 'Empresa', 'Cargo', 'Teléfono', 'Estado'].join(','),
             ...guests.map(g => [
-                `"${g.name || ''}"`,
-                `"${g.email || ''}"`,
-                `"${g.organization || ''}"`,
-                `"${g.position || ''}"`,
-                `"${g.phone || ''}"`,
-                `"${g.status || ''}"`
+                csvField(g.name || ''),
+                csvField(g.email || ''),
+                csvField(g.organization || ''),
+                csvField(g.position || ''),
+                csvField(g.phone || ''),
+                csvField(g.status || '')
             ].join(','))
         ].join('\n');
         

@@ -72,8 +72,21 @@ function toUrl(pattern) {
 describe('Smoke test de routers (v12.44.849)', () => {
     const files = fs.readdirSync(ROUTES_DIR).filter(f => f.endsWith('.routes.js')).sort();
     const prefixes = mountPrefixes();
-    const admin = db.prepare("SELECT id, username, role FROM users WHERE role = 'ADMIN' AND status = 'APPROVED' LIMIT 1").get();
+    // v12.44.859 (Fase 4, suite autosuficiente): admin PROPIO del test. Antes tomaba «el primer ADMIN
+    // de la base»; en una base de datos recién creada no hay ninguno y el archivo moría al cargar
+    // (admin.id de undefined) salvo que otra prueba hubiera sembrado uno antes (dependía del orden).
+    // Mismo patrón que tests/security-audit-2026-11-25.test.js y hardening-undo-2026-12-28.
+    // BLOQUE RETIRADO (v12.44.859): const admin = db.prepare("SELECT id, username, role FROM users WHERE role = 'ADMIN' AND status = 'APPROVED' LIMIT 1").get();
+    const admin = { id: require('crypto').randomUUID(), username: 'qa-smoke-admin-' + Date.now() + '@test.local', role: 'ADMIN' };
     const adminToken = generateToken({ userId: admin.id, username: admin.username, role: admin.role });
+
+    beforeAll(() => {
+        db.prepare("INSERT INTO users (id, username, password, role, display_name, status, created_at) VALUES (?, ?, ?, 'ADMIN', 'QA smoke', 'APPROVED', ?)")
+          .run(admin.id, admin.username, 'sin-acceso-' + admin.id, new Date().toISOString());
+    });
+    afterAll(() => {
+        try { db.prepare("DELETE FROM users WHERE id = ?").run(admin.id); } catch (e) {}
+    });
 
     test('todos los archivos de rutas cargan y son routers de Express', () => {
         expect(files.length).toBeGreaterThan(40);

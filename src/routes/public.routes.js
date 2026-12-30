@@ -256,17 +256,62 @@ router.get('/kiosk/:eventId/search', (req, res) => {
     } catch(err) { res.status(500).json({ error: err.message }); }
 });
 
+// A28 (v12.44.859): los tres códigos QR que la aplicación pone en circulación llegan a este endpoint.
+//  1. Credencial impresa y QR del portal → el qr_token del invitado (un secreto, formato de siempre).
+//  2. Billete digital (ticket.js) → JSON {"g": <id invitado>, "e": <id evento>} (un id, no secreto).
+//  3. Imagen /api/guests/qr/:id (portal) → URL …/api/guests/by-id/<id>.
+// Los formatos 2 y 3 identifican por ID, no por secreto: se resuelven bajo la MISMA regla que la
+// búsqueda por nombre del kiosco — solo con kioskTokenOk válida para el evento del invitado (403 si
+// no). Devuelven lo mismo que el flujo de siempre: el nombre, sin crear ni filtrar qr_token.
+function normalizarCodigoCheckin(body) {
+    const guestToken = typeof body.guest_token === 'string' ? body.guest_token.trim() : '';
+    const guestId = typeof body.guest_id === 'string' ? body.guest_id.trim() : '';
+    const eventId = typeof body.event_id === 'string' ? body.event_id.trim() : '';
+    // El kiosco (kiosk.js) ya normalizó y manda guest_id explícito; el evento declarado es el suyo.
+    if (guestId) return { porId: true, guestId: guestId, eventoDeclarado: eventId || null };
+    if (!guestToken) return null; // sin código: el manejador responde 'Token requerido'
+    if (guestToken.charAt(0) === '{') {
+        try {
+            const j = JSON.parse(guestToken);
+            const g = j && typeof j.g === 'string' ? j.g.trim() : '';
+            if (!g) return { invalido: 'Código no reconocido' };
+            const e = j && typeof j.e === 'string' ? j.e.trim() : '';
+            return { porId: true, guestId: g, eventoDeclarado: eventId || (e || null) };
+        } catch (_) { return { invalido: 'Código no reconocido' }; }
+    }
+    // URL del QR del portal: el id va detrás de /api/guests/by-id/ (sin query ni fragmento)
+    const marcador = '/api/guests/by-id/';
+    const pos = guestToken.indexOf(marcador);
+    if (pos !== -1) {
+        const id = guestToken.slice(pos + marcador.length).split('?')[0].split('#')[0].replace(/\/+$/, '');
+        if (!id || id.indexOf('/') !== -1) return { invalido: 'Código no reconocido' };
+        return { porId: true, guestId: id, eventoDeclarado: eventId || null };
+    }
+    // El secreto de siempre va desnudo: cualquier URL, data: o esquema extraño no es un token
+    if (guestToken.indexOf('/') !== -1 || /^data:/i.test(guestToken) || /^[a-z][a-z0-9+.-]*:\/\//i.test(guestToken)) {
+        return { invalido: 'Código no reconocido' };
+    }
+    return { porId: false, token: guestToken };
+}
+
 // Auto-check-in público (vía QR token)
 router.post('/kiosk/checkin', (req, res) => {
     try {
-        const { guest_token } = req.body;
-        if (!guest_token) return res.status(400).json({ error: 'Token requerido' });
+        const body = req.body || {};
+        const codigo = normalizarCodigoCheckin(body);
+        if (!codigo) return res.status(400).json({ error: 'Token requerido' });
+        if (codigo.invalido) return res.status(400).json({ error: codigo.invalido });
         // v12.44.854 (auditoría 2026-12-28, A12): antes solo se miraba la maestra y el check-in daba 404
-        // para invitados que viven SOLO en la BD de su evento. findGuestByQrToken recorre maestra y BDs
-        // de evento y devuelve la conexión donde hay que escribir el check-in.
-        const found = findGuestByQrToken(guest_token);
+        // para invitados que viven SOLO en la BD de su evento. findGuestByQrToken / findGuestAnywhere
+        // recorren maestra y BDs de evento y devuelven la conexión donde hay que escribir el check-in.
+        const found = codigo.porId ? findGuestAnywhere(codigo.guestId) : findGuestByQrToken(codigo.token);
         const guest = found ? found.guest : null;
         if (!guest) return res.status(404).json({ error: 'Invitado no encontrado' });
+        // A28 (v12.44.859): si el código declara un evento y no es el del invitado, el código no
+        // corresponde a este registro (manipulado o corrupto): rechazo claro, no 500.
+        if (codigo.eventoDeclarado && String(codigo.eventoDeclarado) !== String(guest.event_id)) {
+            return res.status(400).json({ error: 'Ese código no es de este evento' });
+        }
         if (!kioskTokenOk(guest.event_id, req)) return res.status(403).json({ error: 'Kiosco no autorizado para este evento' });
         if (guest.checked_in) return res.json({ success: true, alreadyCheckedIn: true, guest: { name: guest.name } });
         // v12.44.854 (auditoría 2026-12-28, A12): la conexión correcta la entrega findGuestByQrToken
@@ -373,6 +418,11 @@ router.get('/event/:id/qr', (req, res) => {
 });
 
 // QR del invitado individual (para portal/ticket)
+// A28 (v12.44.859): la imagen pasa a codificar el qr_token del invitado —el secreto de check-in, igual
+// que la credencial impresa— y exige el token de portal del PROPIO invitado: quien tiene el enlace del
+// portal ya recibe ese qr_token en la respuesta de /portal/:guestId, así que aquí no se expone nada
+// nuevo; sin el token, nada (antes bastaba el id del invitado y el kiosco no entendía el código: era
+// una URL by-id con el id a la vista).
 router.get('/guests/qr/:guestId', (req, res) => {
     try {
         // v12.44.854 (auditoría 2026-12-28, A12): el QR puede pertenecer a un invitado que vive SOLO en
@@ -380,11 +430,25 @@ router.get('/guests/qr/:guestId', (req, res) => {
         const foundQr = findGuestAnywhere(req.params.guestId);
         const guest = foundQr ? foundQr.guest : null;
         if (!guest) return res.status(404).json({ error: 'Invitado no encontrado' });
+        const { verifyPortalToken } = require('../security/portal-token');
+        if (!verifyPortalToken(req.query.t, guest.id)) return res.status(403).json({ error: 'Token de portal inválido' });
+        // A28: a un invitado anterior sin qr_token se le crea aquí el suyo (una sola vez), tras
+        // validar el token de portal — misma regla que /guests/qr/:id/token (v12.44.854).
+        let token = guest.qr_token;
+        if (!token && foundQr.conn) {
+            const { v4: uuidv4 } = require('uuid');
+            token = uuidv4();
+            foundQr.conn.prepare('UPDATE guests SET qr_token = ? WHERE id = ?').run(token, guest.id);
+        }
+        if (!token) return res.status(404).json({ error: 'Invitado no encontrado' });
         const QRCode = require('qrcode');
-        const url = (req.headers['x-forwarded-proto'] || 'http') + '://' + req.get('host') + '/api/guests/by-id/' + guest.id;
-        QRCode.toBuffer(url, { width: 300, margin: 1, color: { dark: '#1e293b', light: '#ffffff' } }).then(function(buf) {
+        // BLOQUE RETIRADO (v12.44.859, A28): la imagen codificaba una URL by-id con el id del invitado
+        // a la vista; el kiosco la leía como si fuera el token y respondía 404 «Invitado no encontrado».
+        // const url = (req.headers['x-forwarded-proto'] || 'http') + '://' + req.get('host') + '/api/guests/by-id/' + guest.id;
+        QRCode.toBuffer(token, { width: 300, margin: 1, color: { dark: '#1e293b', light: '#ffffff' } }).then(function(buf) {
             res.setHeader('Content-Type', 'image/png');
-            res.setHeader('Cache-Control', 'public, max-age=3600');
+            // A28: la imagen lleva el secreto de check-in en la URL (?t=): nada de cachés compartidas
+            res.setHeader('Cache-Control', 'private, no-store');
             res.send(buf);
         }).catch(function(err) { res.status(500).json({ error: err.message }); });
     } catch(err) { res.status(500).json({ error: err.message }); }

@@ -95,6 +95,14 @@ function isLoginLocked(username) {
     return !!(entry.lockedUntil && entry.lockedUntil > now);
 }
 
+// B5 (v12.44.859): segundos que faltan para que la cuenta desbloquee; alimenta la cabecera
+// Retry-After del 429 (0 si no hay bloqueo activo).
+function loginLockRetryAfterSeconds(username) {
+    const entry = loginFailures.get(username);
+    if (!entry || !entry.lockedUntil) return 0;
+    return Math.max(1, Math.ceil((entry.lockedUntil - Date.now()) / 1000));
+}
+
 function registerLoginFailure(username) {
     const now = Date.now();
     let entry = loginFailures.get(username);
@@ -259,6 +267,8 @@ function loginRoute(req, res) {
         if (isLoginLocked(username)) {
             logger.warn(`[AUTH] Cuenta bloqueada temporalmente por intentos fallidos: ${username}`);
             logAction(req, AUDIT_ACTIONS.LOGIN_FAILED, { username, reason: 'account_locked' });
+            // B5 (v12.44.859): el 429 del bloqueo lleva Retry-After en segundos
+            res.set('Retry-After', String(loginLockRetryAfterSeconds(username)));
             return res.status(429).json({
                 success: false,
                 message: 'Demasiados intentos fallidos de acceso. Por seguridad, esta cuenta queda bloqueada temporalmente. Inténtalo de nuevo más tarde.'
@@ -413,7 +423,17 @@ function loginRouteLegacy(req, res) {
     }
 }
 
-router.post('/login', limiters.authLimiter,
+// BLOQUE RETIRADO (v12.44.859, B5): el authLimiter (5/min por dirección) ya no se monta en el
+// login — bloqueaba a la sexta persona de una misma red que entrara a la vez. El tope fino por
+// dirección del acceso es ahora limiters.login (10/min) y lo monta server.js junto al `auth`
+// (50/15 min); la fuerza bruta por cuenta sigue cortada por el bloqueo de más arriba (8 fallos
+// en 15 minutos, reiniciado al acertar). El authLimiter se queda para signup, setup/admin y
+// delete-account, que siguen estrictos (5/min por dirección).
+// router.post('/login', limiters.authLimiter,
+//     body('username').isString().trim().notEmpty().withMessage('Usuario requerido'),
+//     body('password').isString().notEmpty().withMessage('Contraseña requerida'),
+//     loginRoute);
+router.post('/login',
     body('username').isString().trim().notEmpty().withMessage('Usuario requerido'),
     body('password').isString().notEmpty().withMessage('Contraseña requerida'),
     loginRoute);

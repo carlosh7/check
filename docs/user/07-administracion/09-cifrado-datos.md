@@ -130,10 +130,16 @@ Cada 6 horas la aplicación genera un respaldo **cifrado** en `DATOS/system/back
 |---|---|
 | `check_app_backup_<fecha>.db.enc` | La base de datos general (usuarios, eventos, empresas) |
 | `check_event_backup_<fecha>_<id de evento>.db.enc` | La base de datos de cada evento: **aquí están los invitados** |
-| `check_uploads_backup_<fecha>.tar.gz.enc` | Los archivos subidos (logos de gafetes y fotos del álbum) |
+| `check_uploads_backup_<fecha>.tar.gz.enc` | Los archivos subidos: logos de gafetes, fotos del álbum aprobadas (`photos`) y las **pendientes de moderación** (`photos-pending`, v12.44.859) |
 
 Antes solo se respaldaba la primera parte, así que los invitados de los eventos con base de datos
 propia quedaban fuera del respaldo. Se conservan 7 días.
+
+**v12.44.859:** hasta esta versión las fotos del álbum que aún estaban **pendientes de moderación**
+(vivían en `DATOS/photos-pending`) no entraban en el respaldo: un desastre las habría perdido todas,
+aunque estuvieran aprobadas las demás. Ahora viajan en el mismo paquete de subidas y se restauran
+con él (`tar -xzf` sobre `DATOS`, rutas relativas). Si la carpeta no existe, el respaldo sigue
+funcionando igual.
 
 **Comprobar que un respaldo se puede restaurar** (descifra, abre y revisa las tablas):
 

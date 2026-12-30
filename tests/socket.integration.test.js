@@ -71,17 +71,24 @@ describe('Socket.io — puerta de autenticación (v12.44.852)', () => {
 
     test('anónimo SÍ entra a una sala de quiz (jugadores sin sesión)', function(done) {
         const s = connect();
+        let settledQ = false;
+        let guardaQ = null; // v12.44.859: la guarda se cancela al terminar (no colgar Jest)
+        const finQ = function(err) {
+            if (settledQ) return; settledQ = true;
+            if (guardaQ) { clearTimeout(guardaQ); guardaQ = null; }
+            try { s.disconnect(); } catch (e) {}
+            if (err) return done(err); done();
+        };
         s.on('connect', function() {
             s.on('presence_update', function(msg) {
                 // el motor emite presence_update al unirse: prueba de que quedó en la sala
                 expect(Array.isArray(msg.editors)).toBe(true);
-                if (settledQ) return; settledQ = true; s.disconnect(); done();
+                finQ();
             });
             s.emit('join_event', 'quiz:session-456');
         });
-        s.on('connect_error', function(e) { throw new Error('la sala de quiz debía aceptar anónimos: ' + e.message); });
-        let settledQ = false;
-        setTimeout(function() { if (settledQ) return; settledQ = true; try { s.disconnect(); } catch (e) {} done(new Error('timeout esperando presence_update')); }, 4000);
+        s.on('connect_error', function(e) { finQ(new Error('la sala de quiz debía aceptar anónimos: ' + e.message)); });
+        guardaQ = setTimeout(function() { finQ(new Error('timeout esperando presence_update')); }, 4000);
     });
 
     test('token inválido → la conexión se rechaza', function(done) {
@@ -97,15 +104,22 @@ describe('Socket.io — puerta de autenticación (v12.44.852)', () => {
     test('JWT válido SÍ entra a la sala de evento', function(done) {
         const token = generateToken({ userId: 'user-test-1', username: 'qa', role: 'PRODUCTOR' });
         const s = connect({ auth: { token: token } });
+        let settledJ = false;
+        let guardaJ = null; // v12.44.859: la guarda se cancela al terminar (no colgar Jest)
+        const finJ = function(err) {
+            if (settledJ) return; settledJ = true;
+            if (guardaJ) { clearTimeout(guardaJ); guardaJ = null; }
+            try { s.disconnect(); } catch (e) {}
+            if (err) return done(err); done();
+        };
         s.on('connect', function() {
             s.emit('join_event', 'evento-real-123', function(resp) {
                 expect(resp === undefined || resp === null || !resp.error).toBe(true);
-                if (settledJ) return; settledJ = true; s.disconnect(); done();
+                finJ();
             });
         });
-        s.on('connect_error', function(e) { throw new Error('JWT válido rechazado: ' + e.message); });
-        let settledJ = false;
-        setTimeout(function() { if (settledJ) return; settledJ = true; try { s.disconnect(); } catch (e) {} done(new Error('timeout esperando ack')); }, 4000);
+        s.on('connect_error', function(e) { finJ(new Error('JWT válido rechazado: ' + e.message)); });
+        guardaJ = setTimeout(function() { finJ(new Error('timeout esperando ack')); }, 4000);
     });
 
     test('editing_guest anónimo se ignora (sin suplantación de presencia)', function(done) {
@@ -167,8 +181,10 @@ describe('Socket.io — puerta de autenticación (v12.44.852)', () => {
             const token = generateToken({ userId: outsider.id, username: outsider.username, role: 'PRODUCTOR' });
             const s = connect({ auth: { token: token } });
             let settled = false;
+            let guarda = null; // v12.44.859: la guarda se cancela al terminar (no colgar Jest)
             const finish = function(err) {
                 if (settled) return; settled = true;
+                if (guarda) { clearTimeout(guarda); guarda = null; }
                 try { s.disconnect(); } catch (e) {}
                 if (err) return done(err); done();
             };
@@ -192,15 +208,17 @@ describe('Socket.io — puerta de autenticación (v12.44.852)', () => {
                 });
             });
             s.on('connect_error', function(e) { finish(new Error('la conexión con JWT válido debía aceptarse: ' + e.message)); });
-            setTimeout(function() { finish(new Error('timeout esperando el ack de join_event')); }, 4000);
+            guarda = setTimeout(function() { finish(new Error('timeout esperando el ack de join_event')); }, 4000);
         });
 
         test('usuario con acceso (ADMIN): join_event acepta y recibe una emisión de la sala', function(done) {
             const token = generateToken({ userId: 'qa-sock-admin-ok', username: 'qa-admin-ok', role: 'ADMIN' });
             const s = connect({ auth: { token: token } });
             let settled = false;
+            let guarda = null; // v12.44.859: la guarda se cancela al terminar (no colgar Jest)
             const finish = function(err) {
                 if (settled) return; settled = true;
+                if (guarda) { clearTimeout(guarda); guarda = null; }
                 try { s.disconnect(); } catch (e) {}
                 if (err) return done(err); done();
             };
@@ -216,7 +234,7 @@ describe('Socket.io — puerta de autenticación (v12.44.852)', () => {
                 });
             });
             s.on('connect_error', function(e) { finish(new Error('el ADMIN debía conectar: ' + e.message)); });
-            setTimeout(function() { finish(new Error('timeout esperando presence_update')); }, 4000);
+            guarda = setTimeout(function() { finish(new Error('timeout esperando presence_update')); }, 4000);
         });
 
         test('socket anónimo: poll_vote NO se retransmite a la sala', function(done) {
@@ -224,8 +242,10 @@ describe('Socket.io — puerta de autenticación (v12.44.852)', () => {
             const listener = connect({ auth: { token: generateToken({ userId: 'qa-sock-admin-listener', username: 'qa-admin-listener', role: 'ADMIN' }) } });
             const anon = connect();
             let settled = false;
+            let guarda = null; // v12.44.859: la guarda se cancela al terminar (no colgar Jest)
             const finish = function(err) {
                 if (settled) return; settled = true;
+                if (guarda) { clearTimeout(guarda); guarda = null; }
                 try { listener.disconnect(); anon.disconnect(); } catch (e) {}
                 if (err) return done(err); done();
             };
@@ -242,7 +262,7 @@ describe('Socket.io — puerta de autenticación (v12.44.852)', () => {
                 });
             });
             listener.on('connect_error', function(e) { finish(new Error('el oyente debía conectar: ' + e.message)); });
-            setTimeout(function() { finish(new Error('timeout del test de poll_vote anónimo')); }, 5000);
+            guarda = setTimeout(function() { finish(new Error('timeout del test de poll_vote anónimo')); }, 5000);
         });
 
         // v12.44.854 (auditoría 2026-12-28, A6, remate): el rol NO sale del token. Un token firmado
@@ -253,8 +273,10 @@ describe('Socket.io — puerta de autenticación (v12.44.852)', () => {
             db.prepare("DELETE FROM users WHERE id = ?").run(borrado.id);
             const s = connect({ auth: { token: token } });
             let settled = false;
+            let guarda = null; // v12.44.859: la guarda se cancela al terminar (no colgar Jest)
             const finish = function(err) {
                 if (settled) return; settled = true;
+                if (guarda) { clearTimeout(guarda); guarda = null; }
                 try { s.disconnect(); } catch (e) {}
                 if (err) return done(err); done();
             };
@@ -269,7 +291,7 @@ describe('Socket.io — puerta de autenticación (v12.44.852)', () => {
                 });
             });
             s.on('connect_error', function(e) { finish(new Error('la conexión debía abrirse y el join rechazarse: ' + e.message)); });
-            setTimeout(function() { finish(new Error('timeout esperando el ack de join_event')); }, 4000);
+            guarda = setTimeout(function() { finish(new Error('timeout esperando el ack de join_event')); }, 4000);
         });
     });
 });

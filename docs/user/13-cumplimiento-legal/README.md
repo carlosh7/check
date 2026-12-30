@@ -95,6 +95,17 @@ validar con abogado antes del uso definitivo):
 - `/legal/privacidad` — Política de Tratamiento de Datos Personales
 - `/legal/cookies` — Política de cookies y almacenamiento local
 
+**Editar los textos desde el panel (arreglado en v12.44.859).** En
+**Sistema → Legales** se editan la Política de Privacidad y los Términos del
+Servicio con el editor de texto enriquecido, y se guardan con los botones
+"Guardar Política" y "Guardar Términos". Hasta esta versión esos botones
+estaban rotos (su identificador interno estaba mal escrito: el texto se editaba
+y **se perdía al salir de la pantalla**) y lo que se guardaba no reaparecía al
+volver a abrir el editor ni en los modales legales del acceso. Ahora el guardado
+va por la ruta propia (`PUT /api/settings/legal`), tras guardar la vista se
+recarga con lo guardado, y los modales legales muestran siempre el texto más
+reciente.
+
 ## 7. Export de consentimientos (panel de compliance)
 
 En Compliance → Consentimientos: `GET /api/compliance/consent/<eventId>/export`

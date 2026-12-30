@@ -17,12 +17,16 @@ const fs = require('fs');
 
 const MIGRATIONS_DIR = path.join(__dirname, '../../migrations');
 
-// Asegurar que existe la tabla de tracking
-db.exec(`CREATE TABLE IF NOT EXISTS _migrations (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL UNIQUE,
-    applied_at TEXT DEFAULT (datetime('now'))
-)`);
+// BLOQUE RETIRADO (v12.44.859, auditoría 2026-12-28, M6): la tabla _migrations se define en
+// UN SOLO sitio — src/utils/schema.js (con esta misma forma: id INTEGER PRIMARY KEY
+// AUTOINCREMENT); server.js carga ./database (línea 9) antes de llegar aquí (línea 531), así
+// que la tabla siempre existe cuando este módulo corre. Antes había dos definiciones con
+// tipos incompatibles (schema.js la creaba con id TEXT) y cada una podía ganar según el orden.
+// db.exec(`CREATE TABLE IF NOT EXISTS _migrations (
+//     id INTEGER PRIMARY KEY AUTOINCREMENT,
+//     name TEXT NOT NULL UNIQUE,
+//     applied_at TEXT DEFAULT (datetime('now'))
+// )`);
 
 if (!fs.existsSync(MIGRATIONS_DIR)) {
     fs.mkdirSync(MIGRATIONS_DIR, { recursive: true });

@@ -48,6 +48,20 @@ Las categorías se gestionan desde la pestaña **"Categorías"** del evento.
 - Asigna **precio** a cada categoría (si el evento requiere pago)
 - Define **capacidad máxima** para controlar aforo
 
+### Código QR del registro (Ajustes > Enlace de Registro Público)
+Junto al enlace de registro hay un botón **"Ver código QR"** (novedad v12.44.859,
+antes el botón existía en el código pero no aparecía en pantalla y la ventana nunca
+se abría). Al pulsarlo se abre una ventana con:
+
+- El **código QR** que lleva, al escanearlo, a la página de registro público del evento
+  (`/registro.html?event=…`)
+- El **enlace en texto** debajo, para copiarlo a mano
+- El botón **"Descargar PNG"**, que guarda el código como imagen (útil para imprimir
+  carteles o meterlo en presentaciones)
+
+Se cierra con la **X**, con "Cerrar" o pulsando **Escape**. Los colores del código
+salen de la personalización visual del evento (Colores QR).
+
 ## Guardar cambios
 Todos los cambios se guardan con el botón **"Guardar Cambios"** al final de la página de Ajustes.
 

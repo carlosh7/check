@@ -122,6 +122,29 @@ function apiLimitWindowMs() {
     return Number.isInteger(n) && n > 0 ? n : 15 * 60 * 1000;
 }
 
+// v12.44.859 (auditoría 2026-12-28, B5): topes del acceso configurables por entorno. El del
+// login por DIRECCIÓN sube de 5 a 10 por minuto (el de siempre bloqueaba a la sexta persona
+// de una misma red que entrara a la vez); el de la pantalla de estado de registro se separa
+// del tope `auth` (es una consulta de solo lectura que hace todo el mundo al abrir el acceso).
+// La fuerza bruta contra la CUENTA la corta el bloqueo de auth.routes.js (8 fallos/15 min,
+// reiniciado al acertar): no se duplica aquí con otro limitador por cuenta.
+function loginLimitMax() {
+    const n = parseInt(process.env.LOGIN_RATE_MAX, 10);
+    return Number.isInteger(n) && n > 0 ? n : 10;
+}
+function loginLimitWindowMs() {
+    const n = parseInt(process.env.LOGIN_RATE_WINDOW_MS, 10);
+    return Number.isInteger(n) && n > 0 ? n : 60 * 1000;
+}
+function signupStatusLimitMax() {
+    const n = parseInt(process.env.SIGNUP_STATUS_RATE_MAX, 10);
+    return Number.isInteger(n) && n > 0 ? n : 600;
+}
+function signupStatusLimitWindowMs() {
+    const n = parseInt(process.env.SIGNUP_STATUS_RATE_WINDOW_MS, 10);
+    return Number.isInteger(n) && n > 0 ? n : 15 * 60 * 1000;
+}
+
 // v12.44.857 (auditoría 2026-12-28, hallazgo al probar M11): express-rate-limit 7 ya no expone
 // `.max` ni `.windowMs` en el middleware, así que el estado de los límites (getRateLimitStatus, que
 // sirve la pantalla de seguridad) los devolvía vacíos. Se guardan aquí las opciones reales de cada uno.
@@ -183,6 +206,21 @@ const limiters = {
         windowMs: 60 * 1000,
         max: 5,
         message: { error: 'Demasiados intentos de autenticación. Espera 1 minuto.' }
+    }),
+    // v12.44.859 (auditoría 2026-12-28, B5): tope del ACCESO por dirección: 10 intentos por minuto
+    // (antes compartía el authLimiter de 5/min con signup, setup y delete-account, que siguen
+    // estrictos en 5). La fuerza bruta por cuenta la corta el bloqueo de auth.routes.js.
+    login: createLimiter({
+        windowMs: loginLimitWindowMs(),
+        max: loginLimitMax(),
+        message: { error: 'Demasiados intentos de acceso desde esta conexión. Espera un minuto y vuelve a intentarlo.' }
+    }),
+    // v12.44.859 (B5): estado del registro (GET /api/signup/status): consulta pública de solo
+    // lectura que pide la pantalla de acceso de todo el mundo; tope propio y holgado.
+    signupStatus: createLimiter({
+        windowMs: signupStatusLimitWindowMs(),
+        max: signupStatusLimitMax(),
+        message: { error: 'Demasiadas consultas del estado de registro. Espera unos minutos.' }
     }),
     importLimiter: createLimiter({
         windowMs: 60 * 1000,

@@ -208,7 +208,7 @@ write_secret() {
     return 1
 }
 
-for SECRET_NAME in JWT_SECRET ENCRYPTION_KEY DEPLOY_WEBHOOK_SECRET; do
+for SECRET_NAME in JWT_SECRET ENCRYPTION_KEY; do
     # Valor actual en el entorno (eval indirecto portable en sh)
     eval "SECRET_VALUE=\${$SECRET_NAME:-}"
     if [ ! -z "$SECRET_VALUE" ]; then
@@ -221,6 +221,26 @@ for SECRET_NAME in JWT_SECRET ENCRYPTION_KEY DEPLOY_WEBHOOK_SECRET; do
         echo "  ❌ $SECRET_NAME ausente y .env no escribible: defínelo como variable de entorno"
     fi
 done
+
+# v12.44.859: DEPLOY_WEBHOOK_SECRET es OPCIONAL — sin ella el webhook de despliegue queda
+# desactivado y la ruta /api/deploy/webhook responde 503 "desactivado en este servidor".
+# Que simplemente no esté definida NO es un error: aviso informativo, no ❌ (el ❌ queda
+# solo para el caso de secreto presente pero débil y sin poder regenerarlo).
+if [ ! -z "${DEPLOY_WEBHOOK_SECRET:-}" ]; then
+    echo "  ✅ DEPLOY_WEBHOOK_SECRET viene del entorno"
+elif grep -q "^DEPLOY_WEBHOOK_SECRET=.\{32,\}" .env 2>/dev/null; then
+    echo "  ✅ DEPLOY_WEBHOOK_SECRET ya está en .env"
+elif grep -q "^DEPLOY_WEBHOOK_SECRET=." .env 2>/dev/null; then
+    if write_secret DEPLOY_WEBHOOK_SECRET "$(gen_secret)"; then
+        echo "  ⚠️ DEPLOY_WEBHOOK_SECRET en .env era débil (<32 caracteres): regenerado fuerte"
+    else
+        echo "  ❌ DEPLOY_WEBHOOK_SECRET en .env es débil (<32 caracteres) y no se pudo regenerar: defínelo como variable de entorno"
+    fi
+elif write_secret DEPLOY_WEBHOOK_SECRET "$(gen_secret)"; then
+    echo "  ✅ DEPLOY_WEBHOOK_SECRET auto-generado en .env"
+else
+    echo "  ℹ️  DEPLOY_WEBHOOK_SECRET no definida: el webhook de despliegue queda DESACTIVADO (la ruta /api/deploy/webhook responde 503). Defínela en el .env si quieres auto-despliegue desde GitHub."
+fi
 
 # 5. Verificar base de datos
 echo "🗄️  Verificando base de datos..."

@@ -41,9 +41,20 @@ misma tarjeta: las tablets con el enlace anterior dejarán de funcionar. Detalle
 > existía y el propio servidor prohibía usar la cámara en todas sus páginas. Si una tablet venía mostrando
 > el recuadro vacío, basta con volver a cargar la página del kiosco.
 >
-> **Qué código lee el kiosco:** el código QR **de la credencia del invitado**. El del **billete digital**
-> (el enlace que se envía por WhatsApp) todavía no lo reconoce: está anotado para una próxima versión.
-> Mientras tanto, a esos invitados se les busca por nombre.
+> **Novedad de la versión 12.44.859 — el kiosco entiende TODOS los códigos de la aplicación.** Los tres
+> que existen hoy:
+>
+> 1. **La credencial impresa** (y el código del **portal del asistente**): lleva por dentro la clave
+>    secreta del invitado. Es el formato de siempre y el preferido.
+> 2. **El billete digital** (el enlace que se envía por WhatsApp o correo): su código lleva el número del
+>    invitado y del evento, y ahora el kiosco lo acepta sin problema.
+> 3. **Códigos viejos del portal** ya abiertos en teléfonos (imágenes descargadas antes de esta versión):
+>    también se aceptan, siempre que la tablet tenga la clave del evento.
+>
+> En todos los casos la tablet debe tener la clave del evento (viene en su enlace): sin esa clave, los
+> códigos que identifican por número se rechazan y no se registra a nadie. Si el código escaneado es de
+> **otro evento**, el kiosco lo dice en letras: *"Ese código no es de este evento"*. Y si el texto que
+> llega no es un código de la aplicación, avisa *"Código no reconocido"* en vez de quedarse mudo.
 
 ## Historial de check-in
 La tabla de invitados muestra:
@@ -60,8 +71,10 @@ Puedes descargar el listado de asistentes desde el botón **"Exportar"** en la t
 - **Cámara no disponible** — usa el check-in manual desde la tabla
 - **El lector del kiosco sale vacío o dice que no está disponible** — actualiza a la versión 12.44.858 o
   posterior y vuelve a cargar la página del kiosco (hasta la 12.44.857 el lector no podía funcionar)
-- **El kiosco no reconoce el código del billete digital** — es el caso contado arriba: ese código todavía no
-  se admite; busca al invitado por nombre
+- **"Código no reconocido"** — lo escaneado no es un código de la aplicación (una dirección web ajena, por
+  ejemplo): prueba con la credencial impresa, el billete digital o el código del portal; si no, busca al
+  invitado por nombre
+- **"Ese código no es de este evento"** — el código escaneado pertenece a otro evento: no se registra
 - **"Kiosco no autorizado para este evento"** — el enlace de esa tablet trae una clave que ya se renovó:
   vuelve a copiar el enlace de la tarjeta **"Kiosco de auto-registro"**
 

@@ -8,6 +8,39 @@ const logger = require('./logger');
 const { v4: uuidv4 } = require('uuid');
 const bcrypt = require('bcryptjs');
 
+// v12.44.859 (auditoría 2026-12-28, Fase 4): los «ALTER TABLE … ADD COLUMN» envueltos en
+// try/catch lanzaban y tragaban un error «duplicate column name» en CADA arranque (46+ por
+// apertura). Este ayudante mira el esquema real (PRAGMA table_info) y solo ejecuta el ALTER
+// si la columna falta: reabrir la misma base deja 0 sentencias fallidas. database.js y
+// database-manager.js lo usan igual (en database-manager hay una copia local para evitar el
+// require circular schema <-> database-manager).
+function addColumnIfMissing(db, tabla, columna, definicion) {
+    const tiene = db.prepare('PRAGMA table_info(' + JSON.stringify(tabla) + ')').all()
+        .some(function (c) { return c.name === columna; });
+    if (!tiene) db.exec('ALTER TABLE ' + JSON.stringify(tabla) + ' ADD COLUMN ' + JSON.stringify(columna) + ' ' + definicion);
+}
+
+/**
+ * v12.44.859 (auditoría 2026-12-28, M3): retira la sangría común de todas las líneas de un texto.
+ * Se usa al sembrar las políticas de IA: su listado está anidado dentro de initSchema y cada
+ * línea arrastraba 4 espacios del código. Las líneas en blanco quedan vacías.
+ */
+function sinSangriaComun(texto) {
+    const lineas = String(texto).split('\n');
+    // la primera línea no arrastra la sangría del código (va justo tras el salto de apertura), así
+    // que queda fuera del cálculo y se devuelve tal cual
+    const conTexto = lineas.slice(1).filter(function (l) { return l.trim() !== ''; });
+    if (conTexto.length === 0) return String(texto);
+    const comun = conTexto.reduce(function (min, l) {
+        const n = l.length - l.replace(/^\s+/, '').length;
+        return Math.min(min, n);
+    }, Infinity);
+    return lineas.map(function (l, i) {
+        // las líneas solo con espacios son la sangría de una línea en blanco: quedan vacías
+        return i === 0 ? l : (l.trim() === '' ? '' : l.slice(comun));
+    }).join('\n');
+}
+
 function initSchema(db) {
     // ═══ CREACIÓN DE TABLAS ═══
     
@@ -24,16 +57,16 @@ function initSchema(db) {
     )`);
     
     // Migración segura: agregar columna status si no existe (para DBs antiguas)
-    try { db.exec("ALTER TABLE users ADD COLUMN status TEXT DEFAULT 'PENDING'"); } catch (_) {}
-    try { db.exec("ALTER TABLE users ADD COLUMN role_detail TEXT DEFAULT 'STAFF'"); } catch (_) {}
-    try { db.exec("ALTER TABLE users ADD COLUMN group_id TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE users ADD COLUMN display_name TEXT"); } catch (_) {}
+    addColumnIfMissing(db, "users", "status", "TEXT DEFAULT 'PENDING'");
+    addColumnIfMissing(db, "users", "role_detail", "TEXT DEFAULT 'STAFF'");
+    addColumnIfMissing(db, "users", "group_id", "TEXT");
+    addColumnIfMissing(db, "users", "display_name", "TEXT");
     // v12.44.846 (auditoría 2026-11-25, revocación JWT): instante ISO desde el que los tokens del
     // usuario son válidos. Se actualiza al resetear/cambiar la clave y verifyToken rechaza los tokens
     // cuyo `iat` sea anterior (los emitidos antes quedan revocados, los posteriores siguen valiendo).
     // ALTER protegido: las instalaciones existentes ya tienen la tabla users sin esta columna; en una
     // BD nueva el ALTER se aplica justo después del CREATE TABLE de arriba. NULL = sin revocaciones.
-    try { db.exec("ALTER TABLE users ADD COLUMN token_valid_after TEXT"); } catch (_) {}
+    addColumnIfMissing(db, "users", "token_valid_after", "TEXT");
     // v12.44.848 (auditoría 2026-11-25, D9): session_speakers se usa en sesiones y ponentes pero no tenía CREATE TABLE
     // (borrar una sesión o un ponente respondía 500 siempre).
     try {
@@ -60,64 +93,68 @@ function initSchema(db) {
         FOREIGN KEY (user_id) REFERENCES users (id),
         FOREIGN KEY (group_id) REFERENCES groups (id)
     )`);
-    try { db.exec("ALTER TABLE events ADD COLUMN created_at TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN end_date TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN has_wheel INTEGER DEFAULT 0"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN has_own_db INTEGER DEFAULT 0"); } catch (_) {}
+    addColumnIfMissing(db, "events", "created_at", "TEXT");
+    addColumnIfMissing(db, "events", "end_date", "TEXT");
+    addColumnIfMissing(db, "events", "has_wheel", "INTEGER DEFAULT 0");
+    addColumnIfMissing(db, "events", "has_own_db", "INTEGER DEFAULT 0");
     // 2FA columns (C6-15)
-    try { db.exec("ALTER TABLE users ADD COLUMN totp_secret TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE users ADD COLUMN totp_enabled INTEGER DEFAULT 0"); } catch (_) {}
+    addColumnIfMissing(db, "users", "totp_secret", "TEXT");
+    addColumnIfMissing(db, "users", "totp_enabled", "INTEGER DEFAULT 0");
     
     // Campos de personalización de registro público
-    try { db.exec("ALTER TABLE events ADD COLUMN reg_title TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN reg_welcome_text TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN reg_policy TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN reg_success_message TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN reg_logo_url TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN reg_show_phone INTEGER DEFAULT 1"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN reg_show_org INTEGER DEFAULT 1"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN reg_show_position INTEGER DEFAULT 0"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN reg_show_vegan INTEGER DEFAULT 1"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN reg_show_dietary INTEGER DEFAULT 1"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN badge_config TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN landing_config TEXT"); } catch (_) {}
-    // Migration tracking table (C-04)
-    try { db.exec("CREATE TABLE IF NOT EXISTS _migrations (id TEXT PRIMARY KEY, name TEXT UNIQUE, applied_at TEXT DEFAULT (datetime('now')))"); } catch(_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN reg_show_gender INTEGER DEFAULT 0"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN reg_require_agreement INTEGER DEFAULT 1"); } catch (_) {}
+    addColumnIfMissing(db, "events", "reg_title", "TEXT");
+    addColumnIfMissing(db, "events", "reg_welcome_text", "TEXT");
+    addColumnIfMissing(db, "events", "reg_policy", "TEXT");
+    addColumnIfMissing(db, "events", "reg_success_message", "TEXT");
+    addColumnIfMissing(db, "events", "reg_logo_url", "TEXT");
+    addColumnIfMissing(db, "events", "reg_show_phone", "INTEGER DEFAULT 1");
+    addColumnIfMissing(db, "events", "reg_show_org", "INTEGER DEFAULT 1");
+    addColumnIfMissing(db, "events", "reg_show_position", "INTEGER DEFAULT 0");
+    addColumnIfMissing(db, "events", "reg_show_vegan", "INTEGER DEFAULT 1");
+    addColumnIfMissing(db, "events", "reg_show_dietary", "INTEGER DEFAULT 1");
+    addColumnIfMissing(db, "events", "badge_config", "TEXT");
+    addColumnIfMissing(db, "events", "landing_config", "TEXT");
+    // Migration tracking table (C-04). v12.44.859 (M6): definición ÚNICA — antes había dos
+    // creaciones con tipos incompatibles (ésta con id TEXT y la de src/utils/migrate.js con
+    // id INTEGER PRIMARY KEY AUTOINCREMENT). Gana la forma de migrate.js (su tabla la usan
+    // getApplied/markApplied con ORDER BY id); en BDs existentes IF NOT EXISTS no cambia nada.
+    try { db.exec("CREATE TABLE IF NOT EXISTS _migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, applied_at TEXT DEFAULT (datetime('now')))"); } catch(_) {}
+    addColumnIfMissing(db, "events", "reg_show_gender", "INTEGER DEFAULT 0");
+    addColumnIfMissing(db, "events", "reg_require_agreement", "INTEGER DEFAULT 1");
     // Campos Fase 8: Personalización de Tickets y QR
-    try { db.exec("ALTER TABLE events ADD COLUMN qr_color_dark TEXT DEFAULT '#000000'"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN qr_color_light TEXT DEFAULT '#ffffff'"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN qr_logo_url TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN ticket_bg_url TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN ticket_accent_color TEXT DEFAULT '#7c3aed'"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN reg_email_whitelist TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN reg_email_blacklist TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN google_account_id TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN google_auto_sync_mode TEXT DEFAULT 'scheduled'"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN google_sync_interval INTEGER DEFAULT 60"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN google_last_sync_at TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN google_debounce_until TEXT"); } catch (_) {}
+    addColumnIfMissing(db, "events", "qr_color_dark", "TEXT DEFAULT '#000000'");
+    addColumnIfMissing(db, "events", "qr_color_light", "TEXT DEFAULT '#ffffff'");
+    addColumnIfMissing(db, "events", "qr_logo_url", "TEXT");
+    addColumnIfMissing(db, "events", "ticket_bg_url", "TEXT");
+    addColumnIfMissing(db, "events", "ticket_accent_color", "TEXT DEFAULT '#7c3aed'");
+    addColumnIfMissing(db, "events", "reg_email_whitelist", "TEXT");
+    addColumnIfMissing(db, "events", "reg_email_blacklist", "TEXT");
+    addColumnIfMissing(db, "events", "google_account_id", "TEXT");
+    addColumnIfMissing(db, "events", "google_auto_sync_mode", "TEXT DEFAULT 'scheduled'");
+    addColumnIfMissing(db, "events", "google_sync_interval", "INTEGER DEFAULT 60");
+    addColumnIfMissing(db, "events", "google_last_sync_at", "TEXT");
+    addColumnIfMissing(db, "events", "google_debounce_until", "TEXT");
     // Payment fields (F3-07)
-    try { db.exec("ALTER TABLE events ADD COLUMN payment_required INTEGER DEFAULT 0"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN currency TEXT DEFAULT 'USD'"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN stripe_account TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN paypal_email TEXT"); } catch (_) {}
+    addColumnIfMissing(db, "events", "payment_required", "INTEGER DEFAULT 0");
+    addColumnIfMissing(db, "events", "currency", "TEXT DEFAULT 'USD'");
+    addColumnIfMissing(db, "events", "stripe_account", "TEXT");
+    addColumnIfMissing(db, "events", "paypal_email", "TEXT");
     // Branding columns (BL-16)
-    try { db.exec("ALTER TABLE events ADD COLUMN custom_css TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN brand_header_html TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN brand_footer_html TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN brand_primary_color TEXT DEFAULT '#7c3aed'"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN brand_logo_url TEXT"); } catch (_) {}
+    addColumnIfMissing(db, "events", "custom_css", "TEXT");
+    addColumnIfMissing(db, "events", "brand_header_html", "TEXT");
+    addColumnIfMissing(db, "events", "brand_footer_html", "TEXT");
+    addColumnIfMissing(db, "events", "brand_primary_color", "TEXT DEFAULT '#7c3aed'");
+    addColumnIfMissing(db, "events", "brand_logo_url", "TEXT");
     // Map coordinates (BL-21)
-    try { db.exec("ALTER TABLE events ADD COLUMN latitude REAL"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN longitude REAL"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN map_zoom INTEGER DEFAULT 14"); } catch (_) {}
+    addColumnIfMissing(db, "events", "latitude", "REAL");
+    addColumnIfMissing(db, "events", "longitude", "REAL");
+    addColumnIfMissing(db, "events", "map_zoom", "INTEGER DEFAULT 14");
     // Music URL (BL-24)
-    try { db.exec("ALTER TABLE events ADD COLUMN music_url TEXT"); } catch (_) {}
-    // OTP code for check-in (BL-14)
-    try { db.exec("ALTER TABLE guests ADD COLUMN otp_code TEXT"); } catch (_) {}
-    try { db.exec("CREATE INDEX IF NOT EXISTS idx_guests_otp ON guests(otp_code)"); } catch (_) {}
+    addColumnIfMissing(db, "events", "music_url", "TEXT");
+    // MOVIDO (v12.44.859, auditoría 2026-12-28): la columna otp_code y su índice corrían AQUÍ,
+    // antes del CREATE TABLE guests (más abajo), y fallaban en cada arranque («no such table:
+    // guests»); hoy viven justo después de esa tabla. La red que los salvaba era la pasada
+    // ensureGuestExtendedColumns + la copia del esquema en database.js.
     // Automation rules (C3-06)
     db.exec(`CREATE TABLE IF NOT EXISTS automation_rules (
         id TEXT PRIMARY KEY,
@@ -145,9 +182,10 @@ function initSchema(db) {
     )`);
     try { db.exec("CREATE INDEX IF NOT EXISTS idx_tenants_slug ON tenants(slug)"); } catch (_) {}
     try { db.exec("CREATE INDEX IF NOT EXISTS idx_tenants_domain ON tenants(domain)"); } catch (_) {}
-    try { db.exec("ALTER TABLE groups ADD COLUMN tenant_id TEXT"); } catch (_) {}
+    // MOVIDO (v12.44.859): groups.tenant_id corría AQUÍ, antes del CREATE TABLE groups (más
+    // abajo), y fallaba en cada arranque («no such table: groups»); hoy vive tras esa tabla.
     // Video conference (C3-03)
-    try { db.exec("ALTER TABLE events ADD COLUMN video_conference_url TEXT"); } catch (_) {}
+    addColumnIfMissing(db, "events", "video_conference_url", "TEXT");
     // Coupons table (C4-06)
     db.exec(`CREATE TABLE IF NOT EXISTS coupons (id TEXT PRIMARY KEY, event_id TEXT NOT NULL, code TEXT NOT NULL, discount_type TEXT NOT NULL DEFAULT 'percentage', discount_value REAL NOT NULL DEFAULT 0, max_uses INTEGER DEFAULT 0, current_uses INTEGER DEFAULT 0, expires_at TEXT, is_active INTEGER DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE, UNIQUE(event_id, code))`);
     try { db.exec("CREATE INDEX IF NOT EXISTS idx_coupons_event ON coupons(event_id)"); } catch (_) {}
@@ -159,15 +197,14 @@ function initSchema(db) {
     try { db.exec("CREATE INDEX IF NOT EXISTS idx_api_keys_key ON api_keys(key)"); } catch (_) {}
     // v12.44.844 (auditoría Sistema #6): migración — las BD previas no tienen la columna
     // scopes (por eso los scopes NUNCA se guardaban y el chequeo se saltaba siempre)
-    try { db.exec("ALTER TABLE api_keys ADD COLUMN scopes TEXT"); } catch (_) {}
+    addColumnIfMissing(db, "api_keys", "scopes", "TEXT");
     // Guest achievements / gamification (C5-06)
     db.exec(`CREATE TABLE IF NOT EXISTS guest_achievements (id TEXT PRIMARY KEY, guest_id TEXT NOT NULL, event_id TEXT NOT NULL, achievement TEXT NOT NULL, awarded_at TEXT DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY (guest_id) REFERENCES guests(id))`);
     try { db.exec("CREATE INDEX IF NOT EXISTS idx_guest_achievements ON guest_achievements(guest_id)"); } catch (_) {}
     // Guest networking profiles (C5-05)
-    try { db.exec("ALTER TABLE guests ADD COLUMN bio TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE guests ADD COLUMN interests TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE guests ADD COLUMN social_linkedin TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE guests ADD COLUMN photo_url TEXT"); } catch (_) {}
+    // MOVIDO (v12.44.859, auditoría 2026-12-28): bio/interests/social_linkedin/photo_url
+    // corrían AQUÍ, antes del CREATE TABLE guests, y fallaban en cada arranque («no such
+    // table: guests», las salvaba ensureGuestExtendedColumns). Viven ahora tras esa tabla.
     // Public proposals table (BL-20)
     db.exec(`CREATE TABLE IF NOT EXISTS proposals (
         id TEXT PRIMARY KEY,
@@ -241,6 +278,17 @@ function initSchema(db) {
         FOREIGN KEY (event_id) REFERENCES events (id)
     )`);
     
+    // OTP code for check-in (BL-14) y Guest networking profiles (C5-05) — MOVIDOS AQUÍ
+    // (v12.44.859): corrían antes de este CREATE TABLE y fallaban siempre («no such table:
+    // guests»); hoy los completa también ensureGuestExtendedColumns al final por si una
+    // instalación existente no los recibió.
+    addColumnIfMissing(db, "guests", "otp_code", "TEXT");
+    addColumnIfMissing(db, "guests", "bio", "TEXT");
+    addColumnIfMissing(db, "guests", "interests", "TEXT");
+    addColumnIfMissing(db, "guests", "social_linkedin", "TEXT");
+    addColumnIfMissing(db, "guests", "photo_url", "TEXT");
+    try { db.exec("CREATE INDEX IF NOT EXISTS idx_guests_otp ON guests(otp_code)"); } catch (_) {}
+
     // Migración V12.44.301: Asegurar columnas unificadas en la tabla guests
     try {
         const columns = db.prepare("PRAGMA table_info(guests)").all().map(c => c.name);
@@ -308,11 +356,11 @@ function initSchema(db) {
         created_at TEXT DEFAULT CURRENT_TIMESTAMP
     )`);
     try { db.exec("CREATE INDEX IF NOT EXISTS idx_sessions_event ON sessions(event_id)"); } catch (_) {}
-    try { db.exec("ALTER TABLE sessions ADD COLUMN layout_id TEXT"); } catch (_) {}
+    addColumnIfMissing(db, "sessions", "layout_id", "TEXT");
     // v12.44.858 (auditoría 2026-12-28, A23): `stream_url` solo la añadía el esquema de las bases de
     // evento (database-manager.js). En una base general creada desde cero faltaba, y crear o editar una
     // sesión de un evento sin base propia respondía 500 («no such column: stream_url»).
-    try { db.exec("ALTER TABLE sessions ADD COLUMN stream_url TEXT"); } catch (_) {}
+    addColumnIfMissing(db, "sessions", "stream_url", "TEXT");
     
     // Tabla de registro de invitados a sesiones
     db.exec(`CREATE TABLE IF NOT EXISTS session_guests (
@@ -328,7 +376,7 @@ function initSchema(db) {
     )`);
     try { db.exec("CREATE INDEX IF NOT EXISTS idx_session_guests_session ON session_guests(session_id)"); } catch (_) {}
     try { db.exec("CREATE INDEX IF NOT EXISTS idx_session_guests_guest ON session_guests(guest_id)"); } catch (_) {}
-    try { db.exec("ALTER TABLE session_guests ADD COLUMN seat_id TEXT"); } catch (_) {}
+    addColumnIfMissing(db, "session_guests", "seat_id", "TEXT");
     
     // Tabla de planos de sala (seat maps)
     db.exec(`CREATE TABLE IF NOT EXISTS seat_layouts (
@@ -355,19 +403,19 @@ function initSchema(db) {
         registered_at TEXT DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (event_id) REFERENCES events (id)
     )`);
-    try { db.exec("ALTER TABLE pre_registrations ADD COLUMN gender TEXT DEFAULT 'O'"); } catch (_) {}
-    try { db.exec("ALTER TABLE pre_registrations ADD COLUMN dietary_notes TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE pre_registrations ADD COLUMN position TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE pre_registrations ADD COLUMN organization TEXT"); } catch (_) {}
+    addColumnIfMissing(db, "pre_registrations", "gender", "TEXT DEFAULT 'O'");
+    addColumnIfMissing(db, "pre_registrations", "dietary_notes", "TEXT");
+    addColumnIfMissing(db, "pre_registrations", "position", "TEXT");
+    addColumnIfMissing(db, "pre_registrations", "organization", "TEXT");
     // v12.44.856 (auditoría 2026-12-28, A3): la "aprobación de registros" era una carcasa vacía —
     // nadie escribía en pre_registrations y "aprobar" no creaba el invitado. Columnas del contrato
     // de revisión (quién y cuándo revisó, categoría del formulario y created_at explícito) y el
     // AJUSTE por evento, APAGADO por defecto (0 = registro público exactamente como siempre).
-    try { db.exec("ALTER TABLE pre_registrations ADD COLUMN category_id TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE pre_registrations ADD COLUMN created_at TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE pre_registrations ADD COLUMN reviewed_at TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE pre_registrations ADD COLUMN reviewed_by TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN pre_registration_enabled INTEGER NOT NULL DEFAULT 0"); } catch (_) {}
+    addColumnIfMissing(db, "pre_registrations", "category_id", "TEXT");
+    addColumnIfMissing(db, "pre_registrations", "created_at", "TEXT");
+    addColumnIfMissing(db, "pre_registrations", "reviewed_at", "TEXT");
+    addColumnIfMissing(db, "pre_registrations", "reviewed_by", "TEXT");
+    addColumnIfMissing(db, "events", "pre_registration_enabled", "INTEGER NOT NULL DEFAULT 0");
     try { db.exec("CREATE INDEX IF NOT EXISTS idx_prereg_event_email ON pre_registrations(event_id, email)"); } catch (_) {}
     
     // 5. Sugerencias de Invitados
@@ -394,9 +442,9 @@ function initSchema(db) {
         sort_order INTEGER DEFAULT 0,
         FOREIGN KEY (event_id) REFERENCES events(id)
     )`);
-    try { db.exec("ALTER TABLE event_agenda ADD COLUMN duration TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE event_agenda ADD COLUMN created_at TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE event_agenda ADD COLUMN sort_order INTEGER DEFAULT 0"); } catch (_) {}
+    addColumnIfMissing(db, "event_agenda", "duration", "TEXT");
+    addColumnIfMissing(db, "event_agenda", "created_at", "TEXT");
+    addColumnIfMissing(db, "event_agenda", "sort_order", "INTEGER DEFAULT 0");
     
     // 8. Encuestas (legacy - mantener para compatibilidad)
     db.exec(`CREATE TABLE IF NOT EXISTS surveys (
@@ -424,11 +472,11 @@ function initSchema(db) {
         FOREIGN KEY (guest_id) REFERENCES guests (id)
     )`);
     
-    try { db.exec("ALTER TABLE survey_responses ADD COLUMN template_id TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE survey_responses ADD COLUMN answers_json TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE survey_responses ADD COLUMN time_spent_seconds INTEGER"); } catch (_) {}
-    try { db.exec("ALTER TABLE survey_responses ADD COLUMN device TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE survey_responses ADD COLUMN ip_address TEXT"); } catch (_) {}
+    addColumnIfMissing(db, "survey_responses", "template_id", "TEXT");
+    addColumnIfMissing(db, "survey_responses", "answers_json", "TEXT");
+    addColumnIfMissing(db, "survey_responses", "time_spent_seconds", "INTEGER");
+    addColumnIfMissing(db, "survey_responses", "device", "TEXT");
+    addColumnIfMissing(db, "survey_responses", "ip_address", "TEXT");
     try { db.exec("CREATE INDEX IF NOT EXISTS idx_survey_responses_template ON survey_responses(template_id)"); } catch (_) {}
     
     // ═══ NUEVAS TABLAS: SURVEY TEMPLATES + RAFFLES (V12.45) ═══
@@ -518,13 +566,13 @@ function initSchema(db) {
         FOREIGN KEY (raffle_id) REFERENCES raffles(id)
     )`);
     
-    try { db.exec("ALTER TABLE raffle_spins ADD COLUMN lead_json TEXT"); } catch (_) {}
+    addColumnIfMissing(db, "raffle_spins", "lead_json", "TEXT");
     // v12.44.821: peso de probabilidad por participante (-1 = Auto, 0-100 = % fijado)
-    try { db.exec("ALTER TABLE raffle_participants ADD COLUMN weight REAL DEFAULT -1"); } catch (_) {}
+    addColumnIfMissing(db, "raffle_participants", "weight", "REAL DEFAULT -1");
     try { db.exec("CREATE INDEX IF NOT EXISTS idx_raffle_spins_raffle ON raffle_spins(raffle_id)"); } catch (_) {}
-    try { db.exec("ALTER TABLE raffle_results ADD COLUMN notes TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE raffle_results ADD COLUMN label TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE guest_categories ADD COLUMN price REAL DEFAULT 0"); } catch (_) {}
+    addColumnIfMissing(db, "raffle_results", "notes", "TEXT");
+    addColumnIfMissing(db, "raffle_results", "label", "TEXT");
+    addColumnIfMissing(db, "guest_categories", "price", "REAL DEFAULT 0");
 
     // ── Quiz en vivo (K1 — paridad Kahoot — v12.44.829) ──
     db.exec(`CREATE TABLE IF NOT EXISTS quizzes (
@@ -541,7 +589,7 @@ function initSchema(db) {
 
     // v12.44.854 (auditoría 2026-12-28, C3): clave de edición del enlace — separa el enlace de
     // edición (con clave) del enlace de juego; filas antiguas la reciben por ALTER idempotente.
-    try { db.exec("ALTER TABLE quizzes ADD COLUMN edit_key TEXT"); } catch (_) {}
+    addColumnIfMissing(db, "quizzes", "edit_key", "TEXT");
 
     db.exec(`CREATE TABLE IF NOT EXISTS quiz_questions (
         id TEXT PRIMARY KEY,
@@ -631,7 +679,7 @@ function initSchema(db) {
 
     // v12.44.854 (auditoría 2026-12-28, C3): clave de edición del enlace — separa el enlace de
     // edición (con clave) del enlace de juego; filas antiguas la reciben por ALTER idempotente.
-    try { db.exec("ALTER TABLE fortunas ADD COLUMN edit_key TEXT"); } catch (_) {}
+    addColumnIfMissing(db, "fortunas", "edit_key", "TEXT");
 
     db.exec(`CREATE TABLE IF NOT EXISTS fortuna_prizes (
         id TEXT PRIMARY KEY,
@@ -682,7 +730,7 @@ function initSchema(db) {
     )`)
     // v12.44.854 (auditoría 2026-12-28, C3): clave de edición del enlace — separa el enlace de
     // edición (con clave) del enlace de juego; filas antiguas la reciben por ALTER idempotente.
-    try { db.exec("ALTER TABLE raspas ADD COLUMN edit_key TEXT"); } catch (_) {}
+    addColumnIfMissing(db, "raspas", "edit_key", "TEXT");
     db.exec(`CREATE TABLE IF NOT EXISTS raspa_prizes (
         id TEXT PRIMARY KEY,
         raspa_id TEXT NOT NULL,
@@ -723,7 +771,7 @@ function initSchema(db) {
     )`)
     // v12.44.854 (auditoría 2026-12-28, C3): clave de edición del enlace — separa el enlace de
     // edición (con clave) del enlace de juego; filas antiguas la reciben por ALTER idempotente.
-    try { db.exec("ALTER TABLE trivias ADD COLUMN edit_key TEXT"); } catch (_) {}
+    addColumnIfMissing(db, "trivias", "edit_key", "TEXT");
     db.exec(`CREATE TABLE IF NOT EXISTS trivia_questions (
         id TEXT PRIMARY KEY,
         trivia_id TEXT NOT NULL,
@@ -763,7 +811,7 @@ function initSchema(db) {
     )`)
     // v12.44.854 (auditoría 2026-12-28, C3): clave de edición del enlace — separa el enlace de
     // edición (con clave) del enlace de juego; filas antiguas la reciben por ALTER idempotente.
-    try { db.exec("ALTER TABLE slots ADD COLUMN edit_key TEXT"); } catch (_) {}
+    addColumnIfMissing(db, "slots", "edit_key", "TEXT");
     db.exec(`CREATE TABLE IF NOT EXISTS slot_prizes (
         id TEXT PRIMARY KEY,
         slot_id TEXT NOT NULL,
@@ -1191,21 +1239,12 @@ function initSchema(db) {
         }
     ];
     
-    // Seed politicas por defecto (solo si no existen)
-    defaultAiPolicies.forEach(function(policy) {
-        try {
-            const existing = db.prepare("SELECT id FROM ai_policies WHERE name = ?").get(policy.name);
-            if (!existing) {
-                const pId = uuidv4();
-                db.prepare("INSERT INTO ai_policies (id, name, description, content, created_at) VALUES (?, ?, ?, ?, ?)")
-                  .run(pId, policy.name, policy.description, policy.content, new Date().toISOString());
-                logger.info('[SEED] Politica IA creada:', policy.name);
-            }
-        } catch(e) {
-            console.error('[SEED] Error creando politica IA:', e.message);
-        }
-    });
-    
+    // MOVIDO (v12.44.859, auditoría 2026-12-28, M3): el seed de políticas IA corría AQUÍ,
+    // ANTES de crear la tabla ai_policies (más abajo), y en cada arranque de una base nueva
+    // lanzaba 3× «[SEED] Error creando politica IA: no such table». El bloque vive ahora
+    // justo después del CREATE TABLE ai_policies (sede única; la copia de database.js se
+    // jubiló comentada).
+
     // Tabla de inventario de sistemas de IA (Shadow AI Detection)
     db.exec(`CREATE TABLE IF NOT EXISTS ai_inventory (
         id TEXT PRIMARY KEY,
@@ -1231,7 +1270,28 @@ function initSchema(db) {
         created_at TEXT DEFAULT CURRENT_TIMESTAMP,
         updated_at TEXT
     )`);
-    
+
+    // Seed politicas por defecto (solo si no existen) — MOVIDO AQUÍ (v12.44.859, M3):
+    // corre ahora DESPUÉS de crear la tabla (antes daba 3× «no such table» y nunca sembraba:
+    // en una base nueva sembraba la copia de database.js).
+    // v12.44.859 (corrección en integración): este listado vive dentro de initSchema, así que cada
+    // línea de sus textos arrastra 4 espacios de sangría del código. Se retira esa sangría común
+    // al sembrar para que el texto guardado sea EXACTAMENTE el que sembraba database.js siempre
+    // (comprobado línea a línea contra la versión anterior).
+    defaultAiPolicies.forEach(function(policy) {
+        try {
+            const existing = db.prepare("SELECT id FROM ai_policies WHERE name = ?").get(policy.name);
+            if (!existing) {
+                const pId = uuidv4();
+                db.prepare("INSERT INTO ai_policies (id, name, description, content, created_at) VALUES (?, ?, ?, ?, ?)")
+                  .run(pId, policy.name, policy.description, sinSangriaComun(policy.content), new Date().toISOString());
+                logger.info('[SEED] Politica IA creada:', policy.name);
+            }
+        } catch(e) {
+            console.error('[SEED] Error creando politica IA:', e.message);
+        }
+    });
+
     // Tabla de logs de consultas IA (FS-03 AIDR)
     db.exec(`CREATE TABLE IF NOT EXISTS ai_prompt_logs (
         id TEXT PRIMARY KEY,
@@ -1332,7 +1392,25 @@ function initSchema(db) {
     try { db.exec("CREATE INDEX IF NOT EXISTS idx_access_log_user ON data_access_log(user_id)"); } catch (_) {}
     try { db.exec("CREATE INDEX IF NOT EXISTS idx_access_log_table ON data_access_log(table_name)"); } catch (_) {}
     try { db.exec("CREATE INDEX IF NOT EXISTS idx_access_log_created ON data_access_log(created_at DESC)"); } catch (_) {}
-    
+
+    // CONSENT TRACKING (GDPR) — v12.44.859 (auditoría 2026-12-28): la tabla consent_logs nacía
+    // en un try/catch vacío dentro de src/routes/compliance.routes.js, así que una base creada
+    // con require('./database') NO la tenía. Mismo DDL exacto (columnas e índices) que el
+    // router; el router la conserva (IF NOT EXISTS) hasta que el coordinador retire ese bloque.
+    db.exec(`CREATE TABLE IF NOT EXISTS consent_logs (
+        id TEXT PRIMARY KEY,
+        guest_id TEXT NOT NULL,
+        event_id TEXT NOT NULL,
+        consent_type TEXT NOT NULL,
+        consent_given INTEGER NOT NULL DEFAULT 0,
+        consent_text TEXT,
+        ip_address TEXT,
+        user_agent TEXT,
+        created_at TEXT DEFAULT (datetime('now'))
+    )`);
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_consent_guest ON consent_logs(guest_id)`);
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_consent_event ON consent_logs(event_id)`);
+
     // Seed classifications (PII fields)
     (function() {
         const existing = db.prepare("SELECT COUNT(*) as cnt FROM data_classification").get();
@@ -1386,12 +1464,17 @@ function initSchema(db) {
     )`);
     
     // Migraciones para grupos
-    try { db.exec("ALTER TABLE groups ADD COLUMN email TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE groups ADD COLUMN phone TEXT"); } catch (_) {}
+    addColumnIfMissing(db, "groups", "email", "TEXT");
+    addColumnIfMissing(db, "groups", "phone", "TEXT");
+    // BLOQUE RETIRADO (v12.44.859, auditoría 2026-12-28): «groups.tenant_id» (C3-07) corría
+    // ANTES de este CREATE TABLE groups y falló en TODAS las instalaciones — ninguna base real
+    // tiene esa columna (verificado en la huella) y nada del código la lee. Se jubila con
+    // comentario; si el feature de tenants llega a usarla, recuperarla AQUÍ (tras la tabla):
+    // addColumnIfMissing(db, "groups", "tenant_id", "TEXT");
     
     // Migraciones para users
-    try { db.exec("ALTER TABLE users ADD COLUMN display_name TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE users ADD COLUMN phone TEXT"); } catch (_) {}
+    addColumnIfMissing(db, "users", "display_name", "TEXT");
+    addColumnIfMissing(db, "users", "phone", "TEXT");
     
     // 10. Relación Grupo-Usuario (muchos a muchos) - Productores del grupo
     db.exec(`CREATE TABLE IF NOT EXISTS group_users (
@@ -1417,8 +1500,8 @@ function initSchema(db) {
     )`);
     
     // Migraciones: agregar group_id a tablas existentes si no existen
-    try { db.exec("ALTER TABLE users ADD COLUMN group_id TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN group_id TEXT"); } catch (_) {}
+    addColumnIfMissing(db, "users", "group_id", "TEXT");
+    addColumnIfMissing(db, "events", "group_id", "TEXT");
     
     // ═══ TABLA: CUENTAS GOOGLE POR GRUPO (F3-09) ═══
     db.exec(`CREATE TABLE IF NOT EXISTS group_google_accounts (
@@ -1435,7 +1518,7 @@ function initSchema(db) {
     )`);
     
     try { db.exec("CREATE INDEX IF NOT EXISTS idx_gga_group ON group_google_accounts(group_id)"); } catch (_) {}
-    try { db.exec("ALTER TABLE group_google_accounts ADD COLUMN spreadsheet_id TEXT"); } catch (_) {}
+    addColumnIfMissing(db, "group_google_accounts", "spreadsheet_id", "TEXT");
     
     // Tabla de cuentas Google personales por usuario (Parte 1 - F3-09)
     db.exec(`CREATE TABLE IF NOT EXISTS user_google_accounts (
@@ -1449,7 +1532,7 @@ function initSchema(db) {
     )`);
     
     try { db.exec("CREATE INDEX IF NOT EXISTS idx_uga_user ON user_google_accounts(user_id)"); } catch (_) {}
-    try { db.exec("ALTER TABLE events ADD COLUMN google_folder_id TEXT"); } catch (_) {}
+    addColumnIfMissing(db, "events", "google_folder_id", "TEXT");
     
     // ═══ NUEVAS TABLAS V12.45: CLIENTES ═══
     
@@ -1565,8 +1648,8 @@ function initSchema(db) {
     )`);
     // C-6 (v12.44.820): hardening de códigos de recuperación — hash (no texto claro),
     // contador de intentos (máx 5) y email ligado a la solicitud.
-    try { db.exec("ALTER TABLE password_resets ADD COLUMN email TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE password_resets ADD COLUMN attempts INTEGER DEFAULT 0"); } catch (_) {}
+    addColumnIfMissing(db, "password_resets", "email", "TEXT");
+    addColumnIfMissing(db, "password_resets", "attempts", "INTEGER DEFAULT 0");
     // C-8 (v12.44.820): re-verificación de propiedad al cambiar email (token al correo nuevo)
     db.exec(`CREATE TABLE IF NOT EXISTS email_change_tokens (
         id TEXT PRIMARY KEY,
@@ -1578,7 +1661,7 @@ function initSchema(db) {
         created_at TEXT
     )`);
     // C-11 (v12.44.820): edad mínima configurable por evento (menores de edad, Ley 1581 art. 7)
-    try { db.exec("ALTER TABLE events ADD COLUMN reg_min_age INTEGER DEFAULT 0"); } catch (_) {}
+    addColumnIfMissing(db, "events", "reg_min_age", "INTEGER DEFAULT 0");
     
     
     
@@ -1598,8 +1681,8 @@ function initSchema(db) {
     )`);
     
     // Migraciones para invitados (Bajas/Unsubscribe)
-    try { db.exec("ALTER TABLE guests ADD COLUMN unsubscribed INTEGER DEFAULT 0"); } catch (_) {}
-    try { db.exec("ALTER TABLE guests ADD COLUMN unsubscribe_token TEXT"); } catch (_) {}
+    addColumnIfMissing(db, "guests", "unsubscribed", "INTEGER DEFAULT 0");
+    addColumnIfMissing(db, "guests", "unsubscribe_token", "TEXT");
     
     // 18. Suscripciones para notificaciones push (Web Push API)
     db.exec(`CREATE TABLE IF NOT EXISTS push_subscriptions (
@@ -1690,18 +1773,18 @@ function initSchema(db) {
     }
     
     // Migración: Agregar columnas faltantes a email_accounts (tablas existentes de versiones anteriores)
-    try { db.exec("ALTER TABLE email_accounts ADD COLUMN smtp_password TEXT"); } catch(_) {}
-    try { db.exec("ALTER TABLE email_accounts ADD COLUMN imap_password TEXT"); } catch(_) {}
-    try { db.exec("ALTER TABLE email_accounts ADD COLUMN smtp_ssl INTEGER DEFAULT 0"); } catch(_) {}
-    try { db.exec("ALTER TABLE email_accounts ADD COLUMN imap_ssl INTEGER DEFAULT 1"); } catch(_) {}
-    try { db.exec("ALTER TABLE email_accounts ADD COLUMN imap_folder TEXT DEFAULT 'INBOX'"); } catch(_) {}
-    try { db.exec("ALTER TABLE email_accounts ADD COLUMN sender_name TEXT"); } catch(_) {}
-    try { db.exec("ALTER TABLE email_accounts ADD COLUMN sender_email TEXT"); } catch(_) {}
-    try { db.exec("ALTER TABLE email_accounts ADD COLUMN is_default INTEGER DEFAULT 0"); } catch(_) {}
-    try { db.exec("ALTER TABLE email_accounts ADD COLUMN is_active INTEGER DEFAULT 1"); } catch(_) {}
-    try { db.exec("ALTER TABLE email_accounts ADD COLUMN daily_limit INTEGER DEFAULT 500"); } catch(_) {}
-    try { db.exec("ALTER TABLE email_accounts ADD COLUMN emails_sent_today INTEGER DEFAULT 0"); } catch(_) {}
-    try { db.exec("ALTER TABLE email_accounts ADD COLUMN last_sent_date TEXT"); } catch(_) {}
+    addColumnIfMissing(db, "email_accounts", "smtp_password", "TEXT");
+    addColumnIfMissing(db, "email_accounts", "imap_password", "TEXT");
+    addColumnIfMissing(db, "email_accounts", "smtp_ssl", "INTEGER DEFAULT 0");
+    addColumnIfMissing(db, "email_accounts", "imap_ssl", "INTEGER DEFAULT 1");
+    addColumnIfMissing(db, "email_accounts", "imap_folder", "TEXT DEFAULT 'INBOX'");
+    addColumnIfMissing(db, "email_accounts", "sender_name", "TEXT");
+    addColumnIfMissing(db, "email_accounts", "sender_email", "TEXT");
+    addColumnIfMissing(db, "email_accounts", "is_default", "INTEGER DEFAULT 0");
+    addColumnIfMissing(db, "email_accounts", "is_active", "INTEGER DEFAULT 1");
+    addColumnIfMissing(db, "email_accounts", "daily_limit", "INTEGER DEFAULT 500");
+    addColumnIfMissing(db, "email_accounts", "emails_sent_today", "INTEGER DEFAULT 0");
+    addColumnIfMissing(db, "email_accounts", "last_sent_date", "TEXT");
     
     // Email Templates (Plantillas de email)
     db.exec(`CREATE TABLE IF NOT EXISTS email_templates (
@@ -1719,9 +1802,9 @@ function initSchema(db) {
     )`);
     
     // Migración: Agregar columnas faltantes a email_templates (tablas existentes de versiones anteriores)
-    try { db.exec("ALTER TABLE email_templates ADD COLUMN is_system INTEGER DEFAULT 0"); } catch(_) {}
-    try { db.exec("ALTER TABLE email_templates ADD COLUMN body_html TEXT"); } catch(_) {}
-    try { db.exec("ALTER TABLE email_templates ADD COLUMN category TEXT DEFAULT 'general'"); } catch(_) {}
+    addColumnIfMissing(db, "email_templates", "is_system", "INTEGER DEFAULT 0");
+    addColumnIfMissing(db, "email_templates", "body_html", "TEXT");
+    addColumnIfMissing(db, "email_templates", "category", "TEXT DEFAULT 'general'");
     
     // Email Campaigns (Campañas)
     db.exec(`CREATE TABLE IF NOT EXISTS email_campaigns (
@@ -1881,89 +1964,15 @@ function initSchema(db) {
     // ─── Crear tabla de respaldo de configuracion de email (legacy, mantenido para compatibilidad) ───
     // Las tablas smtp_config e imap_config fueron reemplazadas por email_accounts
     // Se mantienen solo para no romper instalaciones existentes que las referencien
-    
+
     // Semilla de plantillas globales administrativas
-    // ═══ ÍNDICES ADICIONALES (Performance V12.3) ═══
-    const additionalIndices = [
-        // Guests - queries frecuentes
-        "CREATE INDEX IF NOT EXISTS idx_guests_event_name ON guests(event_id, name COLLATE NOCASE)",
-        "CREATE INDEX IF NOT EXISTS idx_guests_event_email ON guests(event_id, email COLLATE NOCASE)",
-        "CREATE INDEX IF NOT EXISTS idx_guests_checkin ON guests(event_id, checked_in)",
-        "CREATE INDEX IF NOT EXISTS idx_guests_event_newreg ON guests(event_id, is_new_registration)",
-        "CREATE INDEX IF NOT EXISTS idx_guests_event_unsub ON guests(event_id, unsubscribed)",
-        
-        // Events - búsqueda por grupo y fecha
-        "CREATE INDEX IF NOT EXISTS idx_events_group ON events(group_id, status)",
-        "CREATE INDEX IF NOT EXISTS idx_events_group_created ON events(group_id, created_at DESC)",
-        
-        // Users - búsqueda por grupo y nombre
-        "CREATE INDEX IF NOT EXISTS idx_users_group ON users(group_id, status)",
-        "CREATE INDEX IF NOT EXISTS idx_users_group_name ON users(group_id, display_name COLLATE NOCASE, username COLLATE NOCASE)",
-        
-        // Pre-registrations - por evento, estado y fecha
-        "CREATE INDEX IF NOT EXISTS idx_prereg_event_status ON pre_registrations(event_id, status)",
-        "CREATE INDEX IF NOT EXISTS idx_prereg_event_status_registered ON pre_registrations(event_id, status, registered_at DESC)",
-        
-        // Guest suggestions - por evento y fecha
-        "CREATE INDEX IF NOT EXISTS idx_guest_suggestions_event_submitted ON guest_suggestions(event_id, submitted_at DESC)",
-        
-        // Event agenda - por evento y horario
-        "CREATE INDEX IF NOT EXISTS idx_event_agenda_event_start ON event_agenda(event_id, start_time)",
-        
-        // Surveys - por evento
-        "CREATE INDEX IF NOT EXISTS idx_surveys_event ON surveys(event_id)",
-        
-        // Survey responses - por evento
-        "CREATE INDEX IF NOT EXISTS idx_survey_responses_event ON survey_responses(event_id)",
-        
-        // Password resets - por código y usuario
-        "CREATE INDEX IF NOT EXISTS idx_password_resets_code ON password_resets(code, expires_at)",
-        "CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets(user_id, expires_at)",
-        
-        // Audit logs - por usuario y fecha
-        "CREATE INDEX IF NOT EXISTS idx_audit_logs_user_created ON audit_logs(user_id, created_at DESC)",
-        
-        // Webhooks - por evento y estado
-        "CREATE INDEX IF NOT EXISTS idx_webhooks_event_status ON webhooks(event_id, status)",
-        "CREATE INDEX IF NOT EXISTS idx_webhooks_status ON webhooks(status)",
-        
-        // Webhook logs - por webhook
-        "CREATE INDEX IF NOT EXISTS idx_webhook_logs_webhook ON webhook_logs(webhook_id)",
-        
-        // Email queue - por estado y campaña
-        "CREATE INDEX IF NOT EXISTS idx_email_queue_status_campaign ON email_queue(status, campaign_id)",
-        
-        // Email campaigns - por estado y programación
-        "CREATE INDEX IF NOT EXISTS idx_email_campaigns_status_scheduled ON email_campaigns(status, scheduled_at)",
-        
-        // Scheduled notifications - por estado y programación
-        "CREATE INDEX IF NOT EXISTS idx_scheduled_notifications_status ON scheduled_notifications(status, scheduled_at)",
-        
-        // Guest tags - por evento
-        "CREATE INDEX IF NOT EXISTS idx_guest_tags_event ON guest_tags(event_id)",
-        
-        // Guest tag assignments - por guest
-        "CREATE INDEX IF NOT EXISTS idx_guest_tag_assignments_guest ON guest_tag_assignments(guest_id)",
-        
-        // AI prompt logs - por inyección
-        "CREATE INDEX IF NOT EXISTS idx_ai_prompt_logs_injection ON ai_prompt_logs(injection_detected)",
-        
-        // AI alerts - por acknowledged
-        "CREATE INDEX IF NOT EXISTS idx_ai_alerts_acknowledged ON ai_alerts(acknowledged_at)",
-        
-        // Data access log - por fecha
-        "CREATE INDEX IF NOT EXISTS idx_data_access_log_created ON data_access_log(created_at)",
-        
-        // Business rules - por trigger
-        "CREATE INDEX IF NOT EXISTS idx_business_rules_trigger ON business_rules(trigger_event)",
-        
-        // CRM contacts - por email y conexión
-        "CREATE INDEX IF NOT EXISTS idx_crm_contacts_email_conn ON crm_contacts(email, connection_id)",
-    ];
-    
-    for (const sql of additionalIndices) {
-        try { db.exec(sql); } catch (_) {}
-    }
+    // MOVIDO (v12.44.859, auditoría 2026-12-28): la lista «ÍNDICES ADICIONALES (Performance
+    // V12.3)» y su bucle corrían AQUÍ, con 6 tablas aún sin crear (webhook_logs,
+    // scheduled_notifications, guest_tags, guest_tag_assignments, crm_contacts, business_rules),
+    // así que 6 CREATE INDEX fallaban en cada primer arranque. El bloque vive ahora al FINAL de
+    // initSchema, cuando ya existen todas las tablas (la copia de database.js sigue como red,
+    // deuda consciente — ver nota de fase).
+
     
     // ═══ VENUES / ESPACIOS ═══
     db.exec(`CREATE TABLE IF NOT EXISTS venues (
@@ -1976,22 +1985,25 @@ function initSchema(db) {
         created_at TEXT,
         created_by TEXT
     )`);
-    try { db.exec("ALTER TABLE events ADD COLUMN venue_id TEXT"); } catch (_) {}
+    addColumnIfMissing(db, "events", "venue_id", "TEXT");
     // L-2.1 (v12.44.818): token de kiosco por evento (ver public.routes.js kioskTokenOk)
-    try { db.exec("ALTER TABLE events ADD COLUMN kiosk_token TEXT"); } catch (_) {}
+    addColumnIfMissing(db, "events", "kiosk_token", "TEXT");
     
     // ═══ SISTEMA DE AUTO-REPARACIÓN (V12.37.20) ═══
     // Detectar y reparar registros con ID nulo que bloquean la UI
-    (function repairNullIds() {
-        try {
-            logger.info("🔍 Iniciando auto-reparación de base de datos (v12.37.20)...");
-            // Sistema de reparación genérico - solo para tablas principales
-            logger.info("✨ Auto-reparación completada.");
-        } catch (e) {
-            console.error("❌ Error en auto-reparación:", e.message);
-        }
-    })();
-    
+    // BLOQUE RETIRADO (v12.44.859, auditoría 2026-12-28, M5): este IIFE no reparaba nada — solo
+    // escribía dos líneas de log («Iniciando...» / «completada») en cada arranque. El chequeo
+    // real y barato (PRAGMA quick_check al abrir) vive en database.js.
+    // (function repairNullIds() {
+    //     try {
+    //         logger.info("🔍 Iniciando auto-reparación de base de datos (v12.37.20)...");
+    //         // Sistema de reparación genérico - solo para tablas principales
+    //         logger.info("✨ Auto-reparación completada.");
+    //     } catch (e) {
+    //         console.error("❌ Error en auto-reparación:", e.message);
+    //     }
+    // })();
+
     // Tabla de logs de webhooks (BL-25)
     db.exec(`CREATE TABLE IF NOT EXISTS webhook_logs (
         id TEXT PRIMARY KEY,
@@ -2140,8 +2152,11 @@ function initSchema(db) {
         enabled INTEGER DEFAULT 0, is_active INTEGER DEFAULT 1, is_system INTEGER DEFAULT 0, installed_at TEXT
     )`);
     // v12.44.844 (auditoría Sistema #4): migración — BD previas con el esquema pobre
+    // v12.44.859: idempotente — el CREATE de arriba ya incluye estas columnas y cada ALTER
+    // tragaba «duplicate column name» en cada arranque
     ['enabled INTEGER DEFAULT 0', 'settings_schema TEXT', 'hooks TEXT', 'script TEXT', "icon TEXT DEFAULT '🧩'", 'is_system INTEGER DEFAULT 0'].forEach(col => {
-        try { db.exec(`ALTER TABLE plugins ADD COLUMN ${col}`); } catch (_) {}
+        const sep = col.indexOf(' ');
+        addColumnIfMissing(db, "plugins", col.slice(0, sep), col.slice(sep + 1));
     });
     db.exec(`CREATE TABLE IF NOT EXISTS marketplace_listings (
         id TEXT PRIMARY KEY, name TEXT NOT NULL, version TEXT DEFAULT '1.0.0',
@@ -2316,7 +2331,93 @@ function initSchema(db) {
     try { db.exec("CREATE INDEX IF NOT EXISTS idx_cert_templates_event ON certificate_templates(event_id)"); } catch(_) {}
     try { db.exec("CREATE INDEX IF NOT EXISTS idx_plugin_instances_plugin ON plugin_instances(plugin_id)"); } catch(_) {}
     try { db.exec("CREATE INDEX IF NOT EXISTS idx_plugin_logs_plugin ON plugin_logs(plugin_id)"); } catch(_) {}
+
+    // ═══ ÍNDICES ADICIONALES (Performance V12.3) — MOVIDO AL FINAL de initSchema (v12.44.859):
+    // así corren cuando TODAS las tablas ya existen (6 índices caían por tablas creadas
+    // más abajo). Lista intacta; la copia de database.js se conserva (deuda consciente).
+const additionalIndices = [
+        // Guests - queries frecuentes
+        "CREATE INDEX IF NOT EXISTS idx_guests_event_name ON guests(event_id, name COLLATE NOCASE)",
+        "CREATE INDEX IF NOT EXISTS idx_guests_event_email ON guests(event_id, email COLLATE NOCASE)",
+        "CREATE INDEX IF NOT EXISTS idx_guests_checkin ON guests(event_id, checked_in)",
+        "CREATE INDEX IF NOT EXISTS idx_guests_event_newreg ON guests(event_id, is_new_registration)",
+        "CREATE INDEX IF NOT EXISTS idx_guests_event_unsub ON guests(event_id, unsubscribed)",
+        
+        // Events - búsqueda por grupo y fecha
+        "CREATE INDEX IF NOT EXISTS idx_events_group ON events(group_id, status)",
+        "CREATE INDEX IF NOT EXISTS idx_events_group_created ON events(group_id, created_at DESC)",
+        
+        // Users - búsqueda por grupo y nombre
+        "CREATE INDEX IF NOT EXISTS idx_users_group ON users(group_id, status)",
+        "CREATE INDEX IF NOT EXISTS idx_users_group_name ON users(group_id, display_name COLLATE NOCASE, username COLLATE NOCASE)",
+        
+        // Pre-registrations - por evento, estado y fecha
+        "CREATE INDEX IF NOT EXISTS idx_prereg_event_status ON pre_registrations(event_id, status)",
+        "CREATE INDEX IF NOT EXISTS idx_prereg_event_status_registered ON pre_registrations(event_id, status, registered_at DESC)",
+        
+        // Guest suggestions - por evento y fecha
+        "CREATE INDEX IF NOT EXISTS idx_guest_suggestions_event_submitted ON guest_suggestions(event_id, submitted_at DESC)",
+        
+        // Event agenda - por evento y horario
+        "CREATE INDEX IF NOT EXISTS idx_event_agenda_event_start ON event_agenda(event_id, start_time)",
+        
+        // Surveys - por evento
+        "CREATE INDEX IF NOT EXISTS idx_surveys_event ON surveys(event_id)",
+        
+        // Survey responses - por evento
+        "CREATE INDEX IF NOT EXISTS idx_survey_responses_event ON survey_responses(event_id)",
+        
+        // Password resets - por código y usuario
+        "CREATE INDEX IF NOT EXISTS idx_password_resets_code ON password_resets(code, expires_at)",
+        "CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets(user_id, expires_at)",
+        
+        // Audit logs - por usuario y fecha
+        "CREATE INDEX IF NOT EXISTS idx_audit_logs_user_created ON audit_logs(user_id, created_at DESC)",
+        
+        // Webhooks - por evento y estado
+        "CREATE INDEX IF NOT EXISTS idx_webhooks_event_status ON webhooks(event_id, status)",
+        "CREATE INDEX IF NOT EXISTS idx_webhooks_status ON webhooks(status)",
+        
+        // Webhook logs - por webhook
+        "CREATE INDEX IF NOT EXISTS idx_webhook_logs_webhook ON webhook_logs(webhook_id)",
+        
+        // Email queue - por estado y campaña
+        "CREATE INDEX IF NOT EXISTS idx_email_queue_status_campaign ON email_queue(status, campaign_id)",
+        
+        // Email campaigns - por estado y programación
+        "CREATE INDEX IF NOT EXISTS idx_email_campaigns_status_scheduled ON email_campaigns(status, scheduled_at)",
+        
+        // Scheduled notifications - por estado y programación
+        "CREATE INDEX IF NOT EXISTS idx_scheduled_notifications_status ON scheduled_notifications(status, scheduled_at)",
+        
+        // Guest tags - por evento
+        "CREATE INDEX IF NOT EXISTS idx_guest_tags_event ON guest_tags(event_id)",
+        
+        // Guest tag assignments - por guest
+        "CREATE INDEX IF NOT EXISTS idx_guest_tag_assignments_guest ON guest_tag_assignments(guest_id)",
+        
+        // AI prompt logs - por inyección
+        "CREATE INDEX IF NOT EXISTS idx_ai_prompt_logs_injection ON ai_prompt_logs(injection_detected)",
+        
+        // AI alerts - por acknowledged
+        "CREATE INDEX IF NOT EXISTS idx_ai_alerts_acknowledged ON ai_alerts(acknowledged_at)",
+        
+        // Data access log - por fecha
+        "CREATE INDEX IF NOT EXISTS idx_data_access_log_created ON data_access_log(created_at)",
+        
+        // Business rules - por trigger
+        "CREATE INDEX IF NOT EXISTS idx_business_rules_trigger ON business_rules(trigger_event)",
+        
+        // CRM contacts - por email y conexión
+        "CREATE INDEX IF NOT EXISTS idx_crm_contacts_email_conn ON crm_contacts(email, connection_id)",
+    ];
+    
+    for (const sql of additionalIndices) {
+        try { db.exec(sql); } catch (_) {}
+    }
 }
+
+
 
 /**
  * Siembra un admin inicial SOLO si el operador definió ADMIN_EMAIL y
@@ -2441,4 +2542,4 @@ function ensureEventPreRegistrations(conn) {
     try { conn.exec('CREATE INDEX IF NOT EXISTS idx_prereg_event_status ON pre_registrations(event_id, status)'); } catch (_) {}
 }
 
-module.exports = { initSchema, seedAdminIfConfigured, rebuildGuestFkTables, ensureGuestExtendedColumns, ensureEventPreRegistrations };
+module.exports = { initSchema, seedAdminIfConfigured, rebuildGuestFkTables, ensureGuestExtendedColumns, ensureEventPreRegistrations, addColumnIfMissing };

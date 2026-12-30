@@ -90,6 +90,11 @@ afterAll(async function() {
     }
     for (const g of [G1, G2]) { try { db.prepare("DELETE FROM groups WHERE id = ?").run(g); } catch (e) {} }
     await closeAllConnections();
+    // v12.44.859 (Fase 4, suite autosuficiente): el evento de prueba tiene base propia; su ARCHIVO
+    // quedaba huérfano en <DATA_PATH>/events. Se borra tras cerrar las conexiones.
+    const fs = require('fs'), path = require('path');
+    const carpetaEventos = process.env.DATA_PATH ? path.join(process.env.DATA_PATH, 'events') : path.join(__dirname, '..', 'data', 'events');
+    for (const sufijo of ['', '-wal', '-shm']) { try { fs.rmSync(path.join(carpetaEventos, EV + '.db' + sufijo), { force: true }); } catch (e) {} }
 });
 
 describe('Integración Fase 2 — el creador de un cliente lo ve y lo puede editar', function() {

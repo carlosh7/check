@@ -81,12 +81,29 @@ function ensureGuestColumns(db) {
  * @param {string} eventId - ID del evento
  * @returns {boolean}
  */
+// v12.44.859 (auditoría 2026-12-28, Fase 4): copia local del ayudante de src/utils/schema.js
+// (mismo nombre y comportamiento; se duplica para evitar el require circular
+// schema <-> database-manager). Añade la columna solo si falta: los ALTER de apertura dejan
+// de lanzar «duplicate column name» tragado en cada conexión a base de evento.
+function addColumnIfMissing(db, tabla, columna, definicion) {
+    const tiene = db.prepare('PRAGMA table_info(' + JSON.stringify(tabla) + ')').all()
+        .some(function (c) { return c.name === columna; });
+    if (!tiene) db.exec('ALTER TABLE ' + JSON.stringify(tabla) + ' ADD COLUMN ' + JSON.stringify(columna) + ' ' + definicion);
+}
+
+/**
+ * Verificar si existe una base de datos para un evento
+ * @param {string} eventId - ID del evento
+ * @returns {boolean}
+ */
 function eventDatabaseExists(eventId) {
     const dbPath = getEventDbPath(eventId);
     const exists = fs.existsSync(dbPath);
-    logger.info('[DB-EXISTS] Verificando DB para evento:', eventId);
-    logger.info('[DB-EXISTS] Ruta:', dbPath);
-    logger.info('[DB-EXISTS] Existe:', exists);
+    // v12.44.859 (M2): 3 líneas por llamada que se disparaba varias veces por petición pasan a
+    // debug (con NODE_ENV=production el logger no las escribe; lo extraordinario sigue en warn/error)
+    logger.debug('[DB-EXISTS] Verificando DB para evento:', eventId);
+    logger.debug('[DB-EXISTS] Ruta:', dbPath);
+    logger.debug('[DB-EXISTS] Existe:', exists);
     return exists;
 }
 
@@ -179,8 +196,10 @@ function getEventConnection(eventId) {
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP
             )`);
             db.exec("CREATE INDEX IF NOT EXISTS idx_sessions_event ON sessions(event_id)");
-            try { db.exec("ALTER TABLE sessions ADD COLUMN layout_id TEXT"); } catch (_) {}
-            try { db.exec("ALTER TABLE sessions ADD COLUMN stream_url TEXT"); } catch (_) {}
+            // v12.44.859: idempotentes (antes reintentaban el ALTER en cada apertura y tragaban
+            // «duplicate column name»; createEventTables ya crea estas columnas)
+            addColumnIfMissing(db, "sessions", "layout_id", "TEXT");
+            addColumnIfMissing(db, "sessions", "stream_url", "TEXT");
         } catch (_) {}
         try {
             db.exec(`CREATE TABLE IF NOT EXISTS session_guests (
@@ -191,7 +210,7 @@ function getEventConnection(eventId) {
             )`);
             db.exec("CREATE INDEX IF NOT EXISTS idx_session_guests_session ON session_guests(session_id)");
             db.exec("CREATE INDEX IF NOT EXISTS idx_session_guests_guest ON session_guests(guest_id)");
-            try { db.exec("ALTER TABLE session_guests ADD COLUMN seat_id TEXT"); } catch (_) {}
+            addColumnIfMissing(db, "session_guests", "seat_id", "TEXT");
         } catch (_) {}
         try {
             db.exec(`CREATE TABLE IF NOT EXISTS seat_layouts (
@@ -201,7 +220,8 @@ function getEventConnection(eventId) {
             db.exec("CREATE INDEX IF NOT EXISTS idx_seat_layouts_event ON seat_layouts(event_id)");
         } catch (_) {}
         
-        logger.info('✓ Conexión a base de datos del evento:', eventId);
+        // v12.44.859 (M2): rutinario y varias veces por petición → debug
+        logger.debug('✓ Conexión a base de datos del evento:', eventId);
         return db;
     } catch (error) {
         const errorMsg = `✗ Error al conectar con base de datos del evento ${eventId}: ${error.message}${error.code ? ' ('+error.code+')' : ''}`;
@@ -296,9 +316,14 @@ function createEventTables(db, eventId) {
         )
     `);
     
+    // v12.44.859 (Fase 4): bandera para crear el índice único de asientos AL FINAL de esta
+    // función (cuando session_guests ya existe); antes se intentaba AQUÍ, antes del CREATE,
+    // y fallaba en cada base de evento nueva («no such table: main.session_guests»).
+    let faltaGuestType = true;
     // Migracion: agregar columna status si no existe (eventos pre-existentes)
     try {
         const columns = db.prepare("PRAGMA table_info(guests)").all().map(c => c.name);
+        faltaGuestType = !columns.includes('guest_type');
         if (!columns.includes('status')) {
             db.exec("ALTER TABLE guests ADD COLUMN status TEXT DEFAULT 'lead'");
         }
@@ -312,11 +337,8 @@ function createEventTables(db, eventId) {
             // en check-in con OTP; unsubscribed en el mailing; seat_id en sesiones)
             // v12.44.854: la lista vive en GUEST_EVENT_COLUMNS y la misma función corre al abrir bases antiguas
             ensureGuestColumns(db);
-            // v12.44.852 (P5): un asiento no puede repetirse dentro de una sesión (índice único;
-            // si hay duplicados históricos, la creación falla y queda avisada)
-            try { db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_session_guests_seat ON session_guests(session_id, seat_id)'); } catch (e) {
-                logger.warn('[DB-MANAGER] Índice único de asientos no creado (¿duplicados históricos?): ' + e.message);
-            }
+            // MOVIDO (v12.44.859): el CREATE UNIQUE INDEX idx_session_guests_seat de aquí abajo
+            // (bloque final de índices) — corría ANTES de crear session_guests y fallaba siempre.
         }
         // F4 2026-08: campos personalizados + sponsors/leads también viven en el event DB
         db.exec(`CREATE TABLE IF NOT EXISTS registration_fields (
@@ -416,6 +438,7 @@ function createEventTables(db, eventId) {
             session_id TEXT,
             guest_id TEXT,
             event_id TEXT,
+            seat_id TEXT,
             checked_in INTEGER DEFAULT 0,
             checkin_time TEXT,
             created_at TEXT DEFAULT CURRENT_TIMESTAMP,
@@ -725,7 +748,9 @@ function createEventTables(db, eventId) {
         )
     `);
     // v12.44.821: peso de probabilidad (-1 = Auto, 0-100 = % fijado)
-    try { db.exec("ALTER TABLE raffle_participants ADD COLUMN weight REAL DEFAULT -1"); } catch (_) {}
+    // v12.44.859: idempotente — el CREATE de arriba ya incluye weight y el ALTER tragaba
+    // «duplicate column name» en cada creación
+    addColumnIfMissing(db, "raffle_participants", "weight", "REAL DEFAULT -1");
     db.exec(`
         CREATE TABLE IF NOT EXISTS raffle_results (
             id TEXT PRIMARY KEY, raffle_id TEXT NOT NULL,
@@ -836,7 +861,8 @@ function createEventTables(db, eventId) {
     db.exec(`CREATE TABLE IF NOT EXISTS slot_prizes (id TEXT PRIMARY KEY, slot_id TEXT NOT NULL, type TEXT NOT NULL DEFAULT 'sin_premio', label TEXT NOT NULL, value TEXT, symbols_json TEXT NOT NULL DEFAULT '[]', quantity INTEGER, chance REAL, order_index INTEGER DEFAULT 0, created_at TEXT, FOREIGN KEY (slot_id) REFERENCES slots(id) ON DELETE CASCADE)`);
     db.exec(`CREATE TABLE IF NOT EXISTS slot_plays (id TEXT PRIMARY KEY, slot_id TEXT NOT NULL, email TEXT NOT NULL, name TEXT, apellido TEXT, phone TEXT, custom_json TEXT, symbols_json TEXT, prize_label TEXT, prize_type TEXT, prize_value TEXT, ip TEXT, device_id TEXT, created_at TEXT, FOREIGN KEY (slot_id) REFERENCES slots(id) ON DELETE CASCADE)`);
     // Transactions table (F3-07)
-    try { db.exec("ALTER TABLE guest_categories ADD COLUMN price REAL DEFAULT 0"); } catch (_) {}
+    // v12.44.859: idempotente (sin «duplicate column name» tragado)
+    addColumnIfMissing(db, "guest_categories", "price", "REAL DEFAULT 0");
     try {
         db.exec(`CREATE TABLE IF NOT EXISTS transactions (
             id TEXT PRIMARY KEY, event_id TEXT NOT NULL,
@@ -892,7 +918,11 @@ function createEventTables(db, eventId) {
         "CREATE INDEX IF NOT EXISTS idx_raffles_event ON raffles(event_id)",
         "CREATE INDEX IF NOT EXISTS idx_raffle_participants_raffle ON raffle_participants(raffle_id)",
         "CREATE INDEX IF NOT EXISTS idx_raffle_results_raffle ON raffle_results(raffle_id)",
-        "CREATE INDEX IF NOT EXISTS idx_raffle_spins_raffle ON raffle_spins(raffle_id)",
+        // BLOQUE RETIRADO (v12.44.859): idx_raffle_spins_raffle sobre raffle_spins — esa tabla
+        // NO existe en las bases de evento (solo en la maestra), así que este índice fallaba
+        // en silencio («no such table») en cada creación. Si algún día se crea la tabla aquí,
+        // recuperar esta línea.
+        // "CREATE INDEX IF NOT EXISTS idx_raffle_spins_raffle ON raffle_spins(raffle_id)",
         // Quiz en vivo (K1 — v12.44.829)
         "CREATE INDEX IF NOT EXISTS idx_quizzes_event ON quizzes(event_id)",
         "CREATE INDEX IF NOT EXISTS idx_quiz_questions_quiz ON quiz_questions(quiz_id)",
@@ -929,16 +959,32 @@ function createEventTables(db, eventId) {
         "CREATE INDEX IF NOT EXISTS idx_networking_from_to ON networking_connections(event_id, from_guest_id, to_guest_id)",
         "CREATE INDEX IF NOT EXISTS idx_leaderboard_event_guest ON leaderboard(event_id, guest_id)",
         "CREATE INDEX IF NOT EXISTS idx_point_history_event_guest ON point_history(event_id, guest_id)",
-        "CREATE INDEX IF NOT EXISTS idx_proposals_event_status ON proposals(event_id, status)",
+        // BLOQUE RETIRADO (v12.44.859): idx_proposals_event_status sobre proposals — la tabla NO
+        // existe en bases de evento; el índice fallaba en silencio en cada creación.
+        // "CREATE INDEX IF NOT EXISTS idx_proposals_event_status ON proposals(event_id, status)",
         "CREATE INDEX IF NOT EXISTS idx_pre_registrations_event_status ON pre_registrations(event_id, status)",
-        "CREATE INDEX IF NOT EXISTS idx_password_resets_code_used ON password_resets(code, used)",
+        // BLOQUE RETIRADO (v12.44.859): idx_password_resets_code_used sobre password_resets —
+        // la tabla NO existe en bases de evento; el índice fallaba en silencio en cada creación.
+        // "CREATE INDEX IF NOT EXISTS idx_password_resets_code_used ON password_resets(code, used)",
         "CREATE INDEX IF NOT EXISTS idx_guest_badges_guest_badge ON guest_badges(guest_id, badge_id)"
     ];
-    
+
     for (const sql of indices) {
         try { db.exec(sql); } catch (_) {}
     }
-    
+
+    // v12.44.859: índice único de asientos (P5, v12.44.852) — MOVIDO AQUÍ: antes corría antes
+    // de crear session_guests y fallaba en TODA base de evento nueva, dejando las bases sin la
+    // garantía de asiento no repetido. Solo se intenta cuando la base es nueva/migrada
+    // (faltaGuestType) para no avisar en cada reapertura; si hay duplicados históricos, la
+    // creación falla y queda avisada (comportamiento previsto desde v12.44.852).
+    if (faltaGuestType) {
+        addColumnIfMissing(db, "session_guests", "seat_id", "TEXT"); // bases previas sin la columna
+        try { db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_session_guests_seat ON session_guests(session_id, seat_id)'); } catch (e) {
+            logger.warn('[DB-MANAGER] Índice único de asientos no creado (¿duplicados históricos?): ' + e.message);
+        }
+    }
+
     logger.info('✓ Tablas del evento creadas:', eventId);
 }
 
@@ -1010,44 +1056,44 @@ function repairEventDatabase(db, eventId) {
 
         if (poisonedTables.length > 0) {
             console.warn(`⚠️ [REPAIR] Detectadas ${poisonedTables.length} tablas con SQL corrupto en evento ${eventId}. Iniciando auto-sanación...`);
-            
-            db.transaction(() => {
-                // DESACTIVAR FK temporalmente para poder renombrar y recrear tablas sin errores
-                db.pragma('foreign_keys = OFF');
 
+            // v12.44.859 (M14): los pragmas foreign_keys VAN FUERA de la transacción — dentro de
+            // una transacción ese pragma es un no-op en SQLite (mismo patrón correcto del bloque 1).
+            // DESACTIVAR FK temporalmente para poder renombrar y recrear tablas sin errores
+            db.pragma('foreign_keys = OFF');
+            db.transaction(() => {
                 for (const row of poisonedTables) {
                     const table = row.name;
                     logger.info(`🔧 [REPAIR] Reconstruyendo tabla: ${table}`);
-                    
+
                     // 1. Renombrar tabla vieja
                     db.exec(`ALTER TABLE ${table} RENAME TO ${table}_old`);
-                    
+
                     // 2. Recrear tablas usando la función estándar (v12.44.334+ ya no tiene las FKs)
                     // Nota: createEventTables usa CREATE TABLE IF NOT EXISTS
                     // Como acabamos de renombrar la original, esto creará una NUEVA tabla limpia.
                     createEventTables(db, eventId);
-                    
+
                     // 3. Migrar datos de forma robusta
                     const columns = db.prepare(`PRAGMA table_info(${table}_old)`).all().map(c => c.name);
                     const newCols = db.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name);
                     const commonCols = columns.filter(c => newCols.includes(c));
-                    
+
                     if (commonCols.length > 0) {
                         const colsStr = commonCols.join(', ');
                         db.exec(`INSERT INTO ${table} (${colsStr}) SELECT ${colsStr} FROM ${table}_old`);
                         logger.info(`✅ [REPAIR] Migrados ${commonCols.length} campos en tabla ${table}`);
                     }
-                    
+
                     // 4. ELIMINAR tabla vieja
                     db.exec(`DROP TABLE ${table}_old`);
                 }
 
-                // 2. Marcar como reparada (User Version 337)
+                // 2. Marcar como reparada (User Version 338)
                 db.pragma('user_version = 338');
-                
-                // REACTIVAR FK
-                db.pragma('foreign_keys = ON');
             })();
+            // REACTIVAR FK (fuera de la transacción: así sí surte efecto)
+            db.pragma('foreign_keys = ON');
 
             logger.info(`✅ [REPAIR] Auto-sanación completada para evento ${eventId}. Las restricciones rotas han sido eliminadas.`);
         } else {
@@ -1149,6 +1195,18 @@ function getEventDatabaseInfo(eventId) {
     }
 }
 
+/**
+ * v12.44.859: ¿la aplicación tiene esta BD de evento abierta (conexión en caché)?
+ * Solo consulta: no la abre si no lo está (getEventConnection sí la abriría).
+ * Lo usa el respaldo (src/utils/backup.js) para no tocarle los archivos de trabajo
+ * (-wal/-shm) a una BD que está en uso.
+ * @param {string} eventId - ID del evento
+ * @returns {boolean}
+ */
+function hasEventConnection(eventId) {
+    return !!eventId && connectionCache.has(eventId);
+}
+
 // Inicializar directorio de eventos
 ensureEventsDir();
 
@@ -1162,5 +1220,6 @@ module.exports = {
     getEventDatabases,
     closeAllConnections,
     getEventDatabaseInfo,
+    hasEventConnection,
     ensureEventsDir
 };

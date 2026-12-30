@@ -172,7 +172,9 @@ function loadNetworking() {
   const eventId = guestData.event?.id;
   if (!guestId || !eventId) return;
   // Load QR
-  const qrUrl = window.location.origin + '/api/guests/qr/' + guestId;
+  // A28 (v12.44.859): la imagen exige el token de portal del propio invitado y ahora codifica su
+  // qr_token (la credencial de check-in), no una URL con el id a la vista.
+  const qrUrl = window.location.origin + '/api/guests/qr/' + guestId + '?t=' + encodeURIComponent(portalToken);
   document.getElementById('networking-qr-img').src = qrUrl;
   // Load score
   fetch(API + '/networking/' + eventId + '/guest/' + guestId + '/score?t=' + encodeURIComponent(portalToken)).then(function(r) { return r.json(); }).then(function(data) {
@@ -221,6 +223,13 @@ function connectSuggestion(toToken, name) {
   }).catch(function() { alert('Error de conexión'); });
 }
 
+// v12.44.859 (networking por QR): el código del asistente lleva su qr_token CRUDO (misma imagen que
+// sirve para el kiosco, hallazgo A28), no una URL; se manda tal cual, solo se recortan espacios por
+// los lectores que añaden saltos de línea al final.
+function textoQrLeido(qrText) {
+  return String(qrText || '').trim();
+}
+
 function toggleNetQR() {
   const reader = document.getElementById('net-reader');
   if (reader.style.display === 'block') {
@@ -233,7 +242,11 @@ function toggleNetQR() {
     netQrCode = new Html5Qrcode('net-reader');
     netQrCode.start({ facingMode: 'environment' }, { fps: 10, qrbox: 250 },
       function(qrText) {
-        const token = qrText.split('/').pop();
+        // BLOQUE RETIRADO (v12.44.859, networking por QR): recortaba a ciegas con split('/') pensando
+        // en la vieja URL by-id que ya no circula (la imagen A28 codifica el qr_token crudo); un
+        // qr_token con '/' se corrompería y cualquier texto raro se mandaba troceado.
+        // const token = qrText.split('/').pop();
+        const token = textoQrLeido(qrText);
         if (token && token.length > 5) {
           handleNetQR(token);
         }
@@ -248,8 +261,11 @@ function handleNetQR(token) {
   if (!guestData) return;
   const eventId = guestData.event?.id;
   const myToken = guestData.guest?.portal_token;
+  // v12.44.859 (networking por QR): el QR escaneado lleva el qr_token del otro asistente; se compara
+  // también con el nuestro (el servidor ya rechaza la autoconexión, esto solo mejora el mensaje).
+  const myQr = guestData.guest?.qr_token;
   if (!eventId || !myToken) { alert('Error: datos de invitado no disponibles'); return; }
-  if (token === myToken) { alert('¡Este es tu propio código!'); return; }
+  if (token === myToken || (myQr && token === myQr)) { alert('¡Este es tu propio código!'); return; }
   fetch(API + '/networking/connect', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ event_id: eventId, from_guest_token: myToken, to_guest_token: token })
   }).then(function(r) { return r.json(); }).then(function(res) {
@@ -336,8 +352,9 @@ async function load(){
     if(g.checked_in){statusEl.textContent='✅ Check-in realizado';statusEl.className='status ok'}
     else{statusEl.textContent='⏳ Pendiente';statusEl.className='status pending'}
 
-    // QR
-    const qrUrl=window.location.origin+'/api/guests/qr/'+guestId;
+    // QR — A28 (v12.44.859): con el token de portal en la URL; la imagen ahora codifica el qr_token
+    // (la credencial que el kiosco entiende), no una URL con el id a la vista.
+    const qrUrl=window.location.origin+'/api/guests/qr/'+guestId+'?t='+encodeURIComponent(portalToken);
     document.getElementById('qr-img').src=qrUrl;
 
     // Event stats

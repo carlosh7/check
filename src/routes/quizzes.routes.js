@@ -134,6 +134,8 @@ const { requireEventAccess } = require('../middleware/event-access');
 const { hasEventAccess } = require('../utils/helpers');
 const { verifyToken } = require('../security/jwt');
 const crypto = require('crypto');
+// v12.44.859 (auditoría 2026-12-28, M8): csvField neutraliza fórmulas CSV y entrecomilla
+const { csvField } = require('../utils/csv-safe');
 
 // ── helpers ──
 
@@ -648,7 +650,10 @@ router.get('/:id/export-csv', authMiddleware(['ADMIN', 'PRODUCTOR', 'ORGANIZER']
         const questions = getQuestions(quiz.id);
         const qTitle = {};
         questions.forEach(function(q, i) { qTitle[q.id] = (i + 1) + '. ' + q.title; });
-        const esc = function(v) { const s = v == null ? '' : String(v); return /[",;\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+        // BLOQUE RETIRADO (v12.44.859, M8): esc solo entrecomillaba y NO neutralizaba fórmulas
+        // (= + - @ al inicio de la celda se ejecutan en Excel). Se usa csvField
+        // (src/utils/csv-safe.js), que neutraliza y entrecomilla. Original conservado:
+        // const esc = function(v) { const s = v == null ? '' : String(v); return /[",;\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
         let csv = '\uFEFFsesion_pin,jugador,apodo,pregunta,respuesta_elegida,correcta,puntos,ms,fecha\n';
         // v12.44.850: el acumulador totalPlayers no lo consumía nadie (lo comprobé antes de quitarlo)
         sessions.forEach(function(s) {
@@ -658,13 +663,15 @@ router.get('/:id/export-csv', authMiddleware(['ADMIN', 'PRODUCTOR', 'ORGANIZER']
                 const p = players.find(function(x) { return x.id === r.player_id; });
                 const qIdx = questions.findIndex(function(q) { return q.id === r.question_id; });
                 const answers = qIdx >= 0 ? parseJsonSafe(questions[qIdx].answers_json, []) : [];
-                csv += esc(s.pin) + ',' + esc(p ? p.nickname : '?') + ',' +
-                    esc(qIdx >= 0 ? qTitle[questions[qIdx].id] : '?') + ',' +
-                    esc(r.answer_index != null && answers[r.answer_index] ? answers[r.answer_index].text : '-') + ',' +
-                    (r.is_correct ? 'si' : 'no') + ',' + r.points + ',' + (r.ms_taken || 0) + ',' + esc(r.created_at) + '\n';
+                csv += csvField(s.pin) + ',' + csvField(p ? p.nickname : '?') + ',' +
+                    csvField(qIdx >= 0 ? qTitle[questions[qIdx].id] : '?') + ',' +
+                    csvField(r.answer_index != null && answers[r.answer_index] ? answers[r.answer_index].text : '-') + ',' +
+                    (r.is_correct ? 'si' : 'no') + ',' + r.points + ',' + (r.ms_taken || 0) + ',' + csvField(r.created_at) + '\n';
             });
             players.forEach(function(p, i) {
-                csv += esc(s.pin) + ',RESUMEN,' + esc(p.nickname) + ',posicion ' + (i + 1) + ',-,' + (p.correct_count > 0 ? 'si' : '-') + ',' + p.points + ',-,' + esc(s.created_at) + '\n';
+                // v12.44.859 (M8): los marcadores fijos '-' de las celdas sin dato también pasan por
+                // csvField para que ninguna celda de datos empiece por '-' crudo (regex de barrido).
+                csv += csvField(s.pin) + ',RESUMEN,' + csvField(p.nickname) + ',posicion ' + (i + 1) + ',' + csvField('-') + ',' + (p.correct_count > 0 ? 'si' : csvField('-')) + ',' + p.points + ',' + csvField('-') + ',' + csvField(s.created_at) + '\n';
             });
         });
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');

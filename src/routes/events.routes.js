@@ -65,44 +65,51 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 
+const logger = require("../utils/logger");
+
 // Función helper para obtener la BD correcta según el evento (V12.44.345)
+// v12.44.859 (auditoría 2026-12-28, M2): lo rutinario pasa a logger.debug (esta función corre en
+// CADA petición de asistencia y antes escribía 13-14 líneas info por llamada); info/warn quedan
+// solo para lo extraordinario (evento no encontrado, base propia que no abre o cuyo archivo falta).
+// La declaración de logger se movió ENCIMA de la función (antes quedaba declarada después de usarla).
 function getEventDbForAttendance(eventId) {
-    logger.info('[GET-EVENT-DB] ========== INICIO ==========');
-    logger.info('[GET-EVENT-DB] eventId:', eventId);
-    
+    logger.debug('[GET-EVENT-DB] inicio, eventId:', eventId);
+
     if (!eventId) {
-        logger.info('[GET-EVENT-DB] eventId es null, retorno DB sistema');
+        logger.debug('[GET-EVENT-DB] eventId es null, retorno DB sistema');
         return db;
     }
-    
+
     // Consultar evento en DB sistema
     const event = db.prepare("SELECT id, has_own_db, name FROM events WHERE id = ?").get(eventId);
-    logger.info('[GET-EVENT-DB] Evento encontrado:', event);
-    
+
     if (!event) {
-        logger.info('[GET-EVENT-DB] Evento no encontrado en DB sistema, retorno DB sistema');
+        // Extraordinario: un id que no existe en la maestra (datos inconsistentes) merece warn.
+        logger.warn('[GET-EVENT-DB] Evento no encontrado en DB sistema, retorno DB sistema (eventId:', eventId + ')');
         return db;
     }
-    
-    logger.info('[GET-EVENT-DB] has_own_db del evento:', event.has_own_db);
-    logger.info('[GET-EVENT-DB] eventDatabaseExists(eventId):', eventDatabaseExists(eventId));
-    
-    if (event.has_own_db === 1 && eventDatabaseExists(eventId)) {
+
+    // v12.44.859 (M2): una sola llamada a eventDatabaseExists (antes se llamaba dos veces por petición)
+    const existeBase = eventDatabaseExists(eventId);
+
+    if (event.has_own_db === 1 && existeBase) {
         const eventDb = getEventConnection(eventId);
-        logger.info('[GET-EVENT-DB] Conexión a DB evento exitosa:', eventDb ? 'SI' : 'NO');
         if (eventDb) {
-            logger.info('[GET-EVENT-DB] >>> RETORNANDO DB DEL EVENTO <<<');
+            logger.debug('[GET-EVENT-DB] retorno DB del evento', eventId);
             return eventDb;
         }
+        // Extraordinario: la base existe pero no abrió (base que no abre) → warn y caemos a la maestra.
+        logger.warn('[GET-EVENT-DB] La base del evento', eventId, 'existe pero NO abrió; retorno DB sistema');
+    } else if (event.has_own_db === 1) {
+        // Extraordinario: el evento dice tener base propia pero el archivo no está (reparación pendiente).
+        logger.warn('[GET-EVENT-DB] El evento', eventId, 'debería tener base propia pero el archivo no existe; retorno DB sistema');
     } else {
-        logger.info('[GET-EVENT-DB] Condiciones NO cumplidas: has_own_db=' + event.has_own_db + ', exists=' + eventDatabaseExists(eventId));
+        // has_own_db = 0 (eventos históricos): camino normal, a debug.
+        logger.debug('[GET-EVENT-DB] evento sin base propia (has_own_db=' + event.has_own_db + '), retorno DB sistema');
     }
-    
-    logger.info('[GET-EVENT-DB] >>> RETORNANDO DB SISTEMA <<<');
+
     return db;
 }
-
-const logger = require("../utils/logger");
 const router = express.Router();
 // v12.44.848 (auditoría 2026-11-25, S11): control de acceso al evento en las rutas con :eventId
 const { requireEventAccess: eventAccessMiddleware } = require('../middleware/event-access');
@@ -225,7 +232,7 @@ router.post('/', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res) => {
         reg_show_dietary, reg_show_gender, reg_require_agreement, reg_min_age,
         qr_color_dark, qr_color_light, qr_logo_url, ticket_bg_url, ticket_accent_color,
         reg_email_whitelist, reg_email_blacklist,
-        has_own_db, venue_id
+        venue_id
     } = v.data;
 
     // logo_url no viene del formulario, se maneja por separado
@@ -234,7 +241,10 @@ router.post('/', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res) => {
     const id = getValidId('events');
     const eventGroupId = group_id || (req.userRole === 'ADMIN' ? null : getProducerGroups(req.userId)[0]);
     // POLÍTICA V12.44.299: Base de datos propia por defecto para todos los eventos
-    const hasOwnDb = (has_own_db !== undefined) ? (has_own_db ? 1 : 0) : 1;
+    // BLOQUE RETIRADO (v12.44.859, M16): const hasOwnDb = (has_own_db !== undefined) ? (has_own_db ? 1 : 0) : 1;
+    // v12.44.859 (M16): la base propia por evento es obligatoria (aislamiento y borrado limpio de datos);
+    // la casilla del panel se retiró (el esquema createEvent nunca la aceptaba y la eliminaba).
+    const hasOwnDb = 1;
 
     db.prepare(`
         INSERT INTO events (
@@ -286,7 +296,7 @@ router.post('/', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res) => {
     logAction(req, AUDIT_ACTIONS.EVENT_CREATED, { eventId: id, name });
     try { triggerWebhooks(WEBHOOK_EVENTS.EVENT_CREATED, { eventId: id, name, date }, id).catch(() => {}); } catch(e) {}
 
-    logger.info('[EVENT CREATE SERVER] ID generado:', id, 'tipo:', typeof id);
+    logger.debug('[EVENT CREATE SERVER] ID generado:', id, 'tipo:', typeof id); // v12.44.859 (M2): rutinario → debug
     // v12.44.854 (auditoría 2026-12-28, C2b): la respuesta entrega el token de kiosco recién creado y el
     // enlace listo para abrir el kiosco (antes ese dato solo existía llamando a POST /:id/kiosk-token).
     // v12.44.858 (auditoría 2026-12-28, A25): el enlace es el que sirve de verdad el kiosco. El anterior
@@ -776,7 +786,7 @@ router.post('/:eventId/users', authMiddleware(['ADMIN', 'PRODUCTOR']), eventAcce
     const { user_id } = req.body;
     const eventId = castId('events', req.params.eventId);
     
-    logger.info('[DEBUG EVENT POST] user_id:', user_id, 'eventId:', eventId, 'castEventId:', eventId);
+    logger.debug('[DEBUG EVENT POST] user_id:', user_id, 'eventId:', eventId, 'castEventId:', eventId); // v12.44.859 (M2): rutinario → debug
     
     if (!user_id) {
         return res.status(400).json({ error: 'user_id es requerido' });
@@ -787,14 +797,14 @@ router.post('/:eventId/users', authMiddleware(['ADMIN', 'PRODUCTOR']), eventAcce
     }
     
     const id = getValidId('user_events');
-    logger.info('[DEBUG EVENT POST] Insert id:', id, 'user_id:', user_id, 'event_id:', eventId);
+    logger.debug('[DEBUG EVENT POST] Insert id:', id, 'user_id:', user_id, 'event_id:', eventId); // v12.44.859 (M2)
     const result = db.prepare("INSERT OR IGNORE INTO user_events (id, user_id, event_id, created_at) VALUES (?, ?, ?, ?)")
       .run(id, user_id, eventId, new Date().toISOString());
-    logger.info('[DEBUG EVENT POST] Insert result:', result);
+    logger.debug('[DEBUG EVENT POST] Insert result:', result); // v12.44.859 (M2)
     
     // Verificar inserción
     const check = db.prepare("SELECT * FROM user_events WHERE event_id = ? AND user_id = ?").get(eventId, user_id);
-    logger.info('[DEBUG EVENT POST] Check after insert:', check);
+    logger.debug('[DEBUG EVENT POST] Check after insert:', check); // v12.44.859 (M2)
     
     res.json({ success: true });
 });
@@ -947,8 +957,8 @@ router.get('/:id/attendance', authMiddleware(), (req, res) => {
         // V12.44.342: Usar getEventDbForAttendance para consistency con guests.routes
         const targetDb = getEventDbForAttendance(eventId);
         
-        logger.info('[ATTENDANCE DEBUG] eventId:', eventId);
-        logger.info('[ATTENDANCE DEBUG] targetDb es DB sistema?:', targetDb === db);
+        logger.debug('[ATTENDANCE DEBUG] eventId:', eventId); // v12.44.859 (M2): rutinario → debug
+        logger.debug('[ATTENDANCE DEBUG] targetDb es DB sistema?:', targetDb === db);
         
         const attendance = targetDb.prepare(`
             SELECT 
@@ -972,7 +982,7 @@ router.get('/:id/attendance', authMiddleware(), (req, res) => {
             ORDER BY g.name ASC
         `).all(eventId);
         
-        logger.info('[ATTENDANCE DEBUG] Registros encontrados:', attendance.length);
+        logger.debug('[ATTENDANCE DEBUG] Registros encontrados:', attendance.length); // v12.44.859 (M2)
         
         res.json(attendance);
     } catch (e) {
@@ -1552,9 +1562,20 @@ router.put('/:id/branding', authMiddleware(['ADMIN', 'PRODUCTOR']), (req, res) =
     if (!requireEventAccess(req, res)) return;
     try {
         const d = req.body;
+        // v12.44.859 (auditoría 2026-12-28, Fase 4): cada campo solo se toca si viene en la petición, y
+        // una cadena vacía SÍ vacía el campo. Antes `d.x || null` trataba '' como «no enviado», así que
+        // un color, una cabecera o una hoja propios no se podían quitar nunca. Además se recortan al
+        // guardar a los mismos topes que aplica el registro público al servirlos (src/routes/brand.routes.js).
+        const TOPE_HTML_MARCA = 5000, TOPE_CSS_MARCA = 50 * 1024;
+        const guardar = (valor, tope) => (d === undefined || valor === undefined) ? null : String(valor).slice(0, tope);
+        // BLOQUE RETIRADO (v12.44.859): los cinco campos con `d.x || null` (una cadena vacía no vaciaba)
+        // db.prepare("UPDATE events SET … COALESCE(?, …) …").run(
+        //     d.custom_css || null, d.brand_header_html || null, d.brand_footer_html || null,
+        //     d.brand_primary_color || null, d.brand_logo_url || null, req.params.id
+        // );
         db.prepare("UPDATE events SET custom_css = COALESCE(?, custom_css), brand_header_html = COALESCE(?, brand_header_html), brand_footer_html = COALESCE(?, brand_footer_html), brand_primary_color = COALESCE(?, brand_primary_color), brand_logo_url = COALESCE(?, brand_logo_url) WHERE id = ?").run(
-            d.custom_css || null, d.brand_header_html || null, d.brand_footer_html || null,
-            d.brand_primary_color || null, d.brand_logo_url || null, req.params.id
+            guardar(d.custom_css, TOPE_CSS_MARCA), guardar(d.brand_header_html, TOPE_HTML_MARCA), guardar(d.brand_footer_html, TOPE_HTML_MARCA),
+            guardar(d.brand_primary_color, 32), guardar(d.brand_logo_url, 2048), req.params.id
         );
         res.json({ success: true });
     } catch(err) { res.status(500).json({ error: err.message }); }

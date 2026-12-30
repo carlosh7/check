@@ -795,13 +795,37 @@ describe('Deploy Webhook', () => {
         expect(t).toBeDefined();
     });
 
+    // v12.44.859 (Fase 4): sin DEPLOY_WEBHOOK_SECRET el webhook está desactivado en el servidor y responde
+    // 503 (no 401: un 401 hacía creer a quien llama que su secreto estaba mal).
+    test('POST /api/deploy/webhook responde 503 cuando el webhook está desactivado en este servidor', async () => {
+        const oldSecret = process.env.DEPLOY_WEBHOOK_SECRET;
+        delete process.env.DEPLOY_WEBHOOK_SECRET;
+        try {
+            const app = createDeployApp();
+            const res = await request(app)
+                .post('/api/deploy/webhook')
+                .set('content-type', 'application/json')
+                .send(JSON.stringify({ ref: 'refs/heads/main' }));
+            expect(res.status).toBe(503);
+        } finally {
+            if (oldSecret !== undefined) process.env.DEPLOY_WEBHOOK_SECRET = oldSecret;
+        }
+    });
+
     test('POST /api/deploy/webhook returns 401 without valid signature', async () => {
-        const app = createDeployApp();
-        const res = await request(app)
-            .post('/api/deploy/webhook')
-            .set('content-type', 'application/json')
-            .send(JSON.stringify({ ref: 'refs/heads/main' }));
-        expect(res.status).toBe(401);
+        // v12.44.859: con el webhook ACTIVADO (secreto configurado), una firma que no vale sigue dando 401
+        const oldSecret = process.env.DEPLOY_WEBHOOK_SECRET;
+        process.env.DEPLOY_WEBHOOK_SECRET = 'test-secret-firma-invalida';
+        try {
+            const app = createDeployApp();
+            const res = await request(app)
+                .post('/api/deploy/webhook')
+                .set('content-type', 'application/json')
+                .send(JSON.stringify({ ref: 'refs/heads/main' }));
+            expect(res.status).toBe(401);
+        } finally {
+            if (oldSecret === undefined) delete process.env.DEPLOY_WEBHOOK_SECRET; else process.env.DEPLOY_WEBHOOK_SECRET = oldSecret;
+        }
     });
 
     test('POST /api/deploy/webhook logs deploy and returns ok', async () => {
@@ -1081,6 +1105,13 @@ describe('Integration: Full Event Flow', () => {
         const guest = listRes.body.find(g => g.client_email === 'integration@test.com');
         expect(guest).toBeDefined();
         expect(guest.client_name).toBe('Integration Guest');
+
+        // v12.44.859 (Fase 4, suite autosuficiente): el evento nace con base propia y su archivo quedaba
+        // huérfano en <DATA_PATH>/events. Se borra por la API real (retira la fila y el archivo).
+        const borrado = await request(evApp)
+            .delete(`/api/events/${eventId}`)
+            .set('Authorization', 'Bearer ' + adminToken);
+        expect([200, 204]).toContain(borrado.status);
     });
 });
 

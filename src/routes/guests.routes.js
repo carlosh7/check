@@ -74,6 +74,8 @@ const rateLimit = require('express-rate-limit');
 // evento (los invitados de eventos con BD propia viven SOLO allí; la maestra devuelve vacío).
 const { getEventDb, findGuestAnywhere } = require('../utils/event-db');
 const { limiters } = require('../middleware/rate-limiter');
+// v12.44.859 (auditoría 2026-12-28, M8): csvCell neutraliza fórmulas en celdas de la exportación
+const { csvCell } = require('../utils/csv-safe');
 
 const logger = require("../utils/logger");
 const router = express.Router();
@@ -444,7 +446,14 @@ router.get('/export-excel/:eventId', authMiddleware(), eventAccessMiddleware(), 
     });
     
     rows.forEach((row, i) => {
-        const dataRow = sheet.addRow(row);
+        // v12.44.859 (auditoría 2026-12-28, M8): cada celda de texto que viene del usuario pasa por
+        // csvCell (neutraliza "= + - @" iniciales). ExcelJS no convierte texto en fórmula, pero así
+        // el dato queda blindado también si este Excel viaja luego a un CSV.
+        const safeRow = Object.assign({}, row);
+        ['Nombre', 'Email', 'Organizacion', 'Telefono', 'Genero', 'Categoria', 'Asistio', 'Hora'].forEach(function(k) {
+            if (typeof safeRow[k] === 'string') safeRow[k] = csvCell(safeRow[k]);
+        });
+        const dataRow = sheet.addRow(safeRow);
         if (i % 2 === 0) {
             dataRow.eachCell(cell => {
                 cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF5F3FF' } };

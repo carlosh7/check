@@ -69,8 +69,11 @@ async function del(key) {
     if (nodeCacheInstance) {
         success = (nodeCacheInstance.del(key) > 0) || success;
     }
-    
-    return false;
+
+    // v12.44.859 (auditoría 2026-12-28, Fase 4): aquí se calculaba `success` y se devolvía `false`
+    // fijo — un borrado correcto respondía que no. Nadie usa hoy el valor de retorno, así que no
+    // había daño, pero mentía. Devuelve lo que de verdad pasó.
+    return success;
 }
 
 async function flush() {

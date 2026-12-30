@@ -66,8 +66,8 @@ export const lazyLoad = {
 
     async loadQuill() {
         
-        await this.loadStyle('/vendor/quill/2.0.2/quill.snow.css?v=12.44.858');
-        await this.loadScript('/vendor/quill/2.0.2/quill.js?v=12.44.858');
+        await this.loadStyle('/vendor/quill/2.0.2/quill.snow.css?v=12.44.859');
+        await this.loadScript('/vendor/quill/2.0.2/quill.js?v=12.44.859');
         
     },
     

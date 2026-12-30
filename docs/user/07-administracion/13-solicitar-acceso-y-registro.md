@@ -28,8 +28,9 @@ Cerrar el registro **no borra** cuentas ni solicitudes pendientes: solo impide q
 
 ## Bueno saber
 - La pantalla muestra **una sola tarjeta**: al pedir cuenta desaparece la de acceso, y al terminar vuelve.
-- Hay topes para evitar abusos: pocas solicitudes por hora desde la misma red, y pocos intentos de acceso por minuto (mira [Seguridad de tu cuenta](../10-seguridad/01-dos-factores-y-recuperacion.md)).
-- Si tu red comparte salida a internet (una oficina), puede que varias personas a la vez reciban «demasiados intentos»: espera un minuto y repite.
+- Hay topes para evitar abusos: pocas solicitudes de cuenta por hora desde la misma red, y **10 intentos de acceso por minuto** desde cada conexión (mira [Seguridad de tu cuenta](../10-seguridad/01-dos-factores-y-recuperacion.md)).
+- **Bloqueo por cuenta**: tras **8 intentos fallidos** con el mismo usuario en 15 minutos, esa cuenta queda bloqueada un rato aunque la contraseña sea correcta. Cada acceso correcto pone el contador a cero, así que quien solo se equivoca de vez en cuando no se bloquea. El aviso indica cuánto falta para reintentar.
+- Si tu red comparte salida a internet (una oficina), diez personas entrando en el mismo minuto agotan el tope por conexión: espera un minuto y repite. Es raro que pase: el tope subió de 5 a 10 intentos por minuto justamente para que un equipo entero pueda entrar a la vez.
 
 ## Relacionado
 - [Usuarios y roles](01-usuarios-roles.md)

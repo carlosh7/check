@@ -6,7 +6,8 @@
 // borra al final. No imprime tokens ni contraseñas.
 //
 // Topes que respeta el guion (de ahí el número bajo de intentos): el registro admite 10 peticiones por
-// hora y dirección (aquí 3), el acceso 5 por minuto (aquí 3) y el checkout 10 por minuto (aquí 1).
+// hora y dirección (aquí 3), el acceso 10 por minuto (aquí 3, más la tanda de bloqueo en su propio minuto;
+// hasta la v12.44.858 eran 5) y el checkout 10 por minuto (aquí 1).
 // La prueba del límite de la API por clave (M11) solo se hace en una instancia LOCAL arrancada con el techo
 // bajado: QA_API_MAX=6 node … (en producción el techo es 1000 y no se carga a propósito).
 const BASE = process.env.BASE || 'https://chek.smarteventos.co';
@@ -99,23 +100,23 @@ async function limpiar() {
         (on.status === 200 && stOn.data.enabled === true) ? ok('1h. al encenderlo el registro vuelve a estar abierto') : ko('1h. interruptor encendido', on.status + ' ' + JSON.stringify(stOn.data));
 
         // ── 2. acceso (M10): mismo mensaje con y sin cuenta, sin delatar
-        // (el tope de 5 por minuto es el mismo para entrar y para registrarse: se espera un minuto limpio)
-        await new Promise(r => setTimeout(r, 62000));
+        // v12.44.859 (Fase 4, B5): el acceso tiene su propio tope de 10 por minuto y ya no comparte
+        // contador con el registro, así que ya no hace falta esperar un minuto limpio aquí (antes el
+        // tope era de 5 por minuto y compartido). Los dos accesos de abajo no llegan al tope.
         const lNo = await req('POST', '/api/login', { body: { username: 'qa-f2-inexistente-' + ts, password: 'Clave-inventada-' + ts } });
         const lMal = await req('POST', '/api/login', { body: { username: USER_SIGNUP, password: 'Clave-erronea-' + ts } }); // la cuenta SÍ existe
         (lNo.status === lMal.status && lNo.status === 401 && JSON.stringify(lNo.data) === JSON.stringify(lMal.data))
             ? ok('2. cuenta inexistente y contraseña errónea responden exactamente igual', lNo.status + ' «' + lNo.data.message + '»') : ko('2. las respuestas del acceso delatan cuentas', lNo.status + ' «' + JSON.stringify(lNo.data) + '» vs ' + lMal.status + ' «' + JSON.stringify(lMal.data) + '»');
         // 2b. bloqueo por cuenta: tras N fallos con la misma cuenta, el acceso se cierra un rato. Se usa una
-        // cuenta inventada (no bloquea a nadie real). N es 8 en producción; como el acceso solo admite 5
-        // intentos por minuto, hay una espera de un minuto entre tanda y tanda (el guion tarda ~1 min).
+        // cuenta inventada (no bloquea a nadie real). N es 8 en producción. v12.44.859 (B5): el tope por
+        // dirección es de 10 por minuto, así que la tanda entera (8 fallos + el acceso que ve el bloqueo)
+        // cabe en un solo minuto; solo se espera un minuto al empezar para no sumarse a los 3 accesos de arriba.
         {
             const max = parseInt(process.env.QA_LOCK_MAX || '8', 10);
             const usuario = 'qa-f2-bloqueo-' + ts;
             const estados = [];
-            // se empieza en un minuto limpio: los accesos de 1e y 2 ya gastaron parte del tope de 5 por minuto
             await new Promise(r => setTimeout(r, 62000));
             for (let i = 0; i < max; i++) {
-                if (i === 5) await new Promise(r => setTimeout(r, 62000));
                 estados.push((await req('POST', '/api/login', { body: { username: usuario, password: 'Clave-erronea-' + ts } })).status);
             }
             const bloqueo = await req('POST', '/api/login', { body: { username: usuario, password: 'Clave-erronea-' + ts } });

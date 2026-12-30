@@ -30,5 +30,5 @@ Una vez creado, el evento aparece en tu lista. Puedes:
 
 ## Notas
 - Los eventos se crean con estado **ACTIVE** por defecto
-- Cada evento nace **con su propia base de datos** (desde v12.44.856 no hace falta decidirlo ni crearla a mano; la opción anterior de crearla o borrarla en marcha se retiró porque hacía desaparecer invitados)
+- Cada evento nace **con su propia base de datos** (aislamiento total). Desde v12.44.859 esto es obligatorio: la casilla "Base de Datos Propia" se retiró del formulario y en su lugar el formulario lo recuerda en una línea informativa; el servidor asigna la base propia siempre
 - Puedes cambiar la fecha y ubicación después desde Ajustes

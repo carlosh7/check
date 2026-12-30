@@ -97,10 +97,18 @@ describe('Fase 3 — servidor real: librerías auto-alojadas y política de cont
                     'jspdf/2.5.2/jspdf.umd.min.js', 'jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js',
                     'html5-qrcode/2.3.8/html5-qrcode.min.js', 'qrcode-generator/1.4.4/qrcode.js', 'qrcodejs/1.0.0/qrcode.min.js',
                     'html2canvas/1.4.1/html2canvas.min.js', 'quill/2.0.2/quill.js', 'quill/2.0.2/quill.snow.css',
-                    'leaflet/1.9.4/leaflet.js', 'leaflet/1.9.4/leaflet.css', 'leaflet/1.9.4/images/marker-icon.png'];
+                    'leaflet/1.9.4/leaflet.js', 'leaflet/1.9.4/leaflet.css', 'leaflet/1.9.4/images/marker-icon.png',
+                    // v12.44.859 (Fase 4, integración): generador de Excel del panel, cargado bajo demanda
+                    'exceljs/4.4.0/exceljs.min.js'];
     const LICENCIAS = ['sweetalert2/11.14.5/LICENSE.md', 'jspdf/2.5.2/LICENSE', 'jspdf-autotable/3.8.2/LICENSE.txt',
                        'html5-qrcode/2.3.8/LICENSE', 'qrcode-generator/1.4.4/LICENSE.md', 'qrcodejs/1.0.0/LICENSE',
-                       'html2canvas/1.4.1/LICENSE', 'quill/2.0.2/LICENSE', 'leaflet/1.9.4/LICENSE'];
+                       'html2canvas/1.4.1/LICENSE', 'quill/2.0.2/LICENSE', 'leaflet/1.9.4/LICENSE',
+                       'exceljs/4.4.0/LICENSE',
+                       // v12.44.859 (Fase 4): licencias de las fuentes auto-alojadas (los woff2 en sí no van
+                       // en VENDOR porque el content-type esperado de M6-1 solo admite js/css/png — ver
+                       // tests/hardening-fuentes-2026-12-30.test.js, que fija sus huellas md5)
+                       'fonts/inter/LICENSE', 'fonts/plus-jakarta-sans/LICENSE', 'fonts/manrope/LICENSE',
+                       'fonts/material-symbols/LICENSE'];
 
     test('M6-1 el servidor real sirve todas las librerías auto-alojadas desde /vendor', async function() {
         for (const f of VENDOR) {
@@ -117,6 +125,20 @@ describe('Fase 3 — servidor real: librerías auto-alojadas y política de cont
             expect([f, r.status]).toEqual([f, 200]);
             expect([f, await r.text()]).toEqual([f, expect.stringMatching(/MIT|Permission is hereby granted|Apache License|Redistribution/i)]);
         }
+    });
+
+    // v12.44.859 (integración): el generador de Excel es una copia exacta de npm exceljs@4.4.0 (misma huella
+    // que el que usa el servidor) y el panel lo carga bajo demanda la primera vez que se exporta a XLSX.
+    test('el generador de Excel del panel es la copia exacta de exceljs 4.4.0 y se pide desde /vendor al exportar', async function() {
+        const r = await fetch(base + '/vendor/exceljs/4.4.0/exceljs.min.js', { signal: AbortSignal.timeout(8000) });
+        const md5 = require('crypto').createHash('md5').update(Buffer.from(await r.arrayBuffer())).digest('hex');
+        expect(r.status).toBe(200);
+        expect(md5).toBe('cf7ea9b91df5c696fbaa98317aabdf46');
+        const app = require('fs').readFileSync(require('path').join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
+        expect(app).toMatch(/lazy\.loadScript\('\/vendor\/exceljs\/4\.4\.0\/exceljs\.min\.js\?v=12\.44\.859'\)/);
+        // y ninguna página lo arrastra al abrir: solo se pide al exportar
+        const index = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8');
+        expect(index).not.toMatch(/vendor\/exceljs/);
     });
 
     test('M6-3 /vendor no lista su contenido, no sirve archivos ocultos y los que no existen dan 404', async function() {
@@ -149,8 +171,13 @@ describe('Fase 3 — servidor real: librerías auto-alojadas y política de cont
         // vuelva a pedir una librería fuera del propio servidor (salvo las fuentes de Google).
         expect(r['script-src'] || []).not.toContain('https://cdn.jsdelivr.net');
         expect(r['style-src'] || []).not.toContain('https://cdn.jsdelivr.net');
-        expect(r['style-src'] || []).toContain('https://fonts.googleapis.com');
-        expect(r['font-src'] || []).toContain('https://fonts.gstatic.com');
+        // v12.44.859 (Fase 4 de la auditoría 2026-12-28): las fuentes de Google también se retiraron
+        // (Inter, Plus Jakarta Sans, Manrope y Material Symbols en public/vendor/fonts). Hojas y
+        // fuentes: solo el propio servidor — la aplicación ya no carga nada de fuera.
+        expect(r['style-src'] || []).toEqual(["'self'"]);
+        expect(r['font-src'] || []).toEqual(["'self'"]);
+        expect(r['style-src'] || []).not.toContain('https://fonts.googleapis.com');
+        expect(r['font-src'] || []).not.toContain('https://fonts.gstatic.com');
     });
 
     test('A27 la cámara solo se permite en el kiosco y en el portal (helmet la prohibía en todas las páginas)', async function() {

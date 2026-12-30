@@ -1,3 +1,7 @@
+/* global CsvSafe */
+// v12.44.859 (M8): CsvSafe es un global del navegador (window.CsvSafe, cargado desde
+// /js/modules/csv-safe.js en index.html antes de este módulo) — neutralización de
+// fórmulas para las exportaciones del panel.
 import { LS, lazyLoad } from './src/frontend/utils.js';
 import { API } from './src/frontend/api.js';
 
@@ -7,43 +11,43 @@ window.escapeHtml = function(str) {
 };
 
 
-import { CSSManagerInstance } from './modules/core/CSSManager.js?v=12.44.858';
-import { Config } from './modules/core/Config.js?v=12.44.858';
-import { ThemeManagerInstance } from './modules/core/Theme.js?v=12.44.858';
-import { AppStateManager } from './modules/core/State.js?v=12.44.858';
-import { Constants } from './modules/utils/Constants.js?v=12.44.858';
-import { RouterManager } from './modules/navigation/Router.js?v=12.44.858';
-import { PersistenceManager } from './modules/navigation/Persistence.js?v=12.44.858';
-import { ToastManager } from './modules/components/Toast.js?v=12.44.858';
-import { ModalManager, hideModal } from './modules/components/Modal.js?v=12.44.858';
-import { TableManager } from './modules/components/Table.js?v=12.44.858';
-import { SidebarManager } from './modules/components/Sidebar.js?v=12.44.858';
-import { FormManager } from './modules/components/Form.js?v=12.44.858';
-import { DropdownManager } from './modules/components/Dropdown.js?v=12.44.858';
-import { ViewManagerInstance } from './modules/views/ViewManager.js?v=12.44.858';
-import { MyEventsViewInstance } from './modules/views/MyEvents.js?v=12.44.858';
-import { AdminViewInstance } from './modules/views/Admin.js?v=12.44.858';
-import { EventConfigViewInstance } from './modules/views/EventConfig.js?v=12.44.858';
-import { SystemViewInstance } from './modules/views/System.js?v=12.44.858';
-import { ApiServiceInstance } from './modules/services/ApiService.js?v=12.44.858';
-import { AuthServiceInstance } from './modules/services/AuthService.js?v=12.44.858';
-import { EventServiceInstance } from './modules/services/EventService.js?v=12.44.858';
-import { GuestServiceInstance } from './modules/services/GuestService.js?v=12.44.858';
+import { CSSManagerInstance } from './modules/core/CSSManager.js?v=12.44.859';
+import { Config } from './modules/core/Config.js?v=12.44.859';
+import { ThemeManagerInstance } from './modules/core/Theme.js?v=12.44.859';
+import { AppStateManager } from './modules/core/State.js?v=12.44.859';
+import { Constants } from './modules/utils/Constants.js?v=12.44.859';
+import { RouterManager } from './modules/navigation/Router.js?v=12.44.859';
+import { PersistenceManager } from './modules/navigation/Persistence.js?v=12.44.859';
+import { ToastManager } from './modules/components/Toast.js?v=12.44.859';
+import { ModalManager, hideModal } from './modules/components/Modal.js?v=12.44.859';
+import { TableManager } from './modules/components/Table.js?v=12.44.859';
+import { SidebarManager } from './modules/components/Sidebar.js?v=12.44.859';
+import { FormManager } from './modules/components/Form.js?v=12.44.859';
+import { DropdownManager } from './modules/components/Dropdown.js?v=12.44.859';
+import { ViewManagerInstance } from './modules/views/ViewManager.js?v=12.44.859';
+import { MyEventsViewInstance } from './modules/views/MyEvents.js?v=12.44.859';
+import { AdminViewInstance } from './modules/views/Admin.js?v=12.44.859';
+import { EventConfigViewInstance } from './modules/views/EventConfig.js?v=12.44.859';
+import { SystemViewInstance } from './modules/views/System.js?v=12.44.859';
+import { ApiServiceInstance } from './modules/services/ApiService.js?v=12.44.859';
+import { AuthServiceInstance } from './modules/services/AuthService.js?v=12.44.859';
+import { EventServiceInstance } from './modules/services/EventService.js?v=12.44.859';
+import { GuestServiceInstance } from './modules/services/GuestService.js?v=12.44.859';
 
 // Módulos cableados en v12.44.804 (respaldo de v12.44.802, antes sin usar)
-import { SessionManagerInstance } from './modules/auth/SessionManager.js?v=12.44.858';
-import { EventManagerInstance } from './modules/views/EventManager.js?v=12.44.858';
-import { GuestManagerInstance } from './modules/views/GuestManager.js?v=12.44.858';
+import { SessionManagerInstance } from './modules/auth/SessionManager.js?v=12.44.859';
+import { EventManagerInstance } from './modules/views/EventManager.js?v=12.44.859';
+import { GuestManagerInstance } from './modules/views/GuestManager.js?v=12.44.859';
 
-import ImportExportModule from './modules/app-import.js?v=12.44.858';
-import PushModule from './modules/app-push.js?v=12.44.858';
-import ThemeModule from './modules/app-theme.js?v=12.44.858';
-import { AiSecurity } from './modules/features/ai-security.js?v=12.44.858';
-import './modules/core/DelegatedEvents.js?v=12.44.858';
+import ImportExportModule from './modules/app-import.js?v=12.44.859';
+import PushModule from './modules/app-push.js?v=12.44.859';
+import ThemeModule from './modules/app-theme.js?v=12.44.859';
+import { AiSecurity } from './modules/features/ai-security.js?v=12.44.859';
+import './modules/core/DelegatedEvents.js?v=12.44.859';
 
 window.LS = LS;
 window.lazyLoad = lazyLoad;
-const VERSION = '12.44.858';
+const VERSION = '12.44.859';
 
 if ('caches' in window) {
     const v = LS.get('check_app_version');
@@ -396,17 +400,21 @@ const App = window.App = {
         const evLocation = form.querySelector('#ev-location')?.value?.trim();
         const evDesc = form.querySelector('#ev-desc')?.value?.trim();
         const evGroup = form.querySelector('#ev-group')?.value?.trim();
-        const evEmailTemplate = form.querySelector('#ev-email-template')?.value?.trim();
+        // BLOQUE RETIRADO (v12.44.859, M19): el selector #ev-email-template no existía en ningún HTML y
+        // el servidor no guarda email_template_id; pendiente de decisión del dueño. saveEventWithTemplate
+        // se conserva intacta (tiene pruebas).
+        // const evEmailTemplate = form.querySelector('#ev-email-template')?.value?.trim();
         const evVenue = document.getElementById('ev-venue')?.value;
-        
+
         if (evName) data.name = evName;
         if (evDate) data.date = evDate;
         if (evLocation) data.location = evLocation;
         if (evDesc) data.description = evDesc;
         if (evGroup) data.group_id = evGroup;
-        if (evEmailTemplate && evEmailTemplate !== '') {
-            data.email_template_id = evEmailTemplate;
-        }
+        // BLOQUE RETIRADO (v12.44.859, M19): ver nota arriba.
+        // if (evEmailTemplate && evEmailTemplate !== '') {
+        //     data.email_template_id = evEmailTemplate;
+        // }
         if (evVenue) data.venue_id = evVenue;
         
         if (!data.group_id) data.group_id = '';
@@ -416,10 +424,13 @@ const App = window.App = {
         
         
         try {
-            if (data.email_template_id) {
-                const processedData = await App.saveEventWithTemplate(data);
-                Object.assign(data, processedData);
-            }
+            // BLOQUE RETIRADO (v12.44.859, M19): el selector no existía y el servidor no guarda
+            // email_template_id; pendiente de decisión del dueño. saveEventWithTemplate se queda
+            // como está (tiene pruebas propias).
+            // if (data.email_template_id) {
+            //     const processedData = await App.saveEventWithTemplate(data);
+            //     Object.assign(data, processedData);
+            // }
             
             const eventId = form.querySelector('#ev-id-hidden')?.value?.trim();
             
@@ -2518,7 +2529,7 @@ const App = window.App = {
         const textMain = isDark ? '#f8fafc' : '#1e293b';
         const textSecondary = isDark ? '#94a3b8' : '#475569';
         const borderColor = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
-        const subtitleText = selectedClients.length === 1 ? `${selectedClients[0].name}` : `${selectedClients.length} clientes seleccionados`;
+        const subtitleText = selectedClients.length === 1 ? `${App.esc(selectedClients[0].name)}` : `${selectedClients.length} clientes seleccionados`; // v12.44.859 (M7): nombre escapado
         const html = `
             <div class="space-y-5" data-style="padding-right: 8px;">
                 <!-- Barra de navegación 5 botones -->
@@ -2542,10 +2553,10 @@ const App = window.App = {
                     ${selectedClients.map(c => {
                         const statusColor = c.status === 'ACTIVE' ? '#22c55e' : '#94a3b8';
                         return `<div class="flex items-center gap-4 p-4 rounded-2xl mb-2" data-style="background: rgba(255,255,255,0.05); border: 1px solid ${borderColor};">
-                            <div class="w-10 h-10 rounded-xl flex items-center justify-center text-sm font-bold flex-shrink-0" data-style="background: rgba(16,185,129,0.2); color: #10b981;">${(c.name || 'C').charAt(0).toUpperCase()}</div>
+                            <div class="w-10 h-10 rounded-xl flex items-center justify-center text-sm font-bold flex-shrink-0" data-style="background: rgba(16,185,129,0.2); color: #10b981;">${App.esc((c.name || 'C').charAt(0).toUpperCase())}</div>
                             <div class="flex-1">
-                                <div class="text-sm font-bold" data-style="color: ${textMain};">${c.name}</div>
-                                <div class="text-[11px]" data-style="color: ${textSecondary};">${c.email || 'Sin email'} • <span data-style="color: ${statusColor};">${c.status === 'ACTIVE' ? 'Activo' : 'Inactivo'}</span></div>
+                                <div class="text-sm font-bold" data-style="color: ${textMain};">${App.esc(c.name)}</div>
+                                <div class="text-[11px]" data-style="color: ${textSecondary};">${App.esc(c.email || 'Sin email')} • <span data-style="color: ${statusColor};">${c.status === 'ACTIVE' ? 'Activo' : 'Inactivo'}</span></div>
                             </div>
                         </div>`;
                     }).join('')}
@@ -2602,7 +2613,7 @@ const App = window.App = {
                 <div class="flex items-center justify-between p-4 rounded-xl" data-style="background: ${bgCard}; border: 1px solid ${borderColor};">
                     <div class="flex flex-col flex-1">
                         <span class="text-[11px] font-black uppercase tracking-widest" data-style="color: ${textSecondary};">Editar Cliente</span>
-                        <span class="text-xs" data-style="color: ${textMain};">${client.name}</span>
+                        <span class="text-xs" data-style="color: ${textMain};">${App.esc(client.name)}</span>
                     </div>
                     <button data-act="call" data-call="saveClientEditInline" class="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all hover:scale-105" data-style="background: rgba(245,158,11,0.2); color: #f59e0b; border: 1px solid rgba(245,158,11,0.3);">
                         <span class="material-symbols-outlined text-sm align-middle mr-1">save</span> Guardar
@@ -2613,15 +2624,15 @@ const App = window.App = {
                     <div class="space-y-5">
                         <div>
                             <label class="block text-[11px] font-bold uppercase tracking-wider mb-2" data-style="color: ${textSecondary};">Nombre</label>
-                            <input id="edit-client-name-${client.id}" type="text" value="${client.name || ''}" class="w-full px-4 py-6 rounded-lg text-sm outline-none transition-all" data-style="background: ${inputBg}; border: 1px solid ${borderColor}; color: ${textMain};" placeholder="Nombre del cliente">
+                            <input id="edit-client-name-${client.id}" type="text" value="${App.esc(client.name || '')}" class="w-full px-4 py-6 rounded-lg text-sm outline-none transition-all" data-style="background: ${inputBg}; border: 1px solid ${borderColor}; color: ${textMain};" placeholder="Nombre del cliente">
                         </div>
                         <div>
                             <label class="block text-[11px] font-bold uppercase tracking-wider mb-2" data-style="color: ${textSecondary};">Email</label>
-                            <input id="edit-client-email-${client.id}" type="email" value="${client.email || ''}" class="w-full px-4 py-6 rounded-lg text-sm outline-none transition-all" data-style="background: ${inputBg}; border: 1px solid ${borderColor}; color: ${textMain};" placeholder="Email del cliente">
+                            <input id="edit-client-email-${client.id}" type="email" value="${App.esc(client.email || '')}" class="w-full px-4 py-6 rounded-lg text-sm outline-none transition-all" data-style="background: ${inputBg}; border: 1px solid ${borderColor}; color: ${textMain};" placeholder="Email del cliente">
                         </div>
                         <div>
                             <label class="block text-[11px] font-bold uppercase tracking-wider mb-2" data-style="color: ${textSecondary};">Teléfono</label>
-                            <input id="edit-client-phone-${client.id}" type="text" value="${client.phone || ''}" class="w-full px-4 py-6 rounded-lg text-sm outline-none transition-all" data-style="background: ${inputBg}; border: 1px solid ${borderColor}; color: ${textMain};" placeholder="Teléfono del cliente">
+                            <input id="edit-client-phone-${client.id}" type="text" value="${App.esc(client.phone || '')}" class="w-full px-4 py-6 rounded-lg text-sm outline-none transition-all" data-style="background: ${inputBg}; border: 1px solid ${borderColor}; color: ${textMain};" placeholder="Teléfono del cliente">
                         </div>
                     </div>
                 </div>
@@ -2709,7 +2720,7 @@ const App = window.App = {
         
         const clients = this.state.clients || [];
         const selectedClients = clients.filter(c => ids.includes(c.id));
-        const subtitleText = selectedClients.length === 1 ? `${selectedClients[0].name}` : `${selectedClients.length} clientes seleccionados`;
+        const subtitleText = selectedClients.length === 1 ? `${App.esc(selectedClients[0].name)}` : `${selectedClients.length} clientes seleccionados`; // v12.44.859 (M7): nombre escapado
         
         const isDark = document.documentElement.classList.contains('dark');
         const bgMain = isDark ? '#0f172a' : '#f1f5f9';
@@ -2819,7 +2830,7 @@ const App = window.App = {
         const borderColor = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
         const primaryColor = '#7c3aed';
         const primaryLight = isDark ? 'rgba(124,58,237,0.2)' : 'rgba(124,58,237,0.15)';
-        const subtitleText = selectedClients.length === 1 ? `${selectedClients[0].name}` : `${selectedClients.length} clientes seleccionados`;
+        const subtitleText = selectedClients.length === 1 ? `${App.esc(selectedClients[0].name)}` : `${selectedClients.length} clientes seleccionados`; // v12.44.859 (M7): nombre escapado
         const html = `
             <div class="space-y-5" data-style="padding-right: 8px;">
                 <div class="flex items-center justify-between p-3 rounded-xl" data-style="background: ${bgCard}; border: 1px solid ${borderColor};">
@@ -2842,7 +2853,7 @@ const App = window.App = {
                         const itemBg = isAssigned ? primaryLight : (isDark ? 'rgba(255,255,255,0.05)' : '#f8fafc');
                         return `<div data-act="call" data-call="assignCompanyToClientsFromModal" data-a1="${g.id}" data-a2="${isAssigned}" class="selector-item flex items-center gap-4 p-4 rounded-2xl cursor-pointer group shadow-sm mb-2" data-style="background: ${itemBg}; border: 1px solid ${itemBorder};">
                             <div class="w-10 h-10 rounded-xl flex items-center justify-center text-sm font-bold" data-style="background: ${primaryLight}; color: ${primaryColor};"><span class="material-symbols-outlined">corporate_fare</span></div>
-                            <div class="flex-1"><div class="text-sm font-bold" data-style="color: ${textMain};">${g.name}</div><div class="text-[11px]" data-style="color: ${textSecondary};">${g.email || 'Sin email'}</div></div>
+                            <div class="flex-1"><div class="text-sm font-bold" data-style="color: ${textMain};">${App.esc(g.name)}</div><div class="text-[11px]" data-style="color: ${textSecondary};">${App.esc(g.email || 'Sin email')}</div></div>
                             <div class="w-8 h-8 rounded-lg flex items-center justify-center" data-style="background: ${isAssigned ? primaryLight : (isDark ? 'rgba(255,255,255,0.1)' : '#e2e8f0')}; border: 2px solid ${isAssigned ? primaryColor : borderColor};"><span class="material-symbols-outlined text-sm" data-style="color: ${primaryColor};">${icon}</span></div>
                         </div>`;
                     }).join('')}
@@ -2942,7 +2953,7 @@ const App = window.App = {
         const borderColor = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
         const primaryColor = '#10b981';
         const primaryLight = isDark ? 'rgba(16,185,129,0.2)' : 'rgba(16,185,129,0.15)';
-        const subtitleText = selectedClients.length === 1 ? `${selectedClients[0].name}` : `${selectedClients.length} clientes seleccionados`;
+        const subtitleText = selectedClients.length === 1 ? `${App.esc(selectedClients[0].name)}` : `${selectedClients.length} clientes seleccionados`; // v12.44.859 (M7): nombre escapado
         const html = `
             <div class="space-y-5" data-style="padding-right: 8px;">
                 <div class="flex items-center justify-between p-3 rounded-xl" data-style="background: ${bgCard}; border: 1px solid ${borderColor};">
@@ -2965,7 +2976,7 @@ const App = window.App = {
                         const itemBg = isAssigned ? primaryLight : (isDark ? 'rgba(255,255,255,0.05)' : '#f8fafc');
                         return `<div data-act="call" data-call="assignStaffToClientsFromModal" data-a1="${u.id}" data-a2="${isAssigned}" class="selector-item flex items-center gap-4 p-4 rounded-2xl cursor-pointer group shadow-sm mb-2" data-style="background: ${itemBg}; border: 1px solid ${itemBorder};">
                             <div class="w-10 h-10 rounded-xl flex items-center justify-center text-sm font-bold" data-style="background: ${primaryLight}; color: ${primaryColor};"><span class="material-symbols-outlined">badge</span></div>
-                            <div class="flex-1"><div class="text-sm font-bold" data-style="color: ${textMain};">${u.display_name || u.username}</div><div class="text-[11px]" data-style="color: ${textSecondary};">${u.role || 'Staff'}</div></div>
+                            <div class="flex-1"><div class="text-sm font-bold" data-style="color: ${textMain};">${App.esc(u.display_name || u.username)}</div><div class="text-[11px]" data-style="color: ${textSecondary};">${u.role || 'Staff'}</div></div>
                             <div class="w-8 h-8 rounded-lg flex items-center justify-center" data-style="background: ${isAssigned ? primaryLight : (isDark ? 'rgba(255,255,255,0.1)' : '#e2e8f0')}; border: 2px solid ${isAssigned ? primaryColor : borderColor};"><span class="material-symbols-outlined text-sm" data-style="color: ${primaryColor};">${icon}</span></div>
                         </div>`;
                     }).join('')}
@@ -3019,7 +3030,7 @@ const App = window.App = {
         const borderColor = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
         const primaryColor = '#ec4899';
         const primaryLight = isDark ? 'rgba(168,85,247,0.2)' : 'rgba(168,85,247,0.15)';
-        const subtitleText = selectedClients.length === 1 ? `${selectedClients[0].name}` : `${selectedClients.length} clientes seleccionados`;
+        const subtitleText = selectedClients.length === 1 ? `${App.esc(selectedClients[0].name)}` : `${selectedClients.length} clientes seleccionados`; // v12.44.859 (M7): nombre escapado
         const html = `
             <div class="space-y-5" data-style="padding-right: 8px;">
                 <div class="flex items-center justify-between p-3 rounded-xl" data-style="background: ${bgCard}; border: 1px solid ${borderColor};">
@@ -3096,15 +3107,15 @@ const App = window.App = {
             html: `<div class="space-y-4 text-left">
                 <div>
                     <label class="block text-xs font-bold uppercase tracking-wider mb-1" data-style="color: ${textSecondary};">Nombre *</label>
-                    <input id="edit-client-name" type="text" value="${client.name || ''}" class="w-full px-3 py-2 rounded-lg text-sm outline-none transition-all" data-style="background: ${inputBg}; border: 1px solid ${borderColor}; color: ${textMain};">
+                    <input id="edit-client-name" type="text" value="${App.esc(client.name || '')}" class="w-full px-3 py-2 rounded-lg text-sm outline-none transition-all" data-style="background: ${inputBg}; border: 1px solid ${borderColor}; color: ${textMain};">
                 </div>
                 <div>
                     <label class="block text-xs font-bold uppercase tracking-wider mb-1" data-style="color: ${textSecondary};">Email</label>
-                    <input id="edit-client-email" type="email" value="${client.email || ''}" class="w-full px-3 py-2 rounded-lg text-sm outline-none transition-all" data-style="background: ${inputBg}; border: 1px solid ${borderColor}; color: ${textMain};">
+                    <input id="edit-client-email" type="email" value="${App.esc(client.email || '')}" class="w-full px-3 py-2 rounded-lg text-sm outline-none transition-all" data-style="background: ${inputBg}; border: 1px solid ${borderColor}; color: ${textMain};">
                 </div>
                 <div>
                     <label class="block text-xs font-bold uppercase tracking-wider mb-1" data-style="color: ${textSecondary};">Teléfono</label>
-                    <input id="edit-client-phone" type="text" value="${client.phone || ''}" class="w-full px-3 py-2 rounded-lg text-sm outline-none transition-all" data-style="background: ${inputBg}; border: 1px solid ${borderColor}; color: ${textMain};">
+                    <input id="edit-client-phone" type="text" value="${App.esc(client.phone || '')}" class="w-full px-3 py-2 rounded-lg text-sm outline-none transition-all" data-style="background: ${inputBg}; border: 1px solid ${borderColor}; color: ${textMain};">
                 </div>
                 <div>
                     <label class="block text-xs font-bold uppercase tracking-wider mb-1" data-style="color: ${textSecondary};">Estado</label>
@@ -3276,7 +3287,7 @@ const App = window.App = {
         }
         
         const events = this.state.allEvents || [];
-        const eventOptions = events.map(e => `<option value="${e.id}">${e.name}</option>`).join('');
+        const eventOptions = events.map(e => `<option value="${e.id}">${App.esc(e.name)}</option>`).join('');
         
         Swal.fire({
             title: 'Asignar Eventos a Clientes',
@@ -3333,7 +3344,7 @@ const App = window.App = {
         }
         
         const users = this.state.allUsers || [];
-        const userOptions = users.map(u => `<option value="${u.id}">${u.display_name || u.username} (${u.role})</option>`).join('');
+        const userOptions = users.map(u => `<option value="${u.id}">${App.esc(u.display_name || u.username)} (${u.role})</option>`).join(''); // v12.44.859 (M7): nombre escapado
         
         Swal.fire({
             title: 'Asignar Staff a Clientes',
@@ -3455,7 +3466,7 @@ const App = window.App = {
         if (selectedGroups.length === 1) {
             const group = selectedGroups[0];
             const clientCount = getGroupClientCount(group.id);
-            subtitleText = `${group.name} - ${clientCount} Clientes`;
+            subtitleText = `${App.esc(group.name)} - ${clientCount} Clientes`; // v12.44.859 (M7): nombre escapado
         } else {
         }
         
@@ -3704,9 +3715,9 @@ const selectedGroups = groups.filter(g => ids.map(String).includes(String(g.id))
         Swal.fire({
             title: 'Editar Empresa',
             html: `<div class="space-y-4 text-left">
-                <div><label class="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">Nombre *</label><input id="edit-group-name" type="text" class="swal2-input" value="${group.name}" required></div>
-                <div><label class="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">Email</label><input id="edit-group-email" type="email" class="swal2-input" value="${group.email || ''}"></div>
-                <div><label class="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">Descripción</label><textarea id="edit-group-desc" class="swal2-input" rows="3">${group.description || ''}</textarea></div>
+                <div><label class="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">Nombre *</label><input id="edit-group-name" type="text" class="swal2-input" value="${App.esc(group.name)}" required></div> <!-- v12.44.859 (M7) -->
+                <div><label class="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">Email</label><input id="edit-group-email" type="email" class="swal2-input" value="${App.esc(group.email || '')}"></div>
+                <div><label class="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1">Descripción</label><textarea id="edit-group-desc" class="swal2-input" rows="3">${App.esc(group.description || '')}</textarea></div>
             </div>`,
             showCancelButton: true, confirmButtonText: 'Guardar', cancelButtonText: 'Cancelar', background: 'var(--bg-card)', color: 'var(--text-main)', customClass: { popup: 'rounded-2xl' },
             preConfirm: async () => {
@@ -3841,7 +3852,7 @@ const selectedGroups = groups.filter(g => ids.map(String).includes(String(g.id))
         const borderColor = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
         const primaryColor = '#ec4899';
         const primaryLight = isDark ? 'rgba(168,85,247,0.2)' : 'rgba(168,85,247,0.15)';
-        const subtitleText = selectedGroups.length === 1 ? `${selectedGroups[0].name}` : `${selectedGroups.length} empresas seleccionadas`;
+        const subtitleText = selectedGroups.length === 1 ? `${App.esc(selectedGroups[0].name)}` : `${selectedGroups.length} empresas seleccionadas`; // v12.44.859 (M7): nombre escapado
         const html = `
             <div class="space-y-5" data-style="padding-right: 8px;">
                 <div class="flex items-center justify-between p-3 rounded-xl" data-style="background: ${bgCard}; border: 1px solid ${borderColor};">
@@ -3864,7 +3875,7 @@ const selectedGroups = groups.filter(g => ids.map(String).includes(String(g.id))
                         const itemBg = isAssigned ? primaryLight : (isDark ? 'rgba(255,255,255,0.05)' : '#f8fafc');
                         return `<div data-act="call" data-call="assignEventToGroupsFromModal" data-a1="${groupIds.join(',')}" data-a2="${e.id}" data-a3="${isAssigned}" class="selector-item flex items-center gap-4 p-4 rounded-2xl cursor-pointer group shadow-sm mb-2" data-style="background: ${itemBg}; border: 1px solid ${itemBorder};">
                             <div class="w-10 h-10 rounded-xl flex items-center justify-center text-sm font-bold" data-style="background: ${primaryLight}; color: ${primaryColor};"><span class="material-symbols-outlined">event</span></div>
-                            <div class="flex-1"><div class="text-sm font-bold" data-style="color: ${textMain};">${e.name}</div><div class="text-[11px]" data-style="color: ${textSecondary};">${e.date || 'Sin fecha'} ${e.location ? '• ' + e.location : ''}</div></div>
+                            <div class="flex-1"><div class="text-sm font-bold" data-style="color: ${textMain};">${App.esc(e.name)}</div><div class="text-[11px]" data-style="color: ${textSecondary};">${e.date || 'Sin fecha'} ${e.location ? '• ' + App.esc(e.location) : ''}</div></div>
                             <div class="w-8 h-8 rounded-lg flex items-center justify-center" data-style="background: ${isAssigned ? primaryLight : (isDark ? 'rgba(255,255,255,0.1)' : '#e2e8f0')}; border: 2px solid ${isAssigned ? primaryColor : borderColor};"><span class="material-symbols-outlined text-sm" data-style="color: ${primaryColor};">${icon}</span></div>
                         </div>`;
                     }).join('')}
@@ -3926,7 +3937,7 @@ const selectedGroups = groups.filter(g => ids.map(String).includes(String(g.id))
         const borderColor = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
         const primaryColor = '#3b82f6';
         const primaryLight = isDark ? 'rgba(59,130,246,0.2)' : 'rgba(59,130,246,0.15)';
-        const subtitleText = selectedGroups.length === 1 ? `${selectedGroups[0].name}` : `${selectedGroups.length} empresas seleccionadas`;
+        const subtitleText = selectedGroups.length === 1 ? `${App.esc(selectedGroups[0].name)}` : `${selectedGroups.length} empresas seleccionadas`; // v12.44.859 (M7): nombre escapado
         const html = `
             <div class="space-y-5" data-style="padding-right: 8px;">
                 <div class="flex items-center justify-between p-3 rounded-xl" data-style="background: ${bgCard}; border: 1px solid ${borderColor};">
@@ -4198,7 +4209,7 @@ const selectedGroups = groups.filter(g => ids.map(String).includes(String(g.id))
         if (filterGroup && groups.length > 0) {
             const currentVal = filterGroup.value;
             filterGroup.innerHTML = '<option value="">Empresas</option>' + 
-                groups.map(g => `<option value="${g.id}">${g.name}</option>`).join('');
+                groups.map(g => `<option value="${g.id}">${App.esc(g.name)}</option>`).join('');
             filterGroup.value = currentVal;
         }
         
@@ -4206,14 +4217,14 @@ const selectedGroups = groups.filter(g => ids.map(String).includes(String(g.id))
             const clients = this.state.clients || [];
             const currentVal = filterClient.value;
             filterClient.innerHTML = '<option value="">Clientes</option>' + 
-                clients.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+                clients.map(c => `<option value="${c.id}">${App.esc(c.name)}</option>`).join('');
             filterClient.value = currentVal;
         }
         
         if (filterEvent && events.length > 0) {
             const currentVal = filterEvent.value;
             filterEvent.innerHTML = '<option value="">Eventos</option>' + 
-                events.map(e => `<option value="${e.id}">${e.name}</option>`).join('');
+                events.map(e => `<option value="${e.id}">${App.esc(e.name)}</option>`).join('');
             filterEvent.value = currentVal;
         }
         
@@ -4286,8 +4297,8 @@ const selectedGroups = groups.filter(g => ids.map(String).includes(String(g.id))
                     <div class="flex items-center gap-3">
                         <span class="material-symbols-outlined text-[10px] w-3 h-3 flex items-center justify-center flex-shrink-0" data-style="color: #3b82f6; background: rgba(59,130,246,0.15); border-radius: 6px;">person</span>
                         <div class="flex flex-col gap-0.5">
-                            <div class="font-bold text-sm text-[var(--text-main)]">${u.display_name || 'Sin nombre'}</div>
-                            <div class="text-xs text-[var(--text-secondary)] font-mono">${u.username}</div>
+                            <div class="font-bold text-sm text-[var(--text-main)]">${App.esc(u.display_name || 'Sin nombre')}</div>
+                            <div class="text-xs text-[var(--text-secondary)] font-mono">${App.esc(u.username)}</div>
                         </div>
                     </div>
                 `;
@@ -4296,7 +4307,7 @@ const selectedGroups = groups.filter(g => ids.map(String).includes(String(g.id))
                 const groupDisplay = (u.groups && u.groups.length > 0) ? u.groups.map(userGroup => `
                     <div class="flex items-center gap-2 py-1.5 px-2 rounded-lg bg-white/5 mb-1">
                         <span class="material-symbols-outlined text-[10px] w-3 h-3 flex items-center justify-center flex-shrink-0" data-style="color: #7c3aed; background: rgba(124,58,237,0.15); border-radius: 6px;">corporate_fare</span>
-                        <span class="text-xs font-medium text-[var(--text-main)]">${userGroup.name.length > 15 ? userGroup.name.substring(0, 15) + '...' : userGroup.name}</span>
+                        <span class="text-xs font-medium text-[var(--text-main)]">${App.esc(userGroup.name.length > 15 ? userGroup.name.substring(0, 15) + '...' : userGroup.name)}</span>
                     </div>
                 `).join('') : `<div class="flex items-center gap-2 py-1.5 px-2 rounded-lg mb-1"><span class="material-symbols-outlined text-[10px] w-3 h-3 flex items-center justify-center flex-shrink-0" data-style="color: #475569; background: rgba(71,85,105,0.15); border-radius: 6px;">corporate_fare</span><span class="text-xs text-slate-500 italic">Sin empresa</span></div>`;
                 const colEmpresa = `<div class="flex flex-col max-w-[200px]">${groupDisplay}</div>`;
@@ -4305,7 +4316,7 @@ const selectedGroups = groups.filter(g => ids.map(String).includes(String(g.id))
                 const userClients = (u.clients && u.clients.length > 0) ? u.clients.map(client => `
                     <div class="flex items-center gap-2 py-1.5 px-2 rounded-lg bg-white/5 mb-1">
                         <span class="material-symbols-outlined text-[10px] w-3 h-3 flex items-center justify-center flex-shrink-0" data-style="color: #10b981; background: rgba(16,185,129,0.15); border-radius: 6px;">person</span>
-                        <span class="text-xs font-medium text-[var(--text-main)]">${client.name.length > 15 ? client.name.substring(0, 15) + '...' : client.name}</span>
+                        <span class="text-xs font-medium text-[var(--text-main)]">${App.esc(client.name.length > 15 ? client.name.substring(0, 15) + '...' : client.name)}</span>
                     </div>
                 `).join('') : `<div class="flex items-center gap-2 py-1.5 px-2 rounded-lg mb-1"><span class="material-symbols-outlined text-[10px] w-3 h-3 flex items-center justify-center flex-shrink-0" data-style="color: #475569; background: rgba(71,85,105,0.15); border-radius: 6px;">person</span><span class="text-xs text-[var(--text-muted)] italic">Sin clientes</span></div>`;
                 const colClientes = `<div class="flex flex-col max-w-[200px]">${userClients}</div>`;
@@ -4315,7 +4326,7 @@ const selectedGroups = groups.filter(g => ids.map(String).includes(String(g.id))
                 const eventRows = userEvents.length > 0 ? userEvents.map(e => `
                     <div class="flex items-center gap-2 py-1.5 px-2 rounded-lg bg-white/5 mb-1">
                         <span class="material-symbols-outlined text-[10px] w-3 h-3 flex items-center justify-center flex-shrink-0" data-style="color: #ec4899; background: rgba(236,72,153,0.15); border-radius: 6px;">event</span>
-                        <span class="text-xs font-medium text-[var(--text-main)]">${e.name.length > 15 ? e.name.substring(0, 15) + '...' : e.name}</span>
+                        <span class="text-xs font-medium text-[var(--text-main)]">${App.esc(e.name.length > 15 ? e.name.substring(0, 15) + '...' : e.name)}</span>
                     </div>
                 `).join('') : `<div class="flex items-center gap-2 py-1.5 px-2 rounded-lg mb-1"><span class="material-symbols-outlined text-[10px] w-3 h-3 flex items-center justify-center flex-shrink-0" data-style="color: #475569; background: rgba(71,85,105,0.15); border-radius: 6px;">event</span><span class="text-xs text-[var(--text-muted)] italic">Sin eventos</span></div>`;
                 const colEventos = `<div class="flex flex-col max-w-[200px]">${eventRows}</div>`;
@@ -4694,7 +4705,7 @@ const selectedGroups = groups.filter(g => ids.map(String).includes(String(g.id))
         const textMain = isDark ? '#f8fafc' : '#1e293b';
         const textSecondary = isDark ? '#94a3b8' : '#475569';
         const borderColor = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
-        const subtitleText = selectedUsers.length === 1 ? `${selectedUsers[0].display_name || selectedUsers[0].username}` : `${selectedUsers.length} staff seleccionados`;
+        const subtitleText = selectedUsers.length === 1 ? `${App.esc(selectedUsers[0].display_name || selectedUsers[0].username)}` : `${selectedUsers.length} staff seleccionados`; // v12.44.859 (M7): nombre escapado
         const html = `
             <div class="space-y-5" data-style="padding-right: 8px;">
                 <!-- Barra de navegación 6 botones -->
@@ -4948,7 +4959,7 @@ const selectedGroups = groups.filter(g => ids.map(String).includes(String(g.id))
         
         const users = this.state.allUsers || [];
         const selectedUsers = users.filter(u => ids.some(id => String(id) === String(u.id)));
-        const subtitleText = selectedUsers.length === 1 ? `${selectedUsers[0].display_name || selectedUsers[0].username}` : `${selectedUsers.length} staff seleccionados`;
+        const subtitleText = selectedUsers.length === 1 ? `${App.esc(selectedUsers[0].display_name || selectedUsers[0].username)}` : `${selectedUsers.length} staff seleccionados`; // v12.44.859 (M7): nombre escapado
         
         const isDark = document.documentElement.classList.contains('dark');
         const bgMain = isDark ? '#0f172a' : '#f1f5f9';
@@ -5042,7 +5053,7 @@ const selectedGroups = groups.filter(g => ids.map(String).includes(String(g.id))
         const borderColor = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
         const primaryColor = '#7c3aed';
         const primaryLight = isDark ? 'rgba(124,58,237,0.2)' : 'rgba(124,58,237,0.15)';
-        const subtitleText = selectedUsers.length === 1 ? `${selectedUsers[0].display_name || selectedUsers[0].username}` : `${selectedUsers.length} staff seleccionados`;
+        const subtitleText = selectedUsers.length === 1 ? `${App.esc(selectedUsers[0].display_name || selectedUsers[0].username)}` : `${selectedUsers.length} staff seleccionados`; // v12.44.859 (M7): nombre escapado
         const html = `
             <div class="space-y-5" data-style="padding-right: 8px;">
                 <div class="flex items-center justify-between p-3 rounded-xl" data-style="background: ${bgCard}; border: 1px solid ${borderColor};">
@@ -5066,7 +5077,7 @@ const selectedGroups = groups.filter(g => ids.map(String).includes(String(g.id))
                         const itemBg = isAssigned ? primaryLight : (isDark ? 'rgba(255,255,255,0.05)' : '#f8fafc');
                         return `<div data-act="call" data-call="assignCompanyToUsersFromModal" data-a1="${g.id}" data-a2="${isAssigned}" class="selector-item flex items-center gap-4 p-4 rounded-2xl cursor-pointer group shadow-sm mb-2" data-style="background: ${itemBg}; border: 1px solid ${itemBorder};">
                             <div class="w-10 h-10 rounded-xl flex items-center justify-center text-sm font-bold" data-style="background: ${primaryLight}; color: ${primaryColor};"><span class="material-symbols-outlined">corporate_fare</span></div>
-                            <div class="flex-1"><div class="text-sm font-bold" data-style="color: ${textMain};">${g.name}</div><div class="text-[11px]" data-style="color: ${textSecondary};">${g.email || 'Sin email'}</div></div>
+                            <div class="flex-1"><div class="text-sm font-bold" data-style="color: ${textMain};">${App.esc(g.name)}</div><div class="text-[11px]" data-style="color: ${textSecondary};">${App.esc(g.email || 'Sin email')}</div></div>
                             <div class="w-8 h-8 rounded-lg flex items-center justify-center" data-style="background: ${isAssigned ? primaryLight : (isDark ? 'rgba(255,255,255,0.1)' : '#e2e8f0')}; border: 2px solid ${isAssigned ? primaryColor : borderColor};"><span class="material-symbols-outlined text-sm" data-style="color: ${primaryColor};">${icon}</span></div>
                         </div>`;
                     }).join('')}
@@ -5120,7 +5131,7 @@ const selectedGroups = groups.filter(g => ids.map(String).includes(String(g.id))
         const borderColor = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
         const primaryColor = '#10b981';
         const primaryLight = isDark ? 'rgba(16,185,129,0.2)' : 'rgba(16,185,129,0.15)';
-        const subtitleText = selectedUsers.length === 1 ? `${selectedUsers[0].display_name || selectedUsers[0].username}` : `${selectedUsers.length} staff seleccionados`;
+        const subtitleText = selectedUsers.length === 1 ? `${App.esc(selectedUsers[0].display_name || selectedUsers[0].username)}` : `${selectedUsers.length} staff seleccionados`; // v12.44.859 (M7): nombre escapado
         const html = `
             <div class="space-y-5" data-style="padding-right: 8px;">
                 <div class="flex items-center justify-between p-3 rounded-xl" data-style="background: ${bgCard}; border: 1px solid ${borderColor};">
@@ -5209,7 +5220,7 @@ const selectedGroups = groups.filter(g => ids.map(String).includes(String(g.id))
         const borderColor = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
         const primaryColor = '#ec4899';
         const primaryLight = isDark ? 'rgba(168,85,247,0.2)' : 'rgba(168,85,247,0.15)';
-        const subtitleText = selectedUsers.length === 1 ? `${selectedUsers[0].display_name || selectedUsers[0].username}` : `${selectedUsers.length} staff seleccionados`;
+        const subtitleText = selectedUsers.length === 1 ? `${App.esc(selectedUsers[0].display_name || selectedUsers[0].username)}` : `${selectedUsers.length} staff seleccionados`; // v12.44.859 (M7): nombre escapado
         const html = `
             <div class="space-y-5" data-style="padding-right: 8px;">
                 <div class="flex items-center justify-between p-3 rounded-xl" data-style="background: ${bgCard}; border: 1px solid ${borderColor};">
@@ -5242,7 +5253,7 @@ const selectedGroups = groups.filter(g => ids.map(String).includes(String(g.id))
                         const userIdsJoined = Array.isArray(userIds) ? userIds.join(',') : userIds;
                         return `<div data-event-id="${e.id}" data-is-assigned="${isAssigned}" data-act="call" data-call="assignEventToUsersFromModal" data-a1="${userIdsJoined}" data-a2="${e.id}" data-a3="${isAssigned}" class="event-selector-item selector-item flex items-center gap-4 p-4 rounded-2xl cursor-pointer group shadow-sm mb-2" data-style="background: ${itemBg}; border: 1px solid ${itemBorder};">
                             <div class="w-10 h-10 rounded-xl flex items-center justify-center text-sm font-bold" data-style="background: ${primaryLight}; color: ${primaryColor};"><span class="material-symbols-outlined">event</span></div>
-                            <div class="flex-1"><div class="text-sm font-bold" data-style="color: ${textMain};">${e.name}</div><div class="text-[11px]" data-style="color: ${textSecondary};">${e.date || 'Sin fecha'} ${e.location ? '• ' + e.location : ''}</div></div>
+                            <div class="flex-1"><div class="text-sm font-bold" data-style="color: ${textMain};">${App.esc(e.name)}</div><div class="text-[11px]" data-style="color: ${textSecondary};">${e.date || 'Sin fecha'} ${e.location ? '• ' + App.esc(e.location) : ''}</div></div>
                             <div class="w-8 h-8 rounded-lg flex items-center justify-center" data-style="background: ${isAssigned ? primaryLight : (isDark ? 'rgba(255,255,255,0.1)' : '#e2e8f0')}; border: 2px solid ${isAssigned ? primaryColor : borderColor};"><span class="material-symbols-outlined text-sm" data-style="color: ${primaryColor};">${icon}</span></div>
                         </div>`;
                     }).join('')}
@@ -5304,7 +5315,7 @@ const selectedGroups = groups.filter(g => ids.map(String).includes(String(g.id))
         const textMain = isDark ? '#f8fafc' : '#1e293b';
         const textSecondary = isDark ? '#94a3b8' : '#475569';
         const borderColor = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
-        const subtitleText = selectedUsers.length === 1 ? `${selectedUsers[0].display_name || selectedUsers[0].username}` : `${selectedUsers.length} staff seleccionados`;
+        const subtitleText = selectedUsers.length === 1 ? `${App.esc(selectedUsers[0].display_name || selectedUsers[0].username)}` : `${selectedUsers.length} staff seleccionados`; // v12.44.859 (M7): nombre escapado
         const html = `
             <div class="space-y-5" data-style="padding-right: 8px;">
                 <div class="flex items-center justify-between p-3 rounded-xl" data-style="background: ${bgCard}; border: 1px solid ${borderColor};">
@@ -5461,12 +5472,12 @@ const selectedGroups = groups.filter(g => ids.map(String).includes(String(g.id))
                 <div class="space-y-4">
                     <div>
                         <label class="block text-sm font-medium text-slate-300 mb-1">Nombre de la empresa</label>
-                        <input id="edit-group-name" type="text" value="${group.name || ''}" 
+                        <input id="edit-group-name" type="text" value="${App.esc(group.name || '')}"
                                class="w-full px-3 py-2 bg-slate-800 border border-slate-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-[#0ba5ec]">
                     </div>
                     <div>
                         <label class="block text-sm font-medium text-slate-300 mb-1">Email de contacto</label>
-                        <input id="edit-group-email" type="email" value="${group.email || ''}" 
+                        <input id="edit-group-email" type="email" value="${App.esc(group.email || '')}"
                                class="w-full px-3 py-2 bg-slate-800 border border-slate-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-[#0ba5ec]">
                     </div>
                     <div>
@@ -5579,7 +5590,7 @@ const selectedGroups = groups.filter(g => ids.map(String).includes(String(g.id))
             const user = selectedUsers[0];
             const userName = user.display_name || user.username || 'Usuario';
             const clientCount = getUserClientCount(user.id);
-            subtitleText = `${userName} - ${clientCount} Clientes`;
+            subtitleText = `${App.esc(userName)} - ${clientCount} Clientes`; // v12.44.859 (M7): nombre escapado
         } else {
             subtitleText = `${selectedUsers.length} usuarios seleccionados`;
         }
@@ -5875,7 +5886,7 @@ const selectedGroups = groups.filter(g => ids.map(String).includes(String(g.id))
             const user = selectedUsers[0];
             const userName = user.display_name || user.username || 'Usuario';
             const eventCount = (user.events || []).length;
-            subtitleText = `${userName} - ${eventCount} Eventos`;
+            subtitleText = `${App.esc(userName)} - ${eventCount} Eventos`; // v12.44.859 (M7): nombre escapado
         } else {
             subtitleText = `${selectedUsers.length} usuarios seleccionados`;
         }
@@ -5914,7 +5925,7 @@ const selectedGroups = groups.filter(g => ids.map(String).includes(String(g.id))
                             <div class="flex-1">
                                 <div class="text-sm font-bold" data-style="color: ${textMain};">${e.name}</div>
                                 <div class="text-[11px]" data-style="color: ${isAssignedToAll ? primaryColor : textSecondary};">
-                                    ${isAssignedToAll ? '✓ Asignado a todos' : isAssignedToSome ? `${assignedCount} de ${userIds.length} usuarios` : (e.date || 'Sin fecha') + (e.location ? ' • ' + e.location : '')}
+                                    ${isAssignedToAll ? '✓ Asignado a todos' : isAssignedToSome ? `${assignedCount} de ${userIds.length} usuarios` : (e.date || 'Sin fecha') + (e.location ? ' • ' + App.esc(e.location) : '')}
                                 </div>
                             </div>
                             <div class="w-8 h-8 rounded-lg flex items-center justify-center" data-style="background: ${isAssignedToAll ? primaryLight : (isDark ? 'rgba(255,255,255,0.1)' : '#e2e8f0')}; border: 2px solid ${isAssignedToAll ? primaryColor : borderColor};">
@@ -6224,7 +6235,7 @@ const selectedGroups = groups.filter(g => ids.map(String).includes(String(g.id))
                 // Usar group_id o el primer grupo del array groups
                 const assignedGroupId = currentUser.group_id || (currentUser.groups && currentUser.groups.length > 0 ? currentUser.groups[0].id : null);
                 select.innerHTML = '<option value="">-- Sin empresa asignada --</option>' + 
-                    groups.map(g => `<option value="${g.id}" ${String(g.id) === String(assignedGroupId) ? 'selected' : ''}>${g.name}</option>`).join('');
+                    groups.map(g => `<option value="${g.id}" ${String(g.id) === String(assignedGroupId) ? 'selected' : ''}>${App.esc(g.name)}</option>`).join('');
             }
         } catch (e) { console.error('Error loading groups:', e); }
     },
@@ -6317,8 +6328,8 @@ const selectedGroups = groups.filter(g => ids.map(String).includes(String(g.id))
 
         list.innerHTML = filtered.map(g => `
             <label class="flex items-center gap-3 p-2.5 hover:bg-white/5 rounded-xl cursor-pointer transition-all">
-                <input type="checkbox" class="mailing-check w-4 h-4 rounded-md accent-primary" 
-                    value="${g.email}" ${g.selected ? 'checked' : ''} 
+                <input type="checkbox" class="mailing-check w-4 h-4 rounded-md accent-primary"
+                    value="${App.esc(g.email)}" ${g.selected ? 'checked' : ''}
                     data-act="call" data-call="updateGuestSelection" data-a1="${g.id}" data-a2="@this.checked">
                 <div class="flex flex-col flex-1 min-w-0">
                     <span class="text-[11px] font-bold text-white truncate">${App.esc(g.name)}</span>
@@ -7482,7 +7493,10 @@ navigate(viewName, params = {}, push = true) {
         });
         
         // Event Config view - action buttons
-        cl('btn-config-show-qr', () => this.showQR());
+        // BLOQUE RETIRADO (v12.44.859, F4): doble camino — btn-config-show-qr (que hasta esta versión
+        // no existía en ningún HTML) ahora vive junto al enlace de registro con data-act="call"
+        // data-call="showQR"; dejar también este enlace directo dispararía el QR dos veces por clic.
+        // cl('btn-config-show-qr', () => this.showQR());
         cl('btn-config-export-excel', () => this.exportExcel());
         cl('btn-create-event-open', () => this.openCreateEventModal());
         cl('btn-create-group', () => this.openCompanyModal());
@@ -7544,7 +7558,10 @@ navigate(viewName, params = {}, push = true) {
         cl('sys-nav-legal', () => window.switchSystemTab('legal'));
         cl('sys-nav-email', () => window.switchSystemTab('email'));
         cl('sys-nav-account', () => window.switchSystemTab('account'));
-        cl('sys-nav-db', () => window.switchSystemTab('db'));
+        // BLOQUE RETIRADO (v12.44.859, F4-4): doble camino — sys-nav-db ya dispara switchSystemTab('db')
+        // por data-act="call" en app-shell.html (como el resto de la fila); este enlace directo lo
+        // ejecutaba DOS veces por clic.
+        // cl('sys-nav-db', () => window.switchSystemTab('db'));
         
         cl('btn-open-invite', () => this.openInviteModal());
         
@@ -7594,7 +7611,9 @@ navigate(viewName, params = {}, push = true) {
         sf('create-staff-form', (e) => this.handleCreateStaffSubmit(e));
         
         cl('btn-close-create-event', () => this.closeCreateEventModal());
-        sf('create-event-form', (e) => this.handleCreateEventSubmit(e));
+        // BLOQUE RETIRADO (v12.44.859, F4-6): el formulario create-event-form no existe en ningún HTML
+        // (el real es new-event-form, que va por onsubmit en openCreateEventModal → saveEventShort).
+        // sf('create-event-form', (e) => this.handleCreateEventSubmit(e));
         
         // Event Tabs (Panel de Control - solo Invitados)
         cl('ev-nav-guests', () => window.switchEventTab('guests'));
@@ -7645,7 +7664,11 @@ navigate(viewName, params = {}, push = true) {
         });
 
         // Encuestas
-        cl('btn-create-survey', () => this.openSurveyEditor());
+        // BLOQUE RETIRADO (v12.44.859, F4-3): doble camino — el botón ya lleva data-act="call"
+        // data-call="openSurveyBuilder" en app-shell.html (abre el constructor de encuestas) y este
+        // enlace directo abría ADEMÁS el modal de una sola pregunta (openSurveyEditor) con un solo clic.
+        // openSurveyEditor sigue vivo por su vía propia (filas de preguntas, data-action="openSurveyEditor").
+        // cl('btn-create-survey', () => this.openSurveyEditor());
 
         // Agenda
         cl('btn-add-agenda-item', () => this.addAgendaItem());
@@ -7709,7 +7732,18 @@ navigate(viewName, params = {}, push = true) {
         cl('btn-close-create-staff', () => this.closeCreateStaffModal());
         cl('btn-close-create-event', () => this.closeCreateEventModal());
         cl('btn-close-qr', () => hideModal('modal-qr'));
-        cl('btn-close-ticket', () => hideModal('modal-ticket'));
+        // v12.44.859 (auditoría F4): la ventana modal-qr ya existe — cierre del pie y descarga del PNG pintado
+        cl('btn-close-qr-footer', () => hideModal('modal-qr'));
+        cl('btn-download-qr', () => {
+            const img = document.getElementById('qr-display');
+            if (!img || !img.src) return this._notifyAction('Sin código', 'Abre primero el código QR del evento.', 'warning');
+            const link = document.createElement('a');
+            link.download = `QR_${this.state.event?.name || 'registro'}.png`;
+            link.href = img.src;
+            link.click();
+        });
+        // BLOQUE RETIRADO (v12.44.859, F4): sin ventana y sin botón — el billete digital vive en /ticket.html.
+        // cl('btn-close-ticket', () => hideModal('modal-ticket'));
         cl('btn-close-import-results', () => hideModal('modal-import-results'));
         cl('btn-close-import-results-2', () => hideModal('modal-import-results'));
         cl('btn-stop-scanner', () => this.stopScanner());
@@ -7744,7 +7778,9 @@ navigate(viewName, params = {}, push = true) {
                     case 'removeUserFromGroup': _App.removeUserFromGroup(p.userId, p.groupId); break;
                     case 'showUserSelectorForGroup': _App.showUserSelectorForGroup(p.groupId); break;
                     case 'openCompanyModal': _App.openCompanyModal(p.groupId); break;
-                    case 'insertVariable': _App.insertVariable(p.varName); break;
+                    // BLOQUE RETIRADO (v12.44.859): sin ventana, sin botón y sin plantilla que lo dispare; ninguna
+                    // plantilla del repo genera data-action="insertVariable" ni App.insertVariable existe.
+                    // case 'insertVariable': _App.insertVariable(p.varName); break;
                     // Users management
                     // v12.44.856 (auditoría A4): en HEAD este case fallaba en silencio (App.approveUser
                     // no existía) y el botón quedaba muerto. Ahora el método EXISTE y lo llama la
@@ -7755,7 +7791,9 @@ navigate(viewName, params = {}, push = true) {
                     // case 'approveUser': _App.approveUser(p.userId, p.status); break; // v12.44.856: duplicado de la delegación global de ~20010
                     case 'editUser': _App.editUser(p.userId); break;
                     case 'deleteUser': _App.deleteUser(p.userId, p.userName); break;
-                    case 'removeUserGroup': _App.removeUserGroup(p.userId); break;
+                    // BLOQUE RETIRADO (v12.44.859): sin ventana, sin botón y sin plantilla que lo dispare
+                    // (la retirada de usuario de empresa va por removeUserFromGroup, caso vivo).
+                    // case 'removeUserGroup': _App.removeUserGroup(p.userId); break;
                     case 'showGroupSelector': _App.showGroupSelector(p.userId, p.groupId || ''); break;
                     case 'removeUserFromEvent': _App.removeUserFromEvent(p.userId, p.eventId); break;
                     case 'showEventSelector': 
@@ -7763,18 +7801,24 @@ navigate(viewName, params = {}, push = true) {
                         try { evs = JSON.parse(p.events || '[]'); } catch(e) { console.error("Error parsing events", e); }
                         _App.showEventSelector(p.userId, evs); 
                         break;
-                    case 'assignUserGroupFromSelector': _App.assignUserGroupFromSelector(p.userId); break;
-                    case 'editAccount': _App.openAccountEditor(p.accountId); break;
-                    case 'deleteAccount': _App.deleteAccount(p.accountId, p.accountName); break;
-                    case 'testAccountSMTP': _App.testAccountSMTP(p.accountId); break;
+                    // BLOQUES RETIRADOS (v12.44.859): sin ventana, sin botón y sin plantilla que los dispare
+                    // (asignación desde selector va por showGroupSelector/toggleUserGroupFromSelector; las cuentas
+                    // de correo usan sus propios data-act="call" en las filas del buzón).
+                    // case 'assignUserGroupFromSelector': _App.assignUserGroupFromSelector(p.userId); break;
+                    // case 'editAccount': _App.openAccountEditor(p.accountId); break;
+                    // case 'deleteAccount': _App.deleteAccount(p.accountId, p.accountName); break;
+                    // case 'testAccountSMTP': _App.testAccountSMTP(p.accountId); break;
                     case 'navigateToCreateGroup': _App.navigateToCreateGroup(); break;
                     case 'closeGroupSelector': _App.closeGroupSelector(); break;
                     case 'navigateToCreateEvent': _App.navigateToCreateEvent(p.userId); break;
                     
                     // Email
-                    case 'viewMailDetail': _App.viewMailDetail(p.mailId); break;
-                    case 'insertVariable': _App.insertVariable(p.varName); break;
-                    case 'showTemplateEditor': _App.showTemplateEditor(p.templateId, p.templateName); break;
+                    // BLOQUES RETIRADOS (v12.44.859): sin ventana, sin botón y sin plantilla que los dispare
+                    // (el detalle de correo va por viewMailMessage; el editor de plantillas quedó fuera del
+                    // shell: modal-template-editor y sus botones no existen, ver closeTemplateEditor ~19790).
+                    // case 'viewMailDetail': _App.viewMailDetail(p.mailId); break;
+                    // case 'insertVariable': _App.insertVariable(p.varName); break;
+                    // case 'showTemplateEditor': _App.showTemplateEditor(p.templateId, p.templateName); break;
                     case 'removeParent': e.target.closest('[data-index]')?.remove() || e.target.closest('.account-item')?.remove(); break;
                     
                     // Pre-reg
@@ -7798,8 +7842,10 @@ navigate(viewName, params = {}, push = true) {
                     
                     // Guests
                     case 'generateCertificate': _App.generateCertificate(p.guestId); break;
-                    case 'showTicket': _App.showTicket(p.guestId); break;
-                    case 'editGuest': _App.editGuest(p.guestId); break;
+                    // BLOQUES RETIRADOS (v12.44.859): sin ventana, sin botón y sin plantilla que los dispare;
+                    // el billete digital vive en /ticket.html y la edición de invitados usa sus propias vías.
+                    // case 'showTicket': _App.showTicket(p.guestId); break;
+                    // case 'editGuest': _App.editGuest(p.guestId); break;
                     case 'deleteGuest': _App.deleteGuest(p.guestId); break;
                 }
             } catch(err) {
@@ -7834,7 +7880,7 @@ navigate(viewName, params = {}, push = true) {
         if (groupSelect && this.state.allGroups) {
             const currentVal = groupSelect.value;
             groupSelect.innerHTML = '<option value="">Seleccionar empresa</option>' + 
-                this.state.allGroups.map(g => `<option value="${g.id}">${g.name}</option>`).join('');
+                this.state.allGroups.map(g => `<option value="${g.id}">${App.esc(g.name)}</option>`).join('');
             groupSelect.value = currentVal;
         }
         
@@ -7857,13 +7903,17 @@ navigate(viewName, params = {}, push = true) {
     
     saveLegalText: async function(type) {
         const editorId = type === 'policy' ? 'editor-policy' : 'editor-terms';
-        const content = document.getElementById(editorId)?.textContent || '';
+        // v12.44.859 (auditoría, F4-1): se leía textContent (texto plano, se perdía el formato del editor
+        // Quill); ahora va el HTML real del editor. Tras guardar, la vista se recarga desde el servidor.
+        const editorEl = document.getElementById(editorId);
+        const content = editorEl?.querySelector('.ql-editor')?.innerHTML || editorEl?.textContent || '';
         try {
             await this.fetchAPI('/settings/legal', {
                 method: 'PUT',
                 body: JSON.stringify({ type, content })
             });
             alert('✓ Configuración guardada.');
+            await this.loadLegalTexts(); // v12.44.859: repinta los editores con lo que quedó guardado
         } catch(e) { alert('Error al guardar.'); }
     },
     async loadAppVersion() {
@@ -8277,7 +8327,13 @@ navigate(viewName, params = {}, push = true) {
         
         try {
             // Usar EventService
-            const events = await EventServiceInstance.getAll(force);
+            // v12.44.859 (auditoría 2026-12-28, hallado en el ensayo de la Fase 4): hasta aquí sólo se llega cuando
+            // la copia del panel ya no vale (pasaron 30 s o se pidió con fuerza). Se vuelve a pedir AL SERVIDOR
+            // siempre: antes se le pasaba `force` tal cual y, sin forzar, el servicio devolvía SU propia copia —
+            // que no caducaba nunca y de la que el borrado no quitaba nada —, así que un evento borrado desde el
+            // panel reaparecía en la lista hasta pulsar F5 (reproducido en navegador).
+            // const events = await EventServiceInstance.getAll(force);
+            const events = await EventServiceInstance.getAll(true);
             
             this.state.events = events || [];
             this._eventsCache = this.state.events;
@@ -8466,8 +8522,8 @@ navigate(viewName, params = {}, push = true) {
                                 <span class="material-symbols-outlined text-[10px] text-[#0ba5ec]">event</span>
                             </div>
                             <div class="min-w-0">
-                                <a href="#" data-act="submitForm" data-call="openEvent" data-a1="${ev.id}" class="text-sm font-bold text-white hover:text-[#0ba5ec] transition-colors truncate block">${ev.name}</a>
-                                <span class="text-[10px] text-slate-500">${companyName !== '—' ? companyName : ''}</span>
+                                <a href="#" data-act="submitForm" data-call="openEvent" data-a1="${ev.id}" class="text-sm font-bold text-white hover:text-[#0ba5ec] transition-colors truncate block">${App.esc(ev.name)}</a>
+                                <span class="text-[10px] text-slate-500">${companyName !== '—' ? App.esc(companyName) : ''}</span>
                             </div>
                         </div>
                     </td>
@@ -8476,10 +8532,10 @@ navigate(viewName, params = {}, push = true) {
                         <div class="text-[10px] font-mono countdown-timer" data-event-date="${ev.date}" data-style="color: #a78bfa;">--</div>
                     </td>
                     <td class="!py-3 !px-3">
-                        <span class="text-xs text-slate-300">${clientNames}</span>
+                        <span class="text-xs text-slate-300">${App.esc(clientNames)}</span>
                     </td>
                     <td class="!py-3 !px-3">
-                        <span class="text-xs text-slate-400 truncate block max-w-[150px]">${location}</span>
+                        <span class="text-xs text-slate-400 truncate block max-w-[150px]">${App.esc(location)}</span>
                     </td>
                     <td class="!py-3 !px-3">
                         <div class="text-xs">
@@ -8554,7 +8610,7 @@ navigate(viewName, params = {}, push = true) {
             const eventClientIds = ev.client_ids ? String(ev.client_ids).split(',') : [];
             const selectedClientId = eventClientIds.length > 0 ? eventClientIds[0] : '';
             const clientsOptions = (this.state.clients || []).map(c => 
-                `<option value="${c.id}" ${String(selectedClientId) === String(c.id) ? 'selected' : ''}>${c.name}</option>`
+                `<option value="${c.id}" ${String(selectedClientId) === String(c.id) ? 'selected' : ''}>${App.esc(c.name)}</option>` // v12.44.859 (M7): nombre escapado
             ).join('');
 
             const navButtons = `
@@ -9121,8 +9177,8 @@ navigate(viewName, params = {}, push = true) {
                                 <span class="material-symbols-outlined text-[10px] text-[#0ba5ec]">event</span>
                             </div>
                             <div class="min-w-0">
-                                <a href="#" data-act="submitForm" data-call="openEvent" data-a1="${ev.id}" class="text-sm font-bold text-white hover:text-[#0ba5ec] transition-colors truncate block">${ev.name}</a>
-                                <span class="text-[10px] text-slate-500">${companyName !== '—' ? companyName : ''}</span>
+                                <a href="#" data-act="submitForm" data-call="openEvent" data-a1="${ev.id}" class="text-sm font-bold text-white hover:text-[#0ba5ec] transition-colors truncate block">${App.esc(ev.name)}</a>
+                                <span class="text-[10px] text-slate-500">${companyName !== '—' ? App.esc(companyName) : ''}</span>
                             </div>
                         </div>
                     </td>
@@ -9131,10 +9187,10 @@ navigate(viewName, params = {}, push = true) {
                         <div class="text-[10px] font-mono countdown-timer" data-event-date="${ev.date}" data-style="color: #a78bfa;">--</div>
                     </td>
                     <td class="!py-3 !px-3">
-                        <span class="text-xs text-slate-300">${clientNames}</span>
+                        <span class="text-xs text-slate-300">${App.esc(clientNames)}</span>
                     </td>
                     <td class="!py-3 !px-3">
-                        <span class="text-xs text-slate-400 truncate block max-w-[150px]">${location}</span>
+                        <span class="text-xs text-slate-400 truncate block max-w-[150px]">${App.esc(location)}</span>
                     </td>
                     <td class="!py-3 !px-3">
                         <div class="text-xs">
@@ -9158,7 +9214,7 @@ navigate(viewName, params = {}, push = true) {
             const clients = this.state.clients || [];
             const currentVal = clientFilter.value;
             clientFilter.innerHTML = '<option value="">Cliente</option>' + 
-                clients.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+                clients.map(c => `<option value="${c.id}">${App.esc(c.name)}</option>`).join('');
             clientFilter.value = currentVal;
         }
         
@@ -9168,7 +9224,7 @@ navigate(viewName, params = {}, push = true) {
             const groups = this.state.allGroups || [];
             const currentVal = companyFilter.value;
             companyFilter.innerHTML = '<option value="">Empresa</option>' + 
-                groups.map(g => `<option value="${g.id}">${g.name}</option>`).join('');
+                groups.map(g => `<option value="${g.id}">${App.esc(g.name)}</option>`).join('');
             companyFilter.value = currentVal;
         }
     },
@@ -9361,7 +9417,7 @@ navigate(viewName, params = {}, push = true) {
                                 <span class="material-symbols-outlined text-[10px] text-[#0ba5ec]">event</span>
                             </div>
                             <div class="min-w-0">
-                                <a href="#" data-act="submitForm" data-call="openEvent" data-a1="${ev.id}" class="text-sm font-bold text-white hover:text-[#0ba5ec] transition-colors truncate block">${ev.name}</a>
+                                <a href="#" data-act="submitForm" data-call="openEvent" data-a1="${ev.id}" class="text-sm font-bold text-white hover:text-[#0ba5ec] transition-colors truncate block">${App.esc(ev.name)}</a>
                             </div>
                         </div>
                     </td>
@@ -9370,10 +9426,10 @@ navigate(viewName, params = {}, push = true) {
                         <div class="text-[10px] font-mono countdown-timer" data-event-date="${ev.date}" data-style="color: #a78bfa;">--</div>
                     </td>
                     <td class="!py-3 !px-3">
-                        <span class="text-xs text-slate-300">${clientNames}</span>
+                        <span class="text-xs text-slate-300">${App.esc(clientNames)}</span>
                     </td>
                     <td class="!py-3 !px-3">
-                        <span class="text-xs text-slate-400 truncate block max-w-[150px]">${location}</span>
+                        <span class="text-xs text-slate-400 truncate block max-w-[150px]">${App.esc(location)}</span>
                     </td>
                     <td class="!py-3 !px-3">
                         <div class="text-xs">
@@ -9440,7 +9496,7 @@ navigate(viewName, params = {}, push = true) {
                         <span class="material-symbols-outlined text-[#0ba5ec] text-sm flex-shrink-0">event</span>
                         <div class="min-w-0">
                             <div class="text-xs font-bold text-white truncate">${this._highlightText(s.event.name, term)}</div>
-                            <div class="text-[10px] text-slate-500">${s.matchType}${s.clientName ? ' · ' + s.clientName : ''}</div>
+                            <div class="text-[10px] text-slate-500">${s.matchType}${s.clientName ? ' · ' + App.esc(s.clientName) : ''}</div>
                         </div>
                     </div>
                     <span class="text-[10px] font-bold ${statusColor} flex-shrink-0 ml-2">${status === 'active' ? 'Activo' : status === 'upcoming' ? 'Próximo' : 'Finalizado'}</span>
@@ -9456,9 +9512,12 @@ navigate(viewName, params = {}, push = true) {
     },
 
     _highlightText(text, term) {
-        if (!term) return text;
+        // v12.44.859 (M7): escapa el texto ANTES de resaltar (mismo patrón que _highlightMatch),
+        // para que un nombre con <img src=x onerror=…> se pinte como texto y no como marcado.
+        if (!term) return App.esc(text || '');
+        const escaped = App.esc(text || '');
         const regex = new RegExp(`(${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
-        return text.replace(regex, '<span class="text-[#0ba5ec] font-bold">$1</span>');
+        return escaped.replace(regex, '<span class="text-[#0ba5ec] font-bold">$1</span>');
     },
 
     toggleSelectAllEvents() {
@@ -9503,27 +9562,26 @@ navigate(viewName, params = {}, push = true) {
             const clientsMap = {};
             (this.state.clients || []).forEach(c => { clientsMap[c.id] = c.name; });
             
+            // v12.44.859 (M8): filas armadas con CsvSafe (neutraliza fórmulas tipo =HYPERLINK y entrecomilla lo necesario)
             const csvContent = [
-                ['ID', 'Nombre', 'Fecha', 'Ubicación', 'Cliente', 'Total Registrados', 'Asistentes', 'Estado'].join(','),
-                ...events.map(ev => [
+                CsvSafe.row(['ID', 'Nombre', 'Fecha', 'Ubicación', 'Cliente', 'Total Registrados', 'Asistentes', 'Estado']),
+                ...events.map(ev => CsvSafe.row([
                     ev.id,
-                    `"${(ev.name || '').replace(/"/g, '""')}"`,
+                    ev.name || '',
                     new Date(ev.date).toLocaleDateString('es-ES'),
-                    `"${(ev.location || '').replace(/"/g, '""')}"`,
-                    `"${(ev.client_names || '').replace(/"/g, '""')}"`,
+                    ev.location || '',
+                    ev.client_names || '',
                     ev.total_guests || 0,
                     ev.attended_guests || 0,
                     this._getEventStatus(ev)
-                ].join(','))
+                ]))
             ].join('\n');
-            
-            const blob = new Blob(['\ufeff' + csvContent], { type: 'text/csv;charset=utf-8;' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `eventos_${new Date().toISOString().slice(0, 10)}.csv`;
-            a.click();
-            URL.revokeObjectURL(url);
+
+            const blob = new Blob([CsvSafe.BOM + csvContent], { type: 'text/csv;charset=utf-8;' });
+            // v12.44.859 (integración): descarga segura — el enlace va al documento y la dirección temporal se
+            // libera un segundo después (antes se liberaba justo tras el clic y algunos navegadores perdían el archivo)
+            // BLOQUE RETIRADO (v12.44.859): const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `eventos_${new Date().toISOString().slice(0, 10)}.csv`; a.click(); URL.revokeObjectURL(url);
+            App._descargar(blob, `eventos_${new Date().toISOString().slice(0, 10)}.csv`);
             
             this._notifyAction('✓ Exportado', `${events.length} eventos exportados a CSV`, 'success');
         } catch (e) {
@@ -9822,22 +9880,22 @@ navigate(viewName, params = {}, push = true) {
                         <div class="w-7 h-7 rounded-lg ${isValidated ? 'bg-emerald-500/20' : 'bg-[var(--bg-hover)]'} flex items-center justify-center">
                             <span class="material-symbols-outlined text-sm ${isValidated ? 'text-emerald-500' : 'text-slate-500'}">${isValidated ? 'check_circle' : 'person'}</span>
                         </div>
-                        <div class="cursor-pointer" data-act="call" data-call="editGuestFromList" data-a1="${g.id}" data-a2="${g.event_id}" data-a3="${(g.client_name || '').replace(/"/g, '&quot;')}">
-                            <p class="text-sm font-bold text-[var(--text-main)] hover:text-[var(--primary)] transition-colors">${g.client_name || 'Sin nombre'}</p>
-                            <p class="text-[11px] text-[var(--text-secondary)] font-mono">${g.client_email || 'S/E'}</p>
-                            <p class="text-[10px] text-slate-500">${g.client_phone || 'S/T'}</p>
+                        <div class="cursor-pointer" data-act="call" data-call="editGuestFromList" data-a1="${g.id}" data-a2="${g.event_id}" data-a3="${App.esc(g.client_name || '')}"> <!-- v12.44.859 (M7): escape completo del atributo -->
+                            <p class="text-sm font-bold text-[var(--text-main)] hover:text-[var(--primary)] transition-colors">${App.esc(g.client_name || 'Sin nombre')}</p>
+                            <p class="text-[11px] text-[var(--text-secondary)] font-mono">${App.esc(g.client_email || 'S/E')}</p>
+                            <p class="text-[10px] text-slate-500">${App.esc(g.client_phone || 'S/T')}</p>
                         </div>
                     </div>
                 </td>
                 
                 <!-- Organización -->
                 <td class="!py-3 !px-3">
-                    <span class="text-xs text-[var(--text-secondary)]">${g.group_name || g.organization || '---'}</span>
+                    <span class="text-xs text-[var(--text-secondary)]">${App.esc(g.group_name || g.organization || '---')}</span>
                 </td>
                 
                 <!-- Cargo -->
                 <td class="!py-3 !px-3">
-                    <span class="text-xs text-[var(--text-secondary)]">${g.cargo || '---'}</span>
+                    <span class="text-xs text-[var(--text-secondary)]">${App.esc(g.cargo || '---')}</span>
                 </td>
                 
                 <!-- Vegano -->
@@ -9849,7 +9907,7 @@ navigate(viewName, params = {}, push = true) {
                 
                 <!-- Restricciones -->
                 <td class="!py-3 !px-3">
-                    <span class="text-xs text-[var(--text-secondary)]">${g.restricciones || '---'}</span>
+                    <span class="text-xs text-[var(--text-secondary)]">${App.esc(g.restricciones || '---')}</span>
                 </td>
                 
                 <!-- Estado -->
@@ -10722,19 +10780,20 @@ navigate(viewName, params = {}, push = true) {
             const guests = this.state.guests;
             
             // Crear contenido CSV
-            let csvContent = '\uFEFF'; // BOM para UTF-8
-            csvContent += 'Nombre,Email,Teléfono,Organización,Cargo,Estado,Fecha de Registro\n';
-            
+            // v12.44.859 (M8): filas armadas con CsvSafe (neutraliza fórmulas tipo =HYPERLINK y entrecomilla lo necesario)
+            let csvContent = CsvSafe.BOM; // BOM para UTF-8
+            csvContent += CsvSafe.row(['Nombre', 'Email', 'Teléfono', 'Organización', 'Cargo', 'Estado', 'Fecha de Registro']) + '\n';
+
             guests.forEach(guest => {
-                const name = (guest.name || '').replace(/,/g, ';');
-                const email = (guest.email || '').replace(/,/g, ';');
-                const phone = (guest.phone || '').replace(/,/g, ';');
-                const org = (guest.organization || '').replace(/,/g, ';');
-                const position = (guest.position || '').replace(/,/g, ';');
-                const status = (guest.status || '').replace(/,/g, ';');
-                const date = (guest.created_at || '').replace(/,/g, ';');
-                
-                csvContent += `${name},${email},${phone},${org},${position},${status},${date}\n`;
+                csvContent += CsvSafe.row([
+                    guest.name || '',
+                    guest.email || '',
+                    guest.phone || '',
+                    guest.organization || '',
+                    guest.position || '',
+                    guest.status || '',
+                    guest.created_at || ''
+                ]) + '\n';
             });
             
             // Crear blob y descargar
@@ -10867,8 +10926,8 @@ navigate(viewName, params = {}, push = true) {
             if (venues.length === 0) { tbody.innerHTML = '<tr><td colspan="5" class="table-td text-center text-[var(--text-muted)]">No hay espacios registrados</td></tr>'; return; }
             tbody.innerHTML = venues.map(v =>
                 '<tr class="hover:bg-[var(--bg-hover)] transition-colors">' +
-                '<td class="table-td font-medium text-white">' + (v.name || '-') + '</td>' +
-                '<td class="table-td text-[var(--text-secondary)]">' + (v.address || '-') + '</td>' +
+                '<td class="table-td font-medium text-white">' + App.esc(v.name || '-') + '</td>' + // v12.44.859 (M7)
+                '<td class="table-td text-[var(--text-secondary)]">' + App.esc(v.address || '-') + '</td>' +
                 '<td class="table-td">' + (v.capacity || 0) + '</td>' +
                 '<td class="table-td text-[var(--text-secondary)]">' + (() => { try { return JSON.parse(v.resources || '[]').join(', ') || '-'; } catch(e) { return '-'; } })() + '</td>' +
                 '<td class="table-td"><div class="flex gap-1"><button data-act="call" data-call="openVenueModal" data-a1="' + v.id + '" class="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 transition-colors" title="Editar"><span class="material-symbols-outlined text-slate-400 text-sm">edit</span></button>' +
@@ -10997,7 +11056,7 @@ navigate(viewName, params = {}, push = true) {
         this.fetchAPI('/events').then(evs => {
             const sel = document.getElementById('compliance-consent-event');
             if (sel && Array.isArray(evs)) {
-                sel.innerHTML = '<option value="">Seleccionar evento…</option>' + evs.map(e => `<option value="${e.id}">${e.name}</option>`).join('');
+                sel.innerHTML = '<option value="">Seleccionar evento…</option>' + evs.map(e => `<option value="${e.id}">${App.esc(e.name)}</option>`).join('');
             }
         }).catch(() => {});
     },
@@ -11243,7 +11302,7 @@ navigate(viewName, params = {}, push = true) {
             if (Array.isArray(venues)) {
                 const current = sel.value;
                 sel.innerHTML = '<option value="">-- Sin espacio asignado --</option>' +
-                    venues.map(v => '<option value="' + v.id + '">' + v.name + (v.address ? ' - ' + v.address : '') + '</option>').join('');
+                    venues.map(v => '<option value="' + v.id + '">' + App.esc(v.name) + (v.address ? ' - ' + App.esc(v.address) : '') + '</option>').join(''); // v12.44.859 (M7)
                 if (current) sel.value = current;
             }
         } catch(e) { console.warn('[App] Carga opcional falló:', e); }
@@ -11303,8 +11362,8 @@ navigate(viewName, params = {}, push = true) {
                 return '<div class="flex items-start gap-4 p-4 hover:bg-[var(--bg-hover)] transition-colors">' +
                     '<div class="w-10 h-10 rounded-full bg-[var(--primary)]/10 flex items-center justify-center shrink-0"><span class="material-symbols-outlined text-sm text-[var(--primary)]">' + icon + '</span></div>' +
                     '<div class="flex-1 min-w-0"><div class="flex justify-between items-baseline"><p class="text-sm font-medium text-[var(--text-main)]">' + label + '</p><span class="text-[10px] text-[var(--text-muted)] shrink-0 ml-2">' + time + '</span></div>' +
-                    (desc ? '<p class="text-xs text-[var(--text-secondary)] mt-0.5 truncate">' + desc + '</p>' : '') +
-                    (details.ip ? '<p class="text-[10px] text-[var(--text-muted)] mt-0.5">IP: ' + details.ip + '</p>' : '') +
+                    (desc ? '<p class="text-xs text-[var(--text-secondary)] mt-0.5 truncate">' + App.esc(desc) + '</p>' : '') + // v12.44.859 (M7)
+                    (details.ip ? '<p class="text-[10px] text-[var(--text-muted)] mt-0.5">IP: ' + App.esc(details.ip) + '</p>' : '') +
                     '</div></div>';
             }).join('');
 
@@ -11490,7 +11549,7 @@ navigate(viewName, params = {}, push = true) {
     _gm: null,
     async _g() {
         if (!this._gm) {
-            const m = await import('./modules/app-gamification.js?v=12.44.858');
+            const m = await import('./modules/app-gamification.js?v=12.44.859');
             this._gm = m.default || window.GamificationModule || {};
             // Bind App reference for module functions that use window.App
             if (this._gm._init) this._gm._init();
@@ -11593,9 +11652,9 @@ navigate(viewName, params = {}, push = true) {
             let preview = '';
             if (q.type === 'short_text') preview = '<input type="text" class="input-field w-full mt-2" placeholder="Respuesta corta" disabled>';
             else if (q.type === 'paragraph') preview = '<textarea class="input-field w-full mt-2" rows="2" placeholder="Respuesta larga" disabled></textarea>';
-            else if (q.type === 'multiple_choice' && q.options) preview = q.options.map(function(o) { return '<label class="flex items-center gap-2 text-sm text-slate-300 mt-1"><input type="radio" disabled>' + o + '</label>'; }).join('');
-            else if (q.type === 'checkboxes' && q.options) preview = q.options.map(function(o) { return '<label class="flex items-center gap-2 text-sm text-slate-300 mt-1"><input type="checkbox" disabled>' + o + '</label>'; }).join('');
-            else if (q.type === 'dropdown' && q.options) preview = '<select class="input-field w-full mt-2" disabled>' + q.options.map(function(o) { return '<option>' + o + '</option>'; }).join('') + '</select>';
+            else if (q.type === 'multiple_choice' && q.options) preview = q.options.map(function(o) { return '<label class="flex items-center gap-2 text-sm text-slate-300 mt-1"><input type="radio" disabled>' + App.esc(o) + '</label>'; }).join(''); // v12.44.859 (M7)
+            else if (q.type === 'checkboxes' && q.options) preview = q.options.map(function(o) { return '<label class="flex items-center gap-2 text-sm text-slate-300 mt-1"><input type="checkbox" disabled>' + App.esc(o) + '</label>'; }).join('');
+            else if (q.type === 'dropdown' && q.options) preview = '<select class="input-field w-full mt-2" disabled>' + q.options.map(function(o) { return '<option>' + App.esc(o) + '</option>'; }).join('') + '</select>';
             else if (q.type === 'linear_scale') preview = '<div class="flex gap-2 mt-2">' + [1,2,3,4,5].map(function(n) { return '<span class="text-xs text-slate-500">' + n + '</span>'; }).join('') + '</div>';
             return '<div class="card p-4 border-l-4 border-l-[var(--primary)]" data-qid="' + q.id + '">' +
                 '<div class="flex justify-between items-start">' +
@@ -11639,7 +11698,7 @@ navigate(viewName, params = {}, push = true) {
                 '<div><label class="text-xs font-bold text-slate-400">Tipo</label><select id="swal-q-type" class="input-field w-full">' + Object.keys(typeLabels).map(function(k) { return '<option value="' + k + '" ' + (q.type === k ? 'selected' : '') + '>' + typeLabels[k] + '</option>'; }).join('') + '</select></div>' +
                 '<div><label class="text-xs font-bold text-slate-400">Título</label><input id="swal-q-title" class="input-field w-full" value="' + App.esc(q.title || '') + '"></div>' +
                 '<div><label class="text-xs font-bold text-slate-400">Descripción</label><input id="swal-q-desc" class="input-field w-full" value="' + App.esc(q.description || '') + '"></div>' +
-                '<div id="swal-q-options-group" class="' + (['multiple_choice','checkboxes','dropdown'].includes(q.type) ? '' : 'hidden') + '"><label class="text-xs font-bold text-slate-400">Opciones (una por línea)</label><textarea id="swal-q-options" class="input-field w-full" rows="4">' + ((q.options || []).join('\n')) + '</textarea></div>' +
+                '<div id="swal-q-options-group" class="' + (['multiple_choice','checkboxes','dropdown'].includes(q.type) ? '' : 'hidden') + '"><label class="text-xs font-bold text-slate-400">Opciones (una por línea)</label><textarea id="swal-q-options" class="input-field w-full" rows="4">' + App.esc((q.options || []).join('\n')) + '</textarea></div>' + // v12.44.859 (M7)
                 '<label class="flex items-center gap-2 text-sm text-slate-300"><input type="checkbox" id="swal-q-required" ' + (q.required ? 'checked' : '') + '> Requerido</label></div>',
             showCancelButton: true, confirmButtonText: 'Guardar',
             preConfirm: function() {
@@ -11817,7 +11876,7 @@ navigate(viewName, params = {}, push = true) {
             }
             tbody.innerHTML = cats.map(c => `
                 <tr class="hover:bg-white/[0.02] transition-colors">
-                    <td class="table-td font-medium text-white">${c.name}</td>
+                    <td class="table-td font-medium text-white">${App.esc(c.name)}</td>
                     <td class="table-td"><span class="inline-block w-6 h-6 rounded-full border" data-style="background:${c.color}"></span></td>
                     <td class="table-td">${c.capacity || 'Ilimitado'}</td>
                     <td class="table-td">${c._count || '-'}</td>
@@ -12327,7 +12386,7 @@ navigate(viewName, params = {}, push = true) {
         if (!container || !container.innerHTML.trim()) return;
         const win = window.open('', '_blank', 'width=400,height=600');
         if (!win) { alert('Permite ventanas emergentes para imprimir'); return; }
-        win.document.write('<!DOCTYPE html><html><head><title>Gafete</title><link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.858"></head><body>' + container.innerHTML + '</body></html>');
+        win.document.write('<!DOCTYPE html><html><head><title>Gafete</title><link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.859"></head><body>' + container.innerHTML + '</body></html>');
         win.document.close();
         try { win.document.querySelectorAll('[data-style]').forEach(el => { el.style.cssText = el.dataset.style; }); } catch(e) {}
         win.focus();
@@ -12362,7 +12421,7 @@ navigate(viewName, params = {}, push = true) {
         const html = this.renderBadgeHtml(config.elements, config.background?.url, config.badgeWidth, config.badgeHeight, qrUrls, guestData);
         const win = window.open('', '_blank', 'width=400,height=600');
         if (!win) { alert('Permite ventanas emergentes para imprimir'); return; }
-        win.document.write('<!DOCTYPE html><html><head><title>Gafete</title><link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.858"></head><body>' + html + '</body></html>');
+        win.document.write('<!DOCTYPE html><html><head><title>Gafete</title><link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.859"></head><body>' + html + '</body></html>');
         win.document.close();
         try { win.document.querySelectorAll('[data-style]').forEach(el => { el.style.cssText = el.dataset.style; }); } catch(e) {}
         win.focus();
@@ -12476,7 +12535,7 @@ navigate(viewName, params = {}, push = true) {
             const win = window.open('', '_blank', 'width=400,height=600');
             if (!win) { alert('Permite ventanas emergentes para imprimir'); return; }
             win.document.write('<!DOCTYPE html><html><head><title>Gafetes</title>'
-                + '<link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.858">'
+                + '<link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.859">'
                 + '</head><body class="batch">' + allHtml + '</body></html>');
             win.document.close();
         try { win.document.querySelectorAll('[data-style]').forEach(el => { el.style.cssText = el.dataset.style; }); } catch(e) {}
@@ -12508,12 +12567,12 @@ navigate(viewName, params = {}, push = true) {
                 const cap = s.capacity > 0 ? s.capacity : 'Ilimitado';
                 const pct = s.capacity > 0 ? (s.guestCount >= s.capacity ? 'text-red-400' : 'text-green-400') : '';
                 return '<tr class="hover:bg-white/[0.02] transition-colors">' +
-                    '<td class="table-td font-medium text-white">' + (s.title || '') + (s.description ? '<br><span class="text-[10px] text-slate-500">' + s.description + '</span>' : '') + '</td>' +
+                    '<td class="table-td font-medium text-white">' + App.esc(s.title || '') + (s.description ? '<br><span class="text-[10px] text-slate-500">' + App.esc(s.description) + '</span>' : '') + '</td>' + // v12.44.859 (M7)
                     '<td class="table-td">' + (s.date || '-') + '</td>' +
                     '<td class="table-td">' + (s.start_time || '') + (s.end_time ? ' - ' + s.end_time : '') + '</td>' +
                     '<td class="table-td">' + cap + '</td>' +
                     '<td class="table-td font-bold ' + pct + '">' + (s.guestCount || 0) + '</td>' +
-                    '<td class="table-td text-slate-400">' + (s.location || '-') + '</td>' +
+                    '<td class="table-td text-slate-400">' + App.esc(s.location || '-') + '</td>' +
                     '<td class="table-td">' +
                     '<button class="btn-icon" data-act="call" data-call="editSession" data-a1="' + s.id + '" title="Editar"><span class="material-symbols-outlined text-sm">edit</span></button>' +
                     '<button class="btn-icon text-red-400" data-act="call" data-call="deleteSession" data-a1="' + s.id + '" title="Eliminar"><span class="material-symbols-outlined text-sm">delete</span></button>' +
@@ -12621,8 +12680,8 @@ navigate(viewName, params = {}, push = true) {
             }
             container.innerHTML = layouts.map(function(l) {
                 const cfg = l.config || {};
-                return '<div class="card p-3 cursor-pointer hover:border-[var(--primary)] transition-colors" data-act="call" data-call="openEditor3D" data-a1="' + l.id + '" data-a2="' + (l.name || '').replace(/"/g, '&quot;') + '">' +
-                    '<div class="flex justify-between items-start"><div><h4 class="text-sm font-bold text-white">' + (l.name || '') + '</h4>' +
+                return '<div class="card p-3 cursor-pointer hover:border-[var(--primary)] transition-colors" data-act="call" data-call="openEditor3D" data-a1="' + l.id + '" data-a2="' + App.esc(l.name || '') + '">' + // v12.44.859 (M7): escape completo del atributo
+                    '<div class="flex justify-between items-start"><div><h4 class="text-sm font-bold text-white">' + App.esc(l.name || '') + '</h4>' +
                     '<p class="text-[10px] text-slate-500">' + (cfg.rows || 0) + ' filas x ' + (cfg.cols || 0) + ' asientos</p></div>' +
                     '<button class="btn-icon text-red-400" data-act="call" data-stop="1" data-call="deleteSeatLayout" data-a1="' + l.id + '" title="Eliminar"><span class="material-symbols-outlined text-sm">delete</span></button></div></div>';
             }).join('');
@@ -13510,7 +13569,10 @@ navigate(viewName, params = {}, push = true) {
             }
         } catch (e) { console.warn('[INTEL] recommendations:', e.message); }
         try {
-            const tags = await this.fetchAPI('/intelligence/guests/' + eId + '/tags');
+            // v12.44.859 (auditoría, F4-8): pedía /intelligence/guests/…/tags y el router de intelligence
+            // está montado directamente en /api (sin prefijo propio) → 404 siempre. La ruta real es
+            // GET /api/guests/:eventId/tags (intelligence.routes.js, guest_tags por evento).
+            const tags = await this.fetchAPI('/guests/' + eId + '/tags');
             const tagWrap = document.getElementById('intel-tags');
             if (tagWrap) {
                 const tagList = Array.isArray(tags) ? tags : (tags.tags || []);
@@ -13882,7 +13944,7 @@ navigate(viewName, params = {}, push = true) {
                 '<label data-style="display:flex;gap:6px;align-items:center;font-size:12px;justify-content:center;"><input type="checkbox" id="_rf-req"> Obligatorio</label>' +
                 '<input id="_rf-options" class="swal2-input" placeholder="Opciones (select/radio, separadas por coma)">' +
                 '<select id="_rf-cond" class="swal2-input"><option value="">Mostrar siempre</option>' +
-                (this.state._regFields || []).map(f => `<option value="${f.id}">Solo si: ${f.label}</option>`).join('') +
+                (this.state._regFields || []).map(f => `<option value="${f.id}">Solo si: ${App.esc(f.label)}</option>`).join('') +
                 '</select>',
             focusConfirm: false,
             preConfirm: () => ({
@@ -14501,7 +14563,7 @@ navigate(viewName, params = {}, push = true) {
             tbody.innerHTML = rules.map(function(r) {
                 const actions = JSON.parse(r.actions_json || '{}');
                 const actionLabel = { send_email: 'Email', send_sms: 'SMS', send_whatsapp: 'WhatsApp', webhook: 'Webhook' }[actions.type || ''] || actions.type || '-';
-                return '<tr class="hover:bg-white/[0.02]"><td class="table-td font-medium text-white">' + (r.name || '') + '</td>' +
+                return '<tr class="hover:bg-white/[0.02]"><td class="table-td font-medium text-white">' + App.esc(r.name || '') + '</td>' + // v12.44.859 (M7)
                     '<td class="table-td text-xs text-slate-400">' + (r.trigger_event || '') + ' → ' + actionLabel + '</td>' +
                     '<td class="table-td"><span class="text-xs font-bold ' + (r.enabled ? 'text-green-500' : 'text-slate-500') + '">' + (r.enabled ? 'Activo' : 'Inactivo') + '</span></td>' +
                     '<td class="table-td"><button class="btn-icon" data-act="call" data-call="editAutomationRule" data-a1="' + r.id + '"><span class="material-symbols-outlined text-sm">edit</span></button>' +
@@ -14517,8 +14579,8 @@ navigate(viewName, params = {}, push = true) {
         catch (e) { this._automationOptions = { triggers: [], actions: [] }; }
         const trg = document.getElementById('auto-trigger');
         const act = document.getElementById('auto-action');
-        if (trg) trg.innerHTML = (this._automationOptions.triggers || []).map(t => `<option value="${t.id}">${t.label}</option>`).join('');
-        if (act) act.innerHTML = (this._automationOptions.actions || []).map(a => `<option value="${a.id}">${a.label}</option>`).join('');
+        if (trg) trg.innerHTML = (this._automationOptions.triggers || []).map(t => `<option value="${t.id}">${App.esc(t.label)}</option>`).join('');
+        if (act) act.innerHTML = (this._automationOptions.actions || []).map(a => `<option value="${a.id}">${App.esc(a.label)}</option>`).join('');
         return this._automationOptions;
     },
 
@@ -14553,7 +14615,7 @@ navigate(viewName, params = {}, push = true) {
         this.fetchAPI('/events/' + eId + '/templates').then(function(templates) {
             const sel = document.getElementById('auto-email-template');
             if (!sel) return;
-            sel.innerHTML = '<option value="">Seleccionar...</option>' + (templates || []).map(function(t) { return '<option value="' + t.id + '">' + (t.name || t.title || 'Sin nombre') + '</option>'; }).join('');
+            sel.innerHTML = '<option value="">Seleccionar...</option>' + (templates || []).map(function(t) { return '<option value="' + t.id + '">' + App.esc(t.name || t.title || 'Sin nombre') + '</option>'; }).join(''); // v12.44.859 (M7)
         }).catch(function() {});
     },
 
@@ -14695,9 +14757,9 @@ navigate(viewName, params = {}, push = true) {
             if (!tbody) return;
             if (!guests || !guests.length) { tbody.innerHTML = '<tr><td colspan="5" class="text-center py-8 text-slate-500">Sin invitados</td></tr>'; return; }
             tbody.innerHTML = guests.slice(0, 50).map(function(g) {
-                return '<tr class="hover:bg-white/[0.02]"><td class="table-td font-medium text-white">' + (g.name || '') + '</td>' +
-                    '<td class="table-td text-xs text-slate-400">' + (g.email || '') + '</td>' +
-                    '<td class="table-td text-xs text-slate-400">' + (g.organization || '-') + '</td>' +
+                return '<tr class="hover:bg-white/[0.02]"><td class="table-td font-medium text-white">' + App.esc(g.name || '') + '</td>' + // v12.44.859 (M7)
+                    '<td class="table-td text-xs text-slate-400">' + App.esc(g.email || '') + '</td>' +
+                    '<td class="table-td text-xs text-slate-400">' + App.esc(g.organization || '-') + '</td>' +
                     '<td class="table-td text-xs"><button class="text-[10px] text-[var(--primary)] hover:underline" data-act="call" data-call="awardAchievement" data-a1="' + g.id + '">🏆 Dar logro</button></td>' +
                     '<td class="table-td"><button class="text-[10px] text-[var(--primary)] hover:underline" data-act="call" data-call="editProfile" data-a1="' + g.id + '">✏️ Editar perfil</button></td></tr>';
             }).join('');
@@ -14994,7 +15056,7 @@ navigate(viewName, params = {}, push = true) {
                 const editBtn = type !== 'raffle' ? '<button class="btn-icon text-violet-400" title="Copiar enlace de edición (con clave)" data-stop="1" data-act="call" data-call="copyEditLink" data-a1="' + type + '" data-a2="' + f.id + '"><span class="material-symbols-outlined text-sm">key</span></button>' : '';
                 return '<div class="flex items-center justify-between p-3 rounded-lg bg-slate-800/50 hover:bg-slate-700/50 transition-colors cursor-pointer" data-act="call" data-call="openPromoPage" data-a1="' + type + '" data-a2="' + f.id + '">' +
                     '<div class="flex items-center gap-3"><span class="text-lg">' + meta.emoji + '</span>' +
-                    '<div><p class="text-sm font-bold text-white">' + (f.name || 'Sin nombre') + (pub ? ' <span class="text-xs text-emerald-400">● publicada</span>' : ' <span class="text-xs text-slate-500">● borrador</span>') + '</p>' +
+                    '<div><p class="text-sm font-bold text-white">' + App.esc(f.name || 'Sin nombre') + (pub ? ' <span class="text-xs text-emerald-400">● publicada</span>' : ' <span class="text-xs text-slate-500">● borrador</span>') + '</p>' +
                     '<p class="text-xs text-slate-500">' + extra + '</p></div></div>' +
                     '<div class="flex gap-1">' + csvBtn + pubBtn + editBtn +
                     '<button class="btn-icon text-red-400" title="Eliminar" data-stop="1" data-act="call" data-call="deletePromo" data-a1="' + type + '" data-a2="' + f.id + '"><span class="material-symbols-outlined text-sm">delete</span></button></div></div>'
@@ -15051,7 +15113,7 @@ navigate(viewName, params = {}, push = true) {
                 const stats=q.stats||{};
                 return '<div class="flex items-center justify-between p-3 rounded-lg bg-slate-800/50 hover:bg-slate-700/50 transition-colors cursor-pointer" data-act="call" data-call="openQuizPage" data-a1="' + q.id + '">' +
                     '<div class="flex items-center gap-3"><span class="text-lg">🧠</span>'+
-                    '<div><p class="text-sm font-bold text-white">'+(q.name||'Sin nombre')+(q.status==='published'?' <span class="text-xs text-emerald-400">● publicado</span>':' <span class="text-xs text-slate-500">● borrador</span>')+'</p>'+
+                    '<div><p class="text-sm font-bold text-white">'+App.esc(q.name||'Sin nombre')+(q.status==='published'?' <span class="text-xs text-emerald-400">● publicado</span>':' <span class="text-xs text-slate-500">● borrador</span>')+'</p>'+
                     '<p class="text-xs text-slate-500">'+(q.questionCount||0)+' preguntas | '+stats.players+' jugadores en '+stats.sessions+' partidas</p></div></div>'+
                     // v12.44.854 (auditoría 2026-12-28, C3): botón "Enlace de edición con clave"
                     // por fila de quiz — copia la url ?k=<editKey> que devuelve el backend.
@@ -15139,7 +15201,7 @@ navigate(viewName, params = {}, push = true) {
                 const stats=r.stats||{};
                 return '<div class="flex items-center justify-between p-3 rounded-lg bg-slate-800/50 hover:bg-slate-700/50 transition-colors cursor-pointer" data-act="call" data-call="openWheelEditor" data-a1="' + r.id + '">' +
                     '<div class="flex items-center gap-3"><span class="text-lg">🎡</span>'+
-                    '<div><p class="text-sm font-bold text-white">'+(r.name||'Sin nombre')+'</p>'+
+                    '<div><p class="text-sm font-bold text-white">'+App.esc(r.name||'Sin nombre')+'</p>'+
                     '<p class="text-xs text-slate-500">'+(r.total_participants||0)+' participantes | '+stats.spins+' giros</p></div></div>'+
                     '<div class="flex gap-1"><button class="btn-icon text-red-400" data-act="call" data-stop="1" data-call="deleteCurrentWheel" data-a1="' + r.id + '"><span class="material-symbols-outlined text-sm">delete</span></button></div></div>'
             }).join('')
@@ -15230,7 +15292,7 @@ navigate(viewName, params = {}, push = true) {
         const eId=this.state.event?.id;if(!eId)return;
         this.fetchAPI('/events/'+eId+'/templates').then(function(t){
             const sel=document.getElementById('wheel-survey-template');
-            if(sel)sel.innerHTML='<option value="">Seleccionar encuesta...</option>'+(t||[]).map(function(t){return '<option value="'+t.id+'">'+(t.title||'Sin título')+'</option>'}).join('')
+            if(sel)sel.innerHTML='<option value="">Seleccionar encuesta...</option>'+(t||[]).map(function(t){return '<option value="'+t.id+'">'+App.esc(t.title||'Sin título')+'</option>'}).join('')
         }).catch(function(){})
     },
 
@@ -15989,7 +16051,7 @@ navigate(viewName, params = {}, push = true) {
         const textMain = isDark ? '#f8fafc' : '#1e293b';
         const textSecondary = isDark ? '#94a3b8' : '#475569';
         const borderColor = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
-        const subtitleText = selectedUsers.length === 1 ? `${selectedUsers[0].display_name || selectedUsers[0].username}` : `${selectedUsers.length} staff seleccionados`;
+        const subtitleText = selectedUsers.length === 1 ? `${App.esc(selectedUsers[0].display_name || selectedUsers[0].username)}` : `${selectedUsers.length} staff seleccionados`; // v12.44.859 (M7): nombre escapado
         
         const html = `
             <div class="space-y-5" data-style="padding-right: 8px;">
@@ -16216,7 +16278,7 @@ navigate(viewName, params = {}, push = true) {
         
         const users = this.state.allUsers || [];
         const selectedUsers = users.filter(u => ids.some(id => String(id) === String(u.id)));
-        const subtitleText = selectedUsers.length === 1 ? `${selectedUsers[0].display_name || selectedUsers[0].username}` : `${selectedUsers.length} staff seleccionados`;
+        const subtitleText = selectedUsers.length === 1 ? `${App.esc(selectedUsers[0].display_name || selectedUsers[0].username)}` : `${selectedUsers.length} staff seleccionados`; // v12.44.859 (M7): nombre escapado
         
         const isDark = document.documentElement.classList.contains('dark');
         const bgMain = isDark ? '#0f172a' : '#f1f5f9';
@@ -16409,7 +16471,7 @@ navigate(viewName, params = {}, push = true) {
         
         const users = this.state.allUsers || [];
         const selectedUsers = users.filter(u => ids.some(id => String(id) === String(u.id)));
-        const subtitleText = selectedUsers.length === 1 ? `${selectedUsers[0].display_name || selectedUsers[0].username}` : `${selectedUsers.length} staff seleccionados`;
+        const subtitleText = selectedUsers.length === 1 ? `${App.esc(selectedUsers[0].display_name || selectedUsers[0].username)}` : `${selectedUsers.length} staff seleccionados`; // v12.44.859 (M7): nombre escapado
         
         const isDark = document.documentElement.classList.contains('dark');
         const bgMain = isDark ? '#0f172a' : '#f1f5f9';
@@ -16500,7 +16562,7 @@ navigate(viewName, params = {}, push = true) {
         
         const users = this.state.allUsers || [];
         const selectedUsers = users.filter(u => ids.some(id => String(id) === String(u.id)));
-        const subtitleText = selectedUsers.length === 1 ? `${selectedUsers[0].display_name || selectedUsers[0].username}` : `${selectedUsers.length} staff seleccionados`;
+        const subtitleText = selectedUsers.length === 1 ? `${App.esc(selectedUsers[0].display_name || selectedUsers[0].username)}` : `${selectedUsers.length} staff seleccionados`; // v12.44.859 (M7): nombre escapado
         
         const isDark = document.documentElement.classList.contains('dark');
         const bgMain = isDark ? '#0f172a' : '#f1f5f9';
@@ -17295,13 +17357,21 @@ navigate(viewName, params = {}, push = true) {
     async loadLegalTexts() {
         await this.initQuill();
         try {
-            const s = await this.fetchAPI('/settings');
+            // v12.44.859 (auditoría, F4-1): el guardado (PUT /settings/legal) escribe legal_policy/legal_terms,
+            // pero aquí se leían policy_data/terms_conditions (la semilla del esquema): lo guardado nunca
+            // reaparecía al volver a la pantalla. Ahora se lee la misma ruta canónica; la semilla queda de respaldo.
+            const [legales, s] = await Promise.all([
+                this.fetchAPI('/settings/legal').catch(() => ({})),
+                this.fetchAPI('/settings').catch(() => ({}))
+            ]);
             const defaultPolicy = `<h2>Protección de Datos</h2><p>Habeas Data (Colombia). Sus datos se usarán para logística del evento.</p>`;
             const defaultTerms = `<h2>Términos y Condiciones</h2><p>El uso de Check Pro implica aceptación de términos de veracidad y privacidad.</p>`;
-            if (this.quillPolicy) this.quillPolicy.clipboard.dangerouslyPasteHTML(s.policy_data || defaultPolicy);
-            if (this.quillTerms) this.quillTerms.clipboard.dangerouslyPasteHTML(s.terms_conditions || defaultTerms);
-            const chk = document.getElementById('check-show-legal-login');
-            if (chk) chk.checked = s.show_legal_login !== '0';
+            if (this.quillPolicy) this.quillPolicy.clipboard.dangerouslyPasteHTML(legales.legal_policy || s.policy_data || defaultPolicy);
+            if (this.quillTerms) this.quillTerms.clipboard.dangerouslyPasteHTML(legales.legal_terms || s.terms_conditions || defaultTerms);
+            // BLOQUE RETIRADO (v12.44.859): el conmutador show_legal_login no tenía casilla ni consumidor;
+            // los enlaces legales del registro se muestran siempre.
+            // const chk = document.getElementById('check-show-legal-login');
+            // if (chk) chk.checked = s.show_legal_login !== '0';
         } catch (e) { console.error('[LEGAL] Load error:', e); }
     },
 
@@ -17322,6 +17392,9 @@ navigate(viewName, params = {}, push = true) {
         const light = this.state.event.qr_color_light || '#ffffff';
         if (qrEl && typeof qrcode !== 'undefined') {
             qrEl.src = await qrcode.toDataURL(url, { width: 400, margin: 2, color: { dark, light } });
+            // v12.44.859 (auditoría F4): la ventana modal-qr ya existe — se muestra el enlace en texto junto al código
+            const urlEl = document.getElementById('qr-url-text');
+            if (urlEl) urlEl.textContent = url;
             document.getElementById('modal-qr')?.classList.remove('hidden');
         } else if (qrEl) {
             // v12.44.858 (auditoría 2026-12-28, A27): el panel no cargaba ningún generador, así que SIEMPRE entraba aquí y
@@ -17336,22 +17409,24 @@ navigate(viewName, params = {}, push = true) {
 
 
 
-    async downloadTicket() {
-        const card = document.querySelector('#modal-ticket .ticket-card');
-        if (!card || typeof html2canvas === 'undefined') return alert("Error: html2canvas no detectado.");
-        const canvas = await html2canvas(card, { useCORS: true, scale: 2 });
-        const link = document.createElement('a');
-        link.download = `Ticket_${this.state.currentTicketGuest?.name || 'check'}.png`;
-        link.href = canvas.toDataURL();
-        link.click();
-    },
-
-    shareTicketWhatsApp() {
-        const g = this.state.currentTicketGuest;
-        if (!g) return;
-        const text = encodeURIComponent(`Hola ${g.name}, tu boleto aquí: ${window.location.origin}/ticket.html?g=${g.id}&e=${this.state.event.id}`);
-        window.open(`https://wa.me/?text=${text}`, '_blank');
-    },
+    // BLOQUE RETIRADO (v12.44.859): sin ventana, sin botón y sin plantilla que lo dispare; el billete
+    // digital vive en /ticket.html (html2canvas y su tarjeta no existen en el panel).
+    // async downloadTicket() {
+    //     const card = document.querySelector('#modal-ticket .ticket-card');
+    //     if (!card || typeof html2canvas === 'undefined') return alert("Error: html2canvas no detectado.");
+    //     const canvas = await html2canvas(card, { useCORS: true, scale: 2 });
+    //     const link = document.createElement('a');
+    //     link.download = `Ticket_${this.state.currentTicketGuest?.name || 'check'}.png`;
+    //     link.href = canvas.toDataURL();
+    //     link.click();
+    // },
+    //
+    // shareTicketWhatsApp() {
+    //     const g = this.state.currentTicketGuest;
+    //     if (!g) return;
+    //     const text = encodeURIComponent(`Hola ${g.name}, tu boleto aquí: ${window.location.origin}/ticket.html?g=${g.id}&e=${this.state.event.id}`);
+    //     window.open(`https://wa.me/?text=${text}`, '_blank');
+    // },
 
     qrScanner: {
         videoStream: null,
@@ -17464,7 +17539,7 @@ navigate(viewName, params = {}, push = true) {
             
             const currentVal = sel.value;
             sel.innerHTML = '<option value="">-- Seleccionar Cuenta --</option>' + 
-                accounts.map(a => `<option value="${a.id}">${a.name}</option>`).join('');
+                accounts.map(a => `<option value="${a.id}">${App.esc(a.name)}</option>`).join('');
             if (currentVal && accounts.find(a => a.id === currentVal)) {
                 sel.value = currentVal;
             }
@@ -17832,7 +17907,7 @@ navigate(viewName, params = {}, push = true) {
             if (progressFill) progressFill.style.width = '70%';
             
             if (!result.success) {
-                container.innerHTML = `<p class="text-xs text-[var(--error)] p-2">${result.error || 'Error al cargar carpetas'}</p>`;
+                container.innerHTML = `<p class="text-xs text-[var(--error)] p-2">${App.esc(result.error || 'Error al cargar carpetas')}</p>`; // v12.44.859 (M7)
                 if (progress) progress.classList.add('hidden');
                 return;
             }
@@ -17947,7 +18022,7 @@ navigate(viewName, params = {}, push = true) {
             if (progressFill) progressFill.style.width = '80%';
             
             if (!result.success) {
-                container.innerHTML = `<div class="flex flex-col items-center justify-center h-full py-16 text-[var(--error)]"><span class="material-symbols-outlined text-4xl mb-2">error</span><p>${result.error || 'Error al cargar'}</p></div>`;
+                container.innerHTML = `<div class="flex flex-col items-center justify-center h-full py-16 text-[var(--error)]"><span class="material-symbols-outlined text-4xl mb-2">error</span><p>${App.esc(result.error || 'Error al cargar')}</p></div>`; // v12.44.859 (M7)
                 if (progress) progress.classList.add('hidden');
                 return;
             }
@@ -18047,7 +18122,7 @@ navigate(viewName, params = {}, push = true) {
     viewEmailTemplate: async function(templateId) {
         try {
             const t = await this.fetchAPI('/email/templates/' + templateId);
-            Swal.fire({ title: t.name, html: '<div class="text-left"><p class="text-xs text-slate-500 mb-2">Asunto: ' + (t.subject || 'N/A') + '</p><div class="bg-white rounded-lg p-4 max-h-[400px] overflow-y-auto">' + (t.body_html || '<pre class="text-sm">' + (t.body_text || 'Sin contenido') + '</pre>') + '</div></div>', width: '800px', background: 'var(--bg-card)', color: 'var(--text-primary)', confirmButtonText: 'Cerrar' });
+            Swal.fire({ title: t.name, html: '<div class="text-left"><p class="text-xs text-slate-500 mb-2">Asunto: ' + App.esc(t.subject || 'N/A') + '</p><div class="bg-white rounded-lg p-4 max-h-[400px] overflow-y-auto">' + (t.body_html || '<pre class="text-sm">' + (t.body_text || 'Sin contenido') + '</pre>') + '</div></div>', width: '800px', background: 'var(--bg-card)', color: 'var(--text-primary)', confirmButtonText: 'Cerrar' });
         } catch (e) {
             console.error('[EMAIL] Error viewing template:', e);
         }
@@ -18063,7 +18138,7 @@ navigate(viewName, params = {}, push = true) {
                 return;
             }
             const statusColors = { DRAFT: 'bg-slate-500/20 text-slate-400', SCHEDULED: 'bg-yellow-500/20 text-yellow-400', SENDING: 'bg-blue-500/20 text-blue-400', SENT: 'bg-green-500/20 text-green-400', PAUSED: 'bg-orange-500/20 text-orange-400', CANCELLED: 'bg-red-500/20 text-red-400' };
-            container.innerHTML = campaigns.map(c => '<div class="card p-4 flex items-center justify-between"><div class="flex items-center gap-4"><div class="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-500/20 to-blue-500/20 flex items-center justify-center"><span class="material-symbols-outlined text-xl text-violet-400">campaign</span></div><div><h4 class="font-bold text-white">' + c.name + '</h4><p class="text-xs text-slate-500">' + (c.subject || 'Sin asunto') + '</p></div></div><div class="flex items-center gap-3"><span class="text-xs px-2 py-1 rounded-full ' + (statusColors[c.status] || 'bg-slate-500/20 text-slate-400') + '">' + c.status + '</span><span class="text-xs text-slate-500">' + (c.sent_count || 0) + '/' + (c.total_recipients || 0) + '</span>' + (c.status === 'DRAFT' ? '<button data-act="call" data-call="sendCampaign" data-a1="' + c.id + '" class="btn-primary !px-3 !py-1 text-xs">Enviar</button>' : '') + '</div></div>').join('');
+            container.innerHTML = campaigns.map(c => '<div class="card p-4 flex items-center justify-between"><div class="flex items-center gap-4"><div class="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-500/20 to-blue-500/20 flex items-center justify-center"><span class="material-symbols-outlined text-xl text-violet-400">campaign</span></div><div><h4 class="font-bold text-white">' + App.esc(c.name) + '</h4><p class="text-xs text-slate-500">' + App.esc(c.subject || 'Sin asunto') + '</p></div></div><div class="flex items-center gap-3"><span class="text-xs px-2 py-1 rounded-full ' + (statusColors[c.status] || 'bg-slate-500/20 text-slate-400') + '">' + c.status + '</span><span class="text-xs text-slate-500">' + (c.sent_count || 0) + '/' + (c.total_recipients || 0) + '</span>' + (c.status === 'DRAFT' ? '<button data-act="call" data-call="sendCampaign" data-a1="' + c.id + '" class="btn-primary !px-3 !py-1 text-xs">Enviar</button>' : '') + '</div></div>').join('');
         } catch (e) {
             console.error('[EMAIL] Error loading campaigns:', e);
         }
@@ -18131,7 +18206,7 @@ navigate(viewName, params = {}, push = true) {
             const result = await this.fetchAPI(`/email/mailbox/message/${uid}?account_id=${accountId}&folder=${folder}`);
             
             if (!result.success) {
-                document.getElementById('mail-view-body').innerHTML = `<div class="flex flex-col items-center justify-center py-12 text-[var(--error)]"><span class="material-symbols-outlined text-4xl mb-2">error</span><p>${result.error || 'No se pudo cargar el mensaje'}</p></div>`;
+                document.getElementById('mail-view-body').innerHTML = `<div class="flex flex-col items-center justify-center py-12 text-[var(--error)]"><span class="material-symbols-outlined text-4xl mb-2">error</span><p>${App.esc(result.error || 'No se pudo cargar el mensaje')}</p></div>`; // v12.44.859 (M7)
                 return;
             }
             
@@ -18311,7 +18386,7 @@ navigate(viewName, params = {}, push = true) {
             const groupSel = document.getElementById('mailing-recipient-group');
             if (groupSel) {
                 groupSel.innerHTML = '<option value="">-- Seleccionar grupo --</option>' +
-                    groups.map(g => `<option value="${g}">${g}</option>`).join('');
+                    groups.map(g => `<option value="${App.esc(g)}">${App.esc(g)}</option>`).join('');
             }
             
             // Handler para mostrar/ocultar selector de grupo
@@ -18834,7 +18909,7 @@ navigate(viewName, params = {}, push = true) {
             const sel = document.getElementById('wizard-account-select');
             if (sel) {
                 sel.innerHTML = '<option value="">-- Seleccionar Cuenta --</option>' +
-                    (accounts || []).map(a => `<option value="${a.id}">${a.name}</option>`).join('');
+                    (accounts || []).map(a => `<option value="${a.id}">${App.esc(a.name)}</option>`).join('');
             }
         } catch (e) { console.warn('[App] Carga opcional falló:', e); }
         
@@ -18844,7 +18919,7 @@ navigate(viewName, params = {}, push = true) {
             const sel = document.getElementById('wizard-template-select');
             if (sel) {
                 sel.innerHTML = '<option value="">-- Sin plantilla (en blanco) --</option>' +
-                    (templates || []).map(t => `<option value="${t.id}">${t.name}</option>`).join('');
+                    (templates || []).map(t => `<option value="${t.id}">${App.esc(t.name)}</option>`).join('');
             }
         } catch (e) { console.warn('[App] Carga opcional falló:', e); }
         
@@ -18868,7 +18943,7 @@ navigate(viewName, params = {}, push = true) {
             const groupSel = document.getElementById('wizard-recipient-group');
             if (groupSel) {
                 groupSel.innerHTML = '<option value="">-- Seleccionar grupo --</option>' +
-                    groups.map(g => `<option value="${g}">${g}</option>`).join('');
+                    groups.map(g => `<option value="${App.esc(g)}">${App.esc(g)}</option>`).join('');
             }
         } catch (e) { console.warn('[App] Carga opcional falló:', e); }
         
@@ -18973,7 +19048,7 @@ navigate(viewName, params = {}, push = true) {
             if (Array.isArray(groups)) {
                 const current = sel.value;
                 sel.innerHTML = '<option value="">Seleccionar empresa...</option>' +
-                    groups.map(function(g) { return '<option value="' + g.id + '">' + (g.name || 'Sin nombre') + '</option>'; }).join('');
+                    groups.map(function(g) { return '<option value="' + g.id + '">' + App.esc(g.name || 'Sin nombre') + '</option>'; }).join(''); // v12.44.859 (M7)
                 if (current) sel.value = current;
                 if (current) this.loadGoogleAccounts();
             }
@@ -18999,9 +19074,9 @@ navigate(viewName, params = {}, push = true) {
             } else {
                 list.innerHTML = accounts.map(function(a) {
                     return '<div class="flex justify-between items-center p-2 rounded-lg bg-slate-800/50 mb-1">' +
-                        '<div><span class="text-sm text-white font-medium">' + (a.label || 'Sin etiqueta') + '</span>' +
-                        '<br><span class="text-xs text-slate-500">' + (a.google_email || 'Email desconocido') + '</span></div>' +
-                        '<div class="flex gap-1"><button class="btn-icon" data-act="call" data-call="editGoogleAccountLabel" data-a1="' + a.id + '" data-a2="' + (a.label || '') + '"><span class="material-symbols-outlined text-sm text-slate-400">edit</span></button>' +
+                        '<div><span class="text-sm text-white font-medium">' + App.esc(a.label || 'Sin etiqueta') + '</span>' + // v12.44.859 (M7)
+                        '<br><span class="text-xs text-slate-500">' + App.esc(a.google_email || 'Email desconocido') + '</span></div>' +
+                        '<div class="flex gap-1"><button class="btn-icon" data-act="call" data-call="editGoogleAccountLabel" data-a1="' + a.id + '" data-a2="' + App.esc(a.label || '') + '"><span class="material-symbols-outlined text-sm text-slate-400">edit</span></button>' +
                         '<button class="btn-icon text-red-400" data-act="call" data-call="deleteGoogleAccount" data-a1="' + groupId + '" data-a2="' + a.id + '"><span class="material-symbols-outlined text-sm">delete</span></button></div></div>';
                 }).join('');
             }
@@ -19098,7 +19173,7 @@ navigate(viewName, params = {}, push = true) {
             try {
                 const userStatus = await this.fetchAPI('/google/user/status');
                 if (userStatus && userStatus.connected) {
-                    options += '<option value="__user__">🙋 Mi cuenta (' + (userStatus.email || 'personal') + ')</option>';
+                    options += '<option value="__user__">🙋 Mi cuenta (' + App.esc(userStatus.email || 'personal') + ')</option>'; // v12.44.859 (M7)
                 }
             } catch(e) {}
 
@@ -19107,7 +19182,7 @@ navigate(viewName, params = {}, push = true) {
             if (groupId) {
                 const accounts = await this.fetchAPI('/google/groups/' + groupId + '/accounts');
                 options += accounts.map(function(a) {
-                    return '<option value="' + a.id + '">' + (a.label || 'Sin etiqueta') + (a.google_email ? ' (' + a.google_email + ')' : '') + '</option>';
+                    return '<option value="' + a.id + '">' + App.esc(a.label || 'Sin etiqueta') + (a.google_email ? ' (' + App.esc(a.google_email) + ')' : '') + '</option>'; // v12.44.859 (M7)
                 }).join('');
             }
 
@@ -19280,9 +19355,9 @@ navigate(viewName, params = {}, push = true) {
             tbody.innerHTML = webhooks.map(function(w) {
                 const evCount = (w.events || []).length;
                 const statusClass = w.status === 'ACTIVE' ? 'text-green-500' : 'text-slate-500';
-                return '<tr class="hover:bg-white/[0.02] transition-colors">' +
-                    '<td class="table-td font-medium text-white">' + (w.name || 'Sin nombre') + '</td>' +
-                    '<td class="table-td text-xs text-slate-400 max-w-[200px] truncate">' + (w.url || '') + '</td>' +
+                return '<tr class="hover:bg-white/[0.02] transition-colors">' + // v12.44.859 (M7)
+                    '<td class="table-td font-medium text-white">' + App.esc(w.name || 'Sin nombre') + '</td>' +
+                    '<td class="table-td text-xs text-slate-400 max-w-[200px] truncate">' + App.esc(w.url || '') + '</td>' +
                     '<td class="table-td text-xs text-slate-400">' + evCount + ' eventos</td>' +
                     '<td class="table-td"><span class="text-xs font-bold ' + statusClass + '">' + w.status + '</span></td>' +
                     '<td class="table-td"><button class="btn-icon" data-act="call" data-call="viewWebhookLogs" data-a1="' + w.id + '" title="Ver logs"><span class="material-symbols-outlined text-sm">history</span></button></td>' +
@@ -19519,9 +19594,9 @@ navigate(viewName, params = {}, push = true) {
             if (!tbody) return;
             if (!tenants || !tenants.length) { tbody.innerHTML = '<tr><td colspan="5" class="text-center py-8 text-slate-500">Sin tenants configurados</td></tr>'; return; }
             tbody.innerHTML = tenants.map(function(t) {
-                return '<tr class="hover:bg-white/[0.02]"><td class="table-td font-medium text-white">' + (t.name || '') + '</td>' +
-                    '<td class="table-td text-xs text-slate-400">' + (t.slug || '') + '</td>' +
-                    '<td class="table-td text-xs text-slate-400">' + (t.domain || '-') + '</td>' +
+                return '<tr class="hover:bg-white/[0.02]"><td class="table-td font-medium text-white">' + App.esc(t.name || '') + '</td>' + // v12.44.859 (M7)
+                    '<td class="table-td text-xs text-slate-400">' + App.esc(t.slug || '') + '</td>' +
+                    '<td class="table-td text-xs text-slate-400">' + App.esc(t.domain || '-') + '</td>' +
                     '<td class="table-td"><span class="text-xs font-bold ' + (t.is_active ? 'text-green-500' : 'text-slate-500') + '">' + (t.is_active ? 'Activo' : 'Inactivo') + '</span></td>' +
                     '<td class="table-td"><button class="btn-icon" data-act="call" data-call="editTenant" data-a1="' + t.id + '"><span class="material-symbols-outlined text-sm">edit</span></button>' +
                     '<button class="btn-icon text-red-400" data-act="call" data-call="deleteTenant" data-a1="' + t.id + '"><span class="material-symbols-outlined text-sm">delete</span></button></td></tr>';
@@ -19753,11 +19828,14 @@ navigate(viewName, params = {}, push = true) {
     showLegalModal: async function(type) {
         try {
             const settings = await fetch('/api/settings').then(r => r.json());
-            const key = type === 'terms' ? 'terms_conditions' : 'policy_data';
+            // v12.44.859: primero las claves que escribe PUT /settings/legal (legal_policy/legal_terms);
+            // las de la semilla original quedan de respaldo mientras no se haya guardado desde el panel
+            const key = type === 'terms' ? 'legal_terms' : 'legal_policy';
+            const keySemilla = type === 'terms' ? 'terms_conditions' : 'policy_data';
             const title = type === 'terms' ? 'Términos y Condiciones' : 'Política de Tratamiento de Datos';
             const tEl = document.getElementById('modal-legal-title');
             if (tEl) tEl.textContent = title;
-            let content = settings[key] || '<p>Contenido no disponible.</p>';
+            let content = settings[key] || settings[keySemilla] || '<p>Contenido no disponible.</p>';
             // Misma higiene que openLegalModal: sin estilos ni bgcolor en el contenido mostrado
             content = content.replace(/\s*style\s*=\s*"[^"]*"/gi, '').replace(/\s*style\s*=\s*'[^']*'/gi, '');
             content = content.replace(/\s*bgcolor\s*=\s*"[^"]*"/gi, '').replace(/\s*bgcolor\s*=\s*'[^']*'/gi, '');
@@ -19901,9 +19979,9 @@ navigate(viewName, params = {}, push = true) {
         // v12.44.858 (auditoría 2026-12-28, M6): antes venían de jsDelivr — si el CDN fallaba o
         // estaba bloqueado, todas las exportaciones PDF morían. Copias exactas (mismas versiones
         // 2.5.2 y 3.8.2, con licencia) en public/vendor/ (ver public/vendor/README.md).
-        await lazy.loadScript('/vendor/jspdf/2.5.2/jspdf.umd.min.js?v=12.44.858');
+        await lazy.loadScript('/vendor/jspdf/2.5.2/jspdf.umd.min.js?v=12.44.859');
         try {
-            await lazy.loadScript('/vendor/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js?v=12.44.858');
+            await lazy.loadScript('/vendor/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js?v=12.44.859');
         } catch (e) {
             console.warn('[PDF] autoTable opcional no disponible:', e && e.message);
         }
@@ -20445,7 +20523,10 @@ async function initApp() {
             const settings = await fetch('/api/settings').then(r => r.json());
             const modal = document.getElementById('modal-legal');
             document.getElementById('modal-legal-title').textContent = title;
-            let content = settings[key] || '<p>Contenido no disponible.</p>';
+            // v12.44.859: primero la clave que escribe PUT /settings/legal (legal_policy/legal_terms);
+            // la de la semilla original (policy_data/terms_conditions) queda de respaldo
+            const claveNueva = key === 'policy_data' ? 'legal_policy' : 'legal_terms';
+            let content = settings[claveNueva] || settings[key] || '<p>Contenido no disponible.</p>';
             
             // ELIMINAR completamente todos los atributos style del HTML
             content = content.replace(/\s*style\s*=\s*"[^"]*"/gi, '');
@@ -20470,22 +20551,24 @@ async function initApp() {
     cl('btn-toggle-sidebar', () => App.toggleSidebar());
 
     // Public Reg Form
-    sf('public-reg-form', async (e) => {
-        e.preventDefault();
-        if (!App.state.event) return alert("Sin evento activo.");
-        const btn = e.target.querySelector('button[type="submit"]');
-        const orig = btn.innerText; btn.innerText = "Procesando..."; btn.disabled = true;
-        const b = { event_id: App.state.event.id, name: document.getElementById('reg-name').value, email: document.getElementById('reg-email').value, phone: document.getElementById('reg-phone')?.value, organization: document.getElementById('reg-org')?.value, gender: 'O', dietary_notes: document.getElementById('reg-diet')?.value || '' };
-        try {
-            // Fix F1 (2026-08): App.constants no existía → fetch a literal "undefined/register".
-            // El endpoint real es /api/public-register (public.routes.js:305)
-            const res = await fetch('/api/public-register', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(b) });
-            const data = await res.json();
-            if (data.success) { alert("✓ Registro Confirmado."); e.target.reset(); }
-            else alert("Error: " + (data.error || data.message || 'No se pudo registrar'));
-        } catch { alert("Error de red."); }
-        finally { btn.innerText = orig; btn.disabled = false; }
-    });
+    // BLOQUE RETIRADO (v12.44.859, F4-6): el formulario public-reg-form no existe en ningún HTML del
+    // panel (el registro público vive en /registro.html con su propio JS).
+    // sf('public-reg-form', async (e) => {
+    //     e.preventDefault();
+    //     if (!App.state.event) return alert("Sin evento activo.");
+    //     const btn = e.target.querySelector('button[type="submit"]');
+    //     const orig = btn.innerText; btn.innerText = "Procesando..."; btn.disabled = true;
+    //     const b = { event_id: App.state.event.id, name: document.getElementById('reg-name').value, email: document.getElementById('reg-email').value, phone: document.getElementById('reg-phone')?.value, organization: document.getElementById('reg-org')?.value, gender: 'O', dietary_notes: document.getElementById('reg-diet')?.value || '' };
+    //     try {
+    //         // Fix F1 (2026-08): App.constants no existía → fetch a literal "undefined/register".
+    //         // El endpoint real es /api/public-register (public.routes.js:305)
+    //         const res = await fetch('/api/public-register', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(b) });
+    //         const data = await res.json();
+    //         if (data.success) { alert("✓ Registro Confirmado."); e.target.reset(); }
+    //         else alert("Error: " + (data.error || data.message || 'No se pudo registrar'));
+    //     } catch { alert("Error de red."); }
+    //     finally { btn.innerText = orig; btn.disabled = false; }
+    // });
 
 
 
@@ -20798,7 +20881,7 @@ App.populateAttendanceFilters = function() {
     const orgSelect = document.getElementById('filter-attendance-org');
     if (orgSelect) {
         orgSelect.innerHTML = '<option value="">Organización</option>' + 
-            orgs.map(o => `<option value="${o}">${o}</option>`).join('');
+            orgs.map(o => `<option value="${App.esc(o)}">${App.esc(o)}</option>`).join('');
     }
     
     // Extraer cargos únicos
@@ -20806,7 +20889,7 @@ App.populateAttendanceFilters = function() {
     const cargoSelect = document.getElementById('filter-attendance-cargo');
     if (cargoSelect) {
         cargoSelect.innerHTML = '<option value="">Cargo</option>' + 
-            cargos.map(c => `<option value="${c}">${c}</option>`).join('');
+            cargos.map(c => `<option value="${App.esc(c)}">${App.esc(c)}</option>`).join('');
     }
     
     // Poblar filtro de categorias
@@ -20817,7 +20900,7 @@ App.populateAttendanceFilters = function() {
             if (catSelect && cats) {
                 const currentVal = catSelect.value;
                 catSelect.innerHTML = '<option value="">Categoría</option>' + 
-                    cats.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+                    cats.map(c => `<option value="${c.id}">${App.esc(c.name)}</option>`).join('');
                 catSelect.value = currentVal;
             }
         }).catch(() => {});
@@ -21175,22 +21258,22 @@ App.renderAttendanceTable = function(attendance) {
             <td data-label="" class="att-name-cell !py-3 !px-3">
                 <div class="flex items-center gap-3">
                     <div class="w-3 h-3 rounded-lg flex items-center justify-center text-[10px] font-bold flex-shrink-0" data-style="background: rgba(99,102,241,0.2); color: #6366f1;">
-                        ${(a.client_name || 'A').charAt(0).toUpperCase()}
+                        ${App.esc((a.client_name || 'A').charAt(0).toUpperCase())}
                     </div>
                     <div>
-                        <div class="text-sm font-bold text-white">${a.client_name || 'Sin nombre'}</div>
-                        <div class="text-[11px] text-slate-400">${a.client_email || ''}</div>
-                        <div class="text-[11px] text-slate-500">${this.fmtMaybeDate(a.client_phone)}</div>
+                        <div class="text-sm font-bold text-white">${App.esc(a.client_name || 'Sin nombre')}</div>
+                        <div class="text-[11px] text-slate-400">${App.esc(a.client_email || '')}</div>
+                        <div class="text-[11px] text-slate-500">${App.esc(this.fmtMaybeDate(a.client_phone))}</div>
                     </div>
                 </div>
             </td>
-            <td data-label="Organización" class="!py-3 !px-3 text-slate-300">${a.organization || '-'}</td>
-            <td data-label="Cargo" class="!py-3 !px-3 text-slate-300">${a.cargo || '-'}</td>
+            <td data-label="Organización" class="!py-3 !px-3 text-slate-300">${App.esc(a.organization || '-')}</td>
+            <td data-label="Cargo" class="!py-3 !px-3 text-slate-300">${App.esc(a.cargo || '-')}</td>
             <td data-label="Vegano" class="!py-3 !px-3">${veganoBadge}</td>
-            <td data-label="Restricciones" class="!py-3 !px-3 text-slate-300 text-xs">${a.restricciones || '-'}</td>
+            <td data-label="Restricciones" class="!py-3 !px-3 text-slate-300 text-xs">${App.esc(a.restricciones || '-')}</td>
             <td data-label="Categoría" class="!py-3 !px-3">
-                ${a.category_name 
-                    ? `<span class="px-2 py-1 rounded-full text-[10px] font-bold" data-style="background:${a.category_color || '#64748b'}30; color:${a.category_color || '#64748b'}">${a.category_name}</span>`
+                ${a.category_name
+                    ? `<span class="px-2 py-1 rounded-full text-[10px] font-bold" data-style="background:${a.category_color || '#64748b'}30; color:${a.category_color || '#64748b'}">${App.esc(a.category_name)}</span>`
                     : '<span class="text-slate-500 text-[10px]">-</span>'}
             </td>
             <td data-label="Estado" class="!py-3 !px-3">
@@ -21212,8 +21295,8 @@ App.renderAttendanceTable = function(attendance) {
                 </div>
                 <button data-act="call" data-call="generateOtpCode" data-a1="${a.client_id}" title="Generar código OTP" class="text-[10px] mt-1 text-[var(--primary)] hover:underline">OTP</button>
                     <div class="flex gap-1 mt-1">
-                        <button data-act="call" data-call="sendGuestMessage" data-a1="sms" data-a2="${a.client_id}" data-a3="${(a.client_name || '').replace(/&quot;/g, '&amp;quot;').replace(/"/g, '&quot;')}" title="Enviar SMS" class="w-6 h-6 rounded flex items-center justify-center hover:bg-green-500/20 text-green-400 transition-colors"><span class="material-symbols-outlined text-sm">sms</span></button>
-                        <button data-act="call" data-call="sendGuestMessage" data-a1="whatsapp" data-a2="${a.client_id}" data-a3="${(a.client_name || '').replace(/&quot;/g, '&amp;quot;').replace(/"/g, '&quot;')}" title="Enviar WhatsApp" class="w-6 h-6 rounded flex items-center justify-center hover:bg-emerald-500/20 text-emerald-400 transition-colors"><span class="material-symbols-outlined text-sm">chat</span></button>
+                        <button data-act="call" data-call="sendGuestMessage" data-a1="sms" data-a2="${a.client_id}" data-a3="${App.esc(a.client_name || '')}" title="Enviar SMS" class="w-6 h-6 rounded flex items-center justify-center hover:bg-green-500/20 text-green-400 transition-colors"><span class="material-symbols-outlined text-sm">sms</span></button> <!-- v12.44.859 (M7): escape completo del atributo -->
+                        <button data-act="call" data-call="sendGuestMessage" data-a1="whatsapp" data-a2="${a.client_id}" data-a3="${App.esc(a.client_name || '')}" title="Enviar WhatsApp" class="w-6 h-6 rounded flex items-center justify-center hover:bg-emerald-500/20 text-emerald-400 transition-colors"><span class="material-symbols-outlined text-sm">chat</span></button>
                     </div>
             </td>
             <td data-label="Acciones" class="!py-3 !px-3 text-center">
@@ -21221,7 +21304,7 @@ App.renderAttendanceTable = function(attendance) {
                     <button data-act="call" data-call="exportGuestData" data-a1="${a.event_id || ''}" data-a2="${a.client_id}" title="Exportar datos (GDPR)" class="w-6 h-6 rounded flex items-center justify-center hover:bg-blue-500/20 text-blue-400 transition-colors">
                         <span class="material-symbols-outlined text-xs">download</span>
                     </button>
-                    <button data-act="call" data-call="eraseGuestData" data-a1="${a.event_id || ''}" data-a2="${a.client_id}" data-a3="${(a.client_name || '').replace(/"/g, '&quot;')}" title="Derecho al olvido" class="w-6 h-6 rounded flex items-center justify-center hover:bg-red-500/20 text-red-400 transition-colors">
+                    <button data-act="call" data-call="eraseGuestData" data-a1="${a.event_id || ''}" data-a2="${a.client_id}" data-a3="${App.esc(a.client_name || '')}" title="Derecho al olvido" class="w-6 h-6 rounded flex items-center justify-center hover:bg-red-500/20 text-red-400 transition-colors"> <!-- v12.44.859 (M7): escape completo del atributo -->
                         <span class="material-symbols-outlined text-xs">delete_forever</span>
                     </button>
                 </div>
@@ -21432,8 +21515,8 @@ App.showAttendanceSuggestions = function() {
     
     container.innerHTML = matches.map(a => `
         <div class="p-3 hover:bg-white/10 cursor-pointer border-b border-white/5" data-act="call" data-call="selectAttendanceSuggestion" data-a1="${a.client_id}">
-            <div class="text-sm font-bold text-white">${a.client_name}</div>
-            <div class="text-[11px] text-slate-400">${a.client_email}</div>
+            <div class="text-sm font-bold text-white">${App.esc(a.client_name)}</div>
+            <div class="text-[11px] text-slate-400">${App.esc(a.client_email)}</div>
         </div>
     `).join('');
     
@@ -21472,7 +21555,7 @@ App.openAddAssistantModal = function() {
             const sel = document.getElementById('add-attendance-category');
             if (sel && cats) {
                 sel.innerHTML = '<option value="">Sin categoría</option>' + 
-                    cats.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+                    cats.map(c => `<option value="${c.id}">${App.esc(c.name)}</option>`).join('');
             }
         }).catch(() => {});
     }
@@ -21499,8 +21582,8 @@ App.openAttendanceCarousel = function() {
     
     const attendance = this.state.attendance || [];
     const selectedAssistants = attendance.filter(a => selected.includes(a.client_id));
-    const subtitleText = selectedAssistants.length === 1 
-        ? `${selectedAssistants[0].client_name}` 
+    const subtitleText = selectedAssistants.length === 1
+        ? `${App.esc(selectedAssistants[0].client_name)}` // v12.44.859 (M7): nombre escapado
         : `${selectedAssistants.length} asistentes seleccionados`;
     
     const html = `
@@ -21523,10 +21606,10 @@ App.openAttendanceCarousel = function() {
                     const statusColors = { PENDIENTE: '#f59e0b', CONFIRMADO: '#10b981', CANCELADO: '#ef4444' };
                     const statusColor = statusColors[a.status] || '#64748b';
                     return `<div class="flex items-center gap-4 p-4 rounded-2xl mb-2" data-style="background: rgba(255,255,255,0.05); border: 1px solid ${borderColor};">
-                        <div class="w-10 h-10 rounded-xl flex items-center justify-center text-sm font-bold flex-shrink-0" data-style="background: rgba(99,102,241,0.2); color: #6366f1;">${(a.client_name || 'A').charAt(0).toUpperCase()}</div>
+                        <div class="w-10 h-10 rounded-xl flex items-center justify-center text-sm font-bold flex-shrink-0" data-style="background: rgba(99,102,241,0.2); color: #6366f1;">${App.esc((a.client_name || 'A').charAt(0).toUpperCase())}</div>
                         <div class="flex-1">
-                            <div class="text-sm font-bold" data-style="color: ${textMain};">${a.client_name}</div>
-                            <div class="text-[11px]" data-style="color: ${textSecondary};">${a.client_email}</div>
+                            <div class="text-sm font-bold" data-style="color: ${textMain};">${App.esc(a.client_name)}</div>
+                            <div class="text-[11px]" data-style="color: ${textSecondary};">${App.esc(a.client_email)}</div>
                             <div class="text-[11px]" data-style="color: ${statusColor};">${a.status}</div>
                         </div>
                     </div>`;
@@ -21691,7 +21774,7 @@ App.processAttendanceImportFile = async function(file) {
                                         const ln = col.name.toLowerCase();
                                         isSelected = ln.includes(f.key) ? 'selected' : '';
                                     }
-                                    return '<option value="' + col.index + '" ' + isSelected + '>' + col.name + '</option>';
+                                    return '<option value="' + col.index + '" ' + isSelected + '>' + App.esc(col.name) + '</option>'; // v12.44.859 (M7)
                                 }).join('') +
                             '</select></div>';
                     }).join('');
@@ -21781,7 +21864,7 @@ App.renderAttPreview = function() {
     container.classList.remove('hidden');
 
     // Header
-    thead.innerHTML = cols.map(function(c) { return '<th class="table-th text-[10px]">' + (c.name || '') + '</th>'; }).join('');
+    thead.innerHTML = cols.map(function(c) { return '<th class="table-th text-[10px]">' + App.esc(c.name || '') + '</th>'; }).join(''); // v12.44.859 (M7)
 
     // Paginate
     const page = this._attPreviewPage || 0;
@@ -21924,10 +22007,42 @@ App.confirmExportAttendance = async function() {
         document.getElementById('modal-export-attendance').classList.add('hidden');
     } catch(e) {
         console.error('[EXPORT] Error:', e);
+        // v12.44.859: si la exportación falla (p. ej. la librería de Excel no llegó a cargar), la persona
+        // se entera en pantalla; antes solo quedaba un error en la consola y parecía que el botón no hacía nada
+        if (typeof Swal !== 'undefined' && Swal.fire) Swal.fire({ title: 'No se pudo exportar', text: String((e && e.message) || e), icon: 'error', background: '#0f172a', color: '#fff' });
     }
 },
 
+// v12.44.859 (auditoría 2026-12-28, integración): descarga segura de un archivo generado en el navegador.
+// Antes cada exportación creaba un <a> suelto, hacía clic y liberaba la dirección temporal AL INSTANTE:
+// en algunos navegadores (y en modo sin cabeza) el archivo se perdía. Ahora el enlace va al documento,
+// se le hace clic y la dirección se libera un segundo después.
+App._descargar = function(blob, nombre) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = nombre;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
+// v12.44.859 (integración): la librería de Excel se carga BAJO DEMANDA, la primera vez que se exporta a XLSX
+// (pesa ~0,95 MB; no tiene sentido arrastrarla en cada apertura del panel). Antes exportAttendanceExcel
+// usaba window.ExcelJS sin que ningún script del panel la cargara: esa exportación nunca funcionó.
+// Copia exacta de npm exceljs@4.4.0 con su licencia en public/vendor/ (ver public/vendor/README.md).
+App.loadExcelJS = async function() {
+    if (typeof window.ExcelJS !== 'undefined' && window.ExcelJS && typeof window.ExcelJS.Workbook === 'function') return;
+    const lazy = window.lazyLoad;
+    if (!lazy || typeof lazy.loadScript !== 'function') throw new Error('No se pudo cargar el generador de Excel');
+    await lazy.loadScript('/vendor/exceljs/4.4.0/exceljs.min.js?v=12.44.859');
+    if (!(window.ExcelJS && typeof window.ExcelJS.Workbook === 'function')) throw new Error('El generador de Excel no quedó disponible');
+};
+
 App.exportAttendanceExcel = async function(attendance) {
+    await App.loadExcelJS();
     const ExcelJS = window.ExcelJS;
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet('Asistentes');
@@ -21944,33 +22059,33 @@ App.exportAttendanceExcel = async function(attendance) {
         { header: 'Validado', key: 'validated', width: 10 }
     ];
     
+    // v12.44.859 (M8): cada celda de texto pasa por CsvSafe.cell (neutraliza fórmulas tipo =HYPERLINK en Excel)
     attendance.forEach(a => {
         ws.addRow({
-            name: a.client_name || '',
-            email: a.client_email || '',
-            phone: a.client_phone || '',
-            org: a.organization || '',
-            cargo: a.cargo || '',
-            vegano: a.vegano || 'NO',
-            restricciones: a.restricciones || '',
-            status: a.status || 'PENDIENTE',
-            validated: a.validated ? 'Sí' : 'No'
+            name: CsvSafe.cell(a.client_name || ''),
+            email: CsvSafe.cell(a.client_email || ''),
+            phone: CsvSafe.cell(a.client_phone || ''),
+            org: CsvSafe.cell(a.organization || ''),
+            cargo: CsvSafe.cell(a.cargo || ''),
+            vegano: CsvSafe.cell(a.vegano || 'NO'),
+            restricciones: CsvSafe.cell(a.restricciones || ''),
+            status: CsvSafe.cell(a.status || 'PENDIENTE'),
+            validated: CsvSafe.cell(a.validated ? 'Sí' : 'No')
         });
     });
     
     const buffer = await wb.xlsx.writeBuffer();
     const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `asistentes_evento_${this.state.currentEventId}_${Date.now()}.xlsx`;
-    a.click();
-    URL.revokeObjectURL(url);
+    // v12.44.859 (integración): descarga segura — el enlace va al documento y la dirección temporal se
+    // libera un segundo después (antes se liberaba justo tras el clic y algunos navegadores perdían el archivo)
+    // BLOQUE RETIRADO (v12.44.859): const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `asistentes_evento_${this.state.currentEventId}_${Date.now()}.xlsx`; a.click(); URL.revokeObjectURL(url);
+    App._descargar(blob, `asistentes_evento_${this.state.currentEventId}_${Date.now()}.xlsx`);
 },
 
 App.exportAttendanceCSV = function(attendance) {
+    // v12.44.859 (M8): filas armadas con CsvSafe (neutraliza fórmulas y entrecomilla lo necesario)
     const headers = ['Nombre', 'Email', 'Teléfono', 'Organización', 'Cargo', 'Vegano', 'Restricciones', 'Estado', 'Validado'];
-    const rows = attendance.map(a => [
+    const rows = attendance.map(a => CsvSafe.row([
         a.client_name || '',
         a.client_email || '',
         a.client_phone || '',
@@ -21980,16 +22095,14 @@ App.exportAttendanceCSV = function(attendance) {
         a.restricciones || '',
         a.status || 'PENDIENTE',
         a.validated ? 'Sí' : 'No'
-    ]);
-    
-    const csv = [headers, ...rows].map(r => r.map(c => `"${c}"`).join(',')).join('\n');
+    ]));
+
+    const csv = CsvSafe.BOM + [CsvSafe.row(headers), ...rows].join('\n');
     const blob = new Blob([csv], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `asistentes_evento_${this.state.currentEventId}_${Date.now()}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    // v12.44.859 (integración): descarga segura — el enlace va al documento y la dirección temporal se
+    // libera un segundo después (antes se liberaba justo tras el clic y algunos navegadores perdían el archivo)
+    // BLOQUE RETIRADO (v12.44.859): const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `asistentes_evento_${this.state.currentEventId}_${Date.now()}.csv`; a.click(); URL.revokeObjectURL(url);
+    App._descargar(blob, `asistentes_evento_${this.state.currentEventId}_${Date.now()}.csv`);
 },
 
 App.exportAttendancePDF = async function(attendance) {
@@ -22049,7 +22162,7 @@ App.editAttendance = function(clientIds) {
             if (sel && cats) {
                 const cur = a.category_id || '';
                 sel.innerHTML = '<option value="">Sin categoría</option>' + 
-                    cats.map(c => `<option value="${c.id}" ${c.id === cur ? 'selected' : ''}>${c.name}</option>`).join('');
+                    cats.map(c => `<option value="${c.id}" ${c.id === cur ? 'selected' : ''}>${App.esc(c.name)}</option>`).join('');
             }
         }).catch(() => {});
     }
@@ -22247,9 +22360,9 @@ App.searchClientsForAttendance = async function(term) {
         }
         
         container.innerHTML = matches.map(c => `
-            <div class="p-3 hover:bg-[var(--bg-hover)] cursor-pointer border-b border-[var(--border)]" data-act="call" data-call="selectAttendanceClient" data-a1="${c.id}" data-a2="${c.name}" data-a3="${c.email}">
-                <div class="text-sm font-medium text-white">${c.name}</div>
-                <div class="text-xs text-[var(--text-muted)]">${c.email}</div>
+            <div class="p-3 hover:bg-[var(--bg-hover)] cursor-pointer border-b border-[var(--border)]" data-act="call" data-call="selectAttendanceClient" data-a1="${c.id}" data-a2="${App.esc(c.name)}" data-a3="${App.esc(c.email)}">
+                <div class="text-sm font-medium text-white">${App.esc(c.name)}</div>
+                <div class="text-xs text-[var(--text-muted)]">${App.esc(c.email)}</div>
             </div>
         `).join('');
         

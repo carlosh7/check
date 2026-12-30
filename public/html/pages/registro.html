@@ -5,13 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Registro | Check Pro</title>
     <link rel="icon" href="/favicon.ico">
-    <link rel="stylesheet" href="/css/pages/registro-page.css?v=12.44.858">
-    <link rel="stylesheet" href="/css/modules/base.css?v=12.44.858">
-    <link rel="stylesheet" href="/css/modules/components.css?v=12.44.858">
-    <link rel="stylesheet" href="/css/modules/registro.css?v=12.44.858">
+    <!-- v12.44.859 (Fase 4, fuentes auto-alojadas): esta página usaba la clase material-symbols-outlined
+         sin cargar la fuente en ningún sitio (el icono salía como texto crudo); ahora /css/fonts.css
+         sirve Material Symbols (subconjunto con sus ligaduras) e Inter desde /vendor/fonts. -->
+    <link rel="stylesheet" href="/css/fonts.css?v=12.44.859">
+    <link rel="stylesheet" href="/css/pages/registro-page.css?v=12.44.859">
+    <link rel="stylesheet" href="/css/modules/base.css?v=12.44.859">
+    <link rel="stylesheet" href="/css/modules/components.css?v=12.44.859">
+    <link rel="stylesheet" href="/css/modules/registro.css?v=12.44.859">
     
-    <script type="module" src="/js/modules/core/DelegatedEvents.js?v=12.44.858"></script>
-  <script src="/js/pages/registro-theme.js?v=12.44.858"></script>
+    <script type="module" src="/js/modules/core/DelegatedEvents.js?v=12.44.859"></script>
+  <script src="/js/pages/registro-theme.js?v=12.44.859"></script>
 </head>
 <body class="registro-body registro-bg-pattern" role="document" aria-label="Formulario de registro">
     <div id="loading" class="registro-loading">
@@ -42,6 +46,11 @@
                 <div id="countdown-timer" class="registro-countdown-timer">00:00:00</div>
                 <p class="registro-countdown-label">Para el evento</p>
             </div>
+
+            <!-- v12.44.859 (Fase 4, ítem 4): cabecera y pie de MARCA del evento (pestaña Marca de
+                 la configuración). Quedan hidden hasta que el script les inserte contenido saneado
+                 con SafeHtml (lista blanca); sin marca la página es idéntica a como siempre fue. -->
+            <div id="brand-header" class="registro-brand-block registro-brand-header hidden"></div>
 
             <div class="registro-form-body">
                 <p id="welcome-text" class="registro-welcome-text hidden"></p>
@@ -162,6 +171,9 @@
                     <p class="registro-success-message">Te esperamos en el evento.</p>
                 </div>
             </div>
+
+            <!-- v12.44.859 (Fase 4, ítem 4): pie de marca del evento (lo llena el script con SafeHtml) -->
+            <div id="brand-footer" class="registro-brand-block registro-brand-footer hidden"></div>
         </div>
     </div>
 
@@ -176,6 +188,10 @@
         </div>
     </div>
 
-    <script src="/js/pages/registro.js?v=12.44.858"></script>
+    <!-- v12.44.859 (Fase 4, ítem 4): SafeHtml va ANTES del script de la página — este lo usa
+         para insertar la cabecera y el pie de marca del evento sin ejecutar nada de lo que
+         el organizador haya escrito (lista blanca de etiquetas, atributos y estilos). -->
+    <script src="/js/modules/safe-html.js?v=12.44.859"></script>
+    <script src="/js/pages/registro.js?v=12.44.859"></script>
 </body>
 </html>

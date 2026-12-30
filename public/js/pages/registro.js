@@ -1,3 +1,29 @@
+        // v12.44.859 (auditoría 2026-12-28, Fase 4): esta página es PÚBLICA y varios de sus textos los
+        // escribe el organizador (logo del formulario, política del registro, categorías, campos
+        // personalizados). Antes se pintaban como marcado tal cual: un logo o una etiqueta con comillas
+        // rompían la página o colocaban contenido ajeno delante de cualquier visitante. Se escapan al
+        // pintarlos, el logo solo se acepta como ruta del propio servidor y el HTML del organizador
+        // (política) pasa por el saneador con lista blanca (js/modules/safe-html.js).
+        function _escHtml(v) {
+            return String(v == null ? '' : v).replace(/[&<>"']/g, function(ch) {
+                return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+            });
+        }
+        function _rutaPropia(url) {
+            const t = String(url == null ? '' : url).trim();
+            if (!t) return null;
+            if (t.charAt(0) === '/' && t.charAt(1) !== '/' && t.indexOf('..') === -1 && t.indexOf('\\') === -1) return t;
+            try {
+                const u = new URL(t);
+                return (u.protocol === 'http:' || u.protocol === 'https:') && u.host === location.host ? t : null;
+            } catch (e) { return null; }
+        }
+        function _pintarSaneado(el, html) {
+            if (!el) return;
+            if (window.SafeHtml && typeof window.SafeHtml.limpiar === 'function') el.replaceChildren(window.SafeHtml.limpiar(html));
+            else el.textContent = String(html == null ? '' : html).replace(/<[^>]*>/g, ''); // sin saneador: texto plano
+        }
+
         const API_URL = '/api';
         let eventData = null;
         let categories = [];
@@ -101,7 +127,17 @@
                 if (eventData.reg_logo_url && eventData.reg_logo_url.trim() !== "") {
                     const logoContainer = document.getElementById('event-logo');
                     logoContainer.classList.remove('hidden');
-                    logoContainer.innerHTML = `<img src="${eventData.reg_logo_url}" alt="Logo">`;
+                    // v12.44.859: la URL del logo se asigna por propiedad (nunca como marcado) y solo si es
+                    // una ruta del propio servidor.
+                    // BLOQUE RETIRADO (v12.44.859): logoContainer.innerHTML = `<img src="${eventData.reg_logo_url}" alt="Logo">`;
+                    const urlLogo = _rutaPropia(eventData.reg_logo_url);
+                    if (urlLogo) {
+                        const img = document.createElement('img');
+                        img.src = urlLogo;
+                        img.alt = 'Logo';
+                        logoContainer.textContent = '';
+                        logoContainer.appendChild(img);
+                    }
                 }
 
                 if (eventData.location && eventData.location.trim() !== "" && eventData.location !== "Por definir") {
@@ -142,19 +178,23 @@
                                 cartDiv.innerHTML = categories
                                     .filter(function(c) { return c.price > 0; })
                                     .map(function(c) {
+                                        const idCat = _escHtml(c.id); // v12.44.859: identificador y nombre del organizador, escapados
                                         return '<div class="flex items-center justify-between p-2 rounded-lg bg-white/5">' +
-                                            '<span class="text-sm">' + c.name + ' — <span class="text-[var(--primary)] font-bold">$' + parseFloat(c.price).toFixed(2) + '</span></span>' +
-                                            '<div class="flex items-center gap-2"><button class="w-7 h-7 rounded-full bg-white/10 text-white font-bold text-sm" data-act="call" type="button" data-call="updateCart" data-a1="' + c.id + '" data-a2="-1">−</button>' +
-                                            '<span id="qty-' + c.id + '" class="w-6 text-center text-sm font-bold">0</span>' +
-                                            '<button class="w-7 h-7 rounded-full bg-white/10 text-white font-bold text-sm" data-act="call" type="button" data-call="updateCart" data-a1="' + c.id + '" data-a2="1">+</button></div></div>';
+                                            '<span class="text-sm">' + _escHtml(c.name) + ' — <span class="text-[var(--primary)] font-bold">$' + parseFloat(c.price).toFixed(2) + '</span></span>' +
+                                            '<div class="flex items-center gap-2"><button class="w-7 h-7 rounded-full bg-white/10 text-white font-bold text-sm" data-act="call" type="button" data-call="updateCart" data-a1="' + idCat + '" data-a2="-1">−</button>' +
+                                            '<span id="qty-' + idCat + '" class="w-6 text-center text-sm font-bold">0</span>' +
+                                            '<button class="w-7 h-7 rounded-full bg-white/10 text-white font-bold text-sm" data-act="call" type="button" data-call="updateCart" data-a1="' + idCat + '" data-a2="1">+</button></div></div>';
                                     }).join('');
                             }
                         }
                     } catch(e) { console.error('Error loading categories:', e); }
                 }
 
+                // v12.44.859: la política del registro la escribe el organizador; se pinta saneada (lista
+                // blanca), nunca como marcado tal cual en una página pública.
+                // BLOQUE RETIRADO (v12.44.859): document.getElementById('policy-text').innerHTML = eventData.reg_policy;
                 if (eventData.reg_policy) {
-                    document.getElementById('policy-text').innerHTML = eventData.reg_policy;
+                    _pintarSaneado(document.getElementById('policy-text'), eventData.reg_policy);
                 } else {
                     document.getElementById('policy-text').innerHTML = 'Al registrarse, acepta que sus datos sean utilizados únicamente para la gestión del evento.';
                 }
@@ -231,26 +271,43 @@
             } catch (e) { console.warn('[F4] dynamic fields:', e); }
         }
 
+        // v12.44.859: los campos los define el organizador y se pintan en una página pública: etiqueta,
+        // opciones e identificador se escapan (lo que se guarda al registrarse no cambia).
+        // BLOQUE RETIRADO (v12.44.859): pintaba f.label, f.options y f.id sin escapar
+        // function fieldInputHtml(f) {
+        //     const req = f.required ? 'required' : '';
+        //     const name = `cf-${f.id}`;
+        //     if (f.field_type === 'textarea') return `<textarea name="${name}" class="input-field" rows="2" placeholder="${f.label}${f.required ? ' *' : ''}" ${req}></textarea>`;
+        //     if (f.field_type === 'select' || f.field_type === 'radio') {
+        //         const opts = (f.options || []).map(o => `<option value="${o}">${o}</option>`).join('');
+        //         return `<select name="${name}" class="input-field" ${req}><option value="">${f.label}...</option>${opts}</select>`;
+        //     }
+        //     if (f.field_type === 'checkbox') return `<label data-style="display:flex;gap:8px;align-items:center;font-size:13px;cursor:pointer;"><input type="checkbox" name="${name}" value="true" ${req}> ${f.label}${f.required ? ' *' : ''}</label>`;
+        //     const type = f.field_type === 'number' ? 'number' : f.field_type === 'email' ? 'email' : f.field_type === 'phone' ? 'tel' : 'text';
+        //     return `<input type="${type}" name="${name}" class="input-field" placeholder="${f.label}${f.required ? ' *' : ''}" ${req}>`;
+        // }
         function fieldInputHtml(f) {
             const req = f.required ? 'required' : '';
-            const name = `cf-${f.id}`;
-            if (f.field_type === 'textarea') return `<textarea name="${name}" class="input-field" rows="2" placeholder="${f.label}${f.required ? ' *' : ''}" ${req}></textarea>`;
+            const name = `cf-${_escHtml(f.id)}`;
+            const label = _escHtml(f.label);
+            if (f.field_type === 'textarea') return `<textarea name="${name}" class="input-field" rows="2" placeholder="${label}${f.required ? ' *' : ''}" ${req}></textarea>`;
             if (f.field_type === 'select' || f.field_type === 'radio') {
-                const opts = (f.options || []).map(o => `<option value="${o}">${o}</option>`).join('');
-                return `<select name="${name}" class="input-field" ${req}><option value="">${f.label}...</option>${opts}</select>`;
+                const opts = (f.options || []).map(o => `<option value="${_escHtml(o)}">${_escHtml(o)}</option>`).join('');
+                return `<select name="${name}" class="input-field" ${req}><option value="">${label}...</option>${opts}</select>`;
             }
-            if (f.field_type === 'checkbox') return `<label data-style="display:flex;gap:8px;align-items:center;font-size:13px;cursor:pointer;"><input type="checkbox" name="${name}" value="true" ${req}> ${f.label}${f.required ? ' *' : ''}</label>`;
+            if (f.field_type === 'checkbox') return `<label data-style="display:flex;gap:8px;align-items:center;font-size:13px;cursor:pointer;"><input type="checkbox" name="${name}" value="true" ${req}> ${label}${f.required ? ' *' : ''}</label>`;
             const type = f.field_type === 'number' ? 'number' : f.field_type === 'email' ? 'email' : f.field_type === 'phone' ? 'tel' : 'text';
-            return `<input type="${type}" name="${name}" class="input-field" placeholder="${f.label}${f.required ? ' *' : ''}" ${req}>`;
+            return `<input type="${type}" name="${name}" class="input-field" placeholder="${label}${f.required ? ' *' : ''}" ${req}>`;
         }
 
         function renderDynamicFields() {
             const wrap = document.getElementById('dynamic-fields');
             if (!wrap) return;
+            // v12.44.859: identificador, condiciones y etiqueta del organizador, escapados
             wrap.innerHTML = _regFields.map(f => `
-                <div class="registro-form-group" data-field-id="${f.id}"
-                     data-cond-field="${f.show_if_field_id || ''}" data-cond-value="${f.show_if_value || ''}">
-                    ${['checkbox'].includes(f.field_type) ? '' : `<label class="form-label">${f.label}${f.required ? ' *' : ''}</label>`}
+                <div class="registro-form-group" data-field-id="${_escHtml(f.id)}"
+                     data-cond-field="${_escHtml(f.show_if_field_id || '')}" data-cond-value="${_escHtml(f.show_if_value || '')}">
+                    ${['checkbox'].includes(f.field_type) ? '' : `<label class="form-label">${_escHtml(f.label)}${f.required ? ' *' : ''}</label>`}
                     ${fieldInputHtml(f)}
                 </div>`).join('');
             applyConditionalLogic();
@@ -463,5 +520,78 @@
             }
         });
 
-        loadEvent();
+        // ═══ v12.44.859 (Fase 4, ítem 4): la MARCA del evento se pinta en su registro público ═══
+        // La pestaña Marca guarda color, logo, CSS propio, cabecera y pie que ninguna página
+        // aplicaba. Aquí se piden ya saneados a /api/brand/<evento> (router público) y se aplican:
+        //   - color    → variables CSS del documento (el CSS de la página las consume con su
+        //                valor de siempre como respaldo)
+        //   - logo     → el hueco #event-logo de la tarjeta (si la marca trae logo)
+        //   - CSS      → <link> a /api/brand/<evento>/custom.css (hoja saneada y cacheada en servidor)
+        //   - header/footer → insertados con SafeHtml.limpiar (lista blanca en el navegador)
+        // Si la petición falla o el evento no existe, no se toca nada: la página queda EXACTA-
+        // MENTE como hoy. Se ejecuta tras loadEvent para no pisar su decisión sobre el logo.
+        async function aplicarMarcaEvento(cargaEvento) {
+            const eventId = new URLSearchParams(window.location.search).get('event');
+            if (!eventId || !window.SafeHtml) return; // sin evento no hay marca que pedir
+            let marca; // el catch y el !ok cortan antes de usarla: null solo cuando no hay marca
+            try {
+                const r = await fetch('/api/brand/' + encodeURIComponent(eventId));
+                marca = r.ok ? await r.json() : null;
+            } catch (_) { return; }
+            if (!marca) return;
+
+            // Color: el servidor ya lo validó (#RGB/#RRGGBB); doble comprobación barata en cliente
+            const color = window.SafeHtml.colorValido(marca.primary_color || '');
+            if (color) {
+                const estiloRaiz = document.documentElement.style;
+                estiloRaiz.setProperty('--brand-primary', color);
+                estiloRaiz.setProperty('--brand-primary-rgb', hexARgbTripleta(color));
+            }
+
+            // Logo de marca: pisa al del formulario (reg_logo_url) porque es la identidad del
+            // evento; sin logo de marca no se toca nada de lo que loadEvent ya haya pintado.
+            if (marca.logo_url) {
+                try { if (cargaEvento) await cargaEvento; } catch (_) { /* la marca se pinta igual */ }
+                    const cont = document.getElementById('event-logo');
+                    if (cont) {
+                        const img = cont.querySelector('img') || document.createElement('img');
+                        img.src = marca.logo_url; // asignación por propiedad: nunca innerHTML con la URL
+                        img.alt = 'Logo del evento';
+                        if (!img.parentNode) cont.appendChild(img);
+                        cont.classList.remove('hidden');
+                    }
+            }
+
+            // Hoja de estilos propia del evento (el servidor ya la saneó y sirve como text/css)
+            if (marca.has_custom_css && marca.custom_css_url) {
+                const link = document.createElement('link');
+                link.rel = 'stylesheet';
+                link.href = marca.custom_css_url;
+                document.head.appendChild(link);
+            }
+
+            // Cabecera y pie del organizador: SOLO pasa lo que la lista blanca de SafeHtml deje
+            function llenarBloque(id, html) {
+                if (!html) return;
+                const bloque = document.getElementById(id);
+                if (!bloque) return;
+                const frag = window.SafeHtml.limpiar(html); // solo pasa lo de la lista blanca
+                if (!frag.childNodes.length) return;
+                bloque.appendChild(frag);
+                bloque.classList.remove('hidden');
+            }
+            llenarBloque('brand-header', marca.header_html);
+            llenarBloque('brand-footer', marca.footer_html);
+        }
+
+        // '#RRGGBB' o '#RGB' → 'r, g, b' (para rgba() en sombras y gradientes del CSS de la página)
+        function hexARgbTripleta(color) {
+            let hex = color.slice(1);
+            if (hex.length === 3) hex = hex.split('').map(function (c) { return c + c; }).join('');
+            const n = parseInt(hex, 16);
+            return ((n >> 16) & 255) + ', ' + ((n >> 8) & 255) + ', ' + (n & 255);
+        }
+
+        const _cargaEvento = loadEvent(); // v12.44.859: la promesa la espera aplicarMarcaEvento antes de tocar el logo
         loadCaptcha();
+        aplicarMarcaEvento(_cargaEvento);

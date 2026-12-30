@@ -152,3 +152,59 @@ Reglas que dejó esta fase:
 - **Cuando una cabecera no cambia, busca quién la escribe de verdad.** Helmet fijaba la política de permisos, pero
   `securityHeaders` (`src/middleware/csrf.js`) la reescribía después: el arreglo puesto junto a helmet no hacía nada.
   `curl -sI <página> | grep -i permissions-policy` dice la verdad.
+
+## Fase 4 (v12.44.859): esquema, bitácora, frontal y residuos
+
+- `validate-api-fase4.js` — 35 comprobaciones por API: rutas (registro por alias, página jubilada, cabeceras, política de
+  contenido), base propia obligatoria, los tres códigos del kiosco, el álbum (foto a 1920 px sin metadatos **y servida por
+  su dirección**), exportaciones sin celdas-fórmula, estadísticas que cuentan la base del evento, textos legales, marca del
+  evento saneada, webhook de despliegue desactivado, topes de registro y de acceso, y limpieza sin filas huérfanas.
+- `validate-browser-fase4.js` — 29 comprobaciones en navegador real: fuentes propias (letra e iconos medidos), textos legales
+  que sobreviven a la recarga, un clic = una ejecución, «Ver código QR» que se lee, nombres como texto, exportaciones
+  (CSV y **Excel de verdad**), kiosco leyendo billete digital y portal por cámara, **networking por cámara en el portal**,
+  registro público con la marca saneada, `/algo/registro`, consola limpia.
+
+Cómo se montó el ensayo (siguiendo la receta de la Fase 3, arriba): directorio con el código sin `node_modules`, `.git`,
+`data`, `.env`; `.env` de prueba generado al vuelo con `HOST_PORT=3998`; `docker compose -p checkensayo up -d --build`;
+siembra dentro del contenedor (`local-seed.js` con `root = '/usr/src/app'`); tokens con `POST /api/login` (campo `username`).
+
+Reglas que dejó esta fase (cada una salió de un tropiezo real):
+
+- **La suite ya se basta sola y no toca `data/`.** `tests/setup-env.js` (que corre antes de cada prueba) fija valores de
+  PRUEBA (`JWT_SECRET`, `ENCRYPTION_KEY`) y, si nadie fijó `DATA_PATH`, una carpeta temporal que `tests/teardown-env.js`
+  borra al terminar. Antes, sin el `.env` del desarrollador la suite moría en el arranque, y lanzada a secas corría sobre
+  la base de desarrollo. Para varias suites a la vez, fija una `DATA_PATH` distinta a cada una.
+- **Una fuente no se carga hasta que algo la usa.** `document.fonts.check()` daba «no cargada» en la pantalla de acceso
+  (donde no hay iconos) y también en el panel, porque la familia de iconos está declarada dos veces (subconjunto de las
+  páginas y del panel) y la declaración pisada no se carga nunca. Lo que dice la verdad: medir cada icono (con la fuente
+  ocupa UN cuadro del tamaño de su letra; sin ella se ve la palabra) y ver en `performance` que el `.woff2` se pidió.
+- **Las páginas de móvil se prueban con tamaño de móvil.** El lector del portal arrancaba bien pero no decodificaba: con
+  el ancho de un escritorio el vídeo se estira a más de 1200 px y su ventana de lectura (250 px) no cubre el código de la
+  cámara fingida. Con `viewport: { width: 390, height: 844 }` lee a la primera.
+- **`App.openEventConfig(id)` abre el EVENTO, no su configuración**: a la configuración se llega pulsando «Configuración» en
+  el menú (como hacen los guiones de la Fase 1 y 3). Saltando directo a una pestaña, la pantalla sigue oculta y sus
+  botones miden 0×0 (el clic «no entra» sin decir por qué).
+- **La casilla «Permitir solicitar cuenta» sólo aparece cuando la pantalla de Usuarios terminó de pintarse**: espera a que
+  su contenedor no tenga `hidden` (`waitForFunction`), no un tiempo fijo.
+- **Un aviso del portal es un cuadro de diálogo DESPUÉS de la respuesta del servidor**: espera esa respuesta (o el aviso,
+  o 30 s). Una espera por texto se cumple al instante con texto que ya estaba en pantalla.
+- **`fetch()` sobre una imagen `data:` lo prohíbe la política de contenido** (y con razón): para leer una imagen incrustada
+  en la página, decodifícala con `atob`. Ese `fetch` fallido además ensuciaba la consola que revisa el último paso.
+- **Los topes cuentan también las llamadas hechas a mano.** Cinco accesos para sacar tokens justo antes del guion
+  hicieron parecer que el tope era de 5. El guion espera ahora 61 s antes de medirlo; y de todas formas reinicia el
+  contenedor de ensayo antes de una ronda.
+- **El conteo de filas dentro del contenedor de ensayo se pregunta dentro**: `QA_CONTAINER=check-app` en
+  `validate-api-fase4.js`. La carpeta de datos es del usuario del contenedor y desde el equipo da «permiso denegado».
+- **Lo que la prueba planta, lo ignora la revisión de consola**: los nombres-trampa (`__xss`) acaban en direcciones de
+  archivo que no existen (404 esperado).
+- **Las listas de la aplicación tienen copia en el navegador**: tras cambiar algo por fuera (por API), fuerza la recarga
+  (`App.loadEvents(true)`). Y ojo con `loadEvents(false)`: era justo el camino del fallo «evento borrado que reaparece».
+- **Abrir una base en solo lectura deja a su lado `-wal` y `-shm`** (SQLite no puede hacer el cierre limpio). Ver 302 de
+  estos archivos desaparecer de `data/events` **no es que se borren bases**: son los borradores que SQLite recoge cuando
+  la aplicación abre y cierra esas bases. Comprueba siempre el conjunto de `.db` antes y después, no el total de archivos.
+- **Al comparar dos listas de archivos, normaliza los sufijos en las dos.** Un cruce entre `id.db` e `id` dio «0
+  coincidencias» falso y hizo parecer que 151 bases no tenían cuerpo.
+- **Antes de levantar un ensayo, mira quién ocupa el puerto** (`ss -ltnp | grep :3998`): hubo que detener un servidor de
+  un ensayo anterior que llevaba horas vivo (por su pid exacto).
+- **No corras la suite de jest mientras corren guiones de navegador**: sus esperas son sensibles a la carga (el lector del
+  kiosco falló una vez por esto y pasó las otras cuatro).

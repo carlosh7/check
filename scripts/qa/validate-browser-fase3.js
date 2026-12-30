@@ -199,14 +199,22 @@ function tokenDePortal(guestId) {
                     try {
                         await new Promise((res, rej) => { const s = document.createElement('script'); s.src = u; s.onload = res; s.onerror = () => rej(new Error('el lector no cargó')); document.head.appendChild(s); });
                         const hueco = document.createElement('div'); hueco.id = 'qa-lector'; hueco.style.display = 'none'; document.body.appendChild(hueco);
-                        const c = document.getElementById('ticket-qr-canvas');
-                        const blob = await new Promise(r => c.toBlob(r, 'image/png'));
-                        const texto = await new window.Html5Qrcode('qa-lector').scanFile(new File([blob], 'boleto.png', { type: 'image/png' }), true);
-                        return { ok: true, texto: String(texto) };
+                        const lector = new window.Html5Qrcode('qa-lector');
+                        // v12.44.859: el lector de imágenes falla de vez en cuando en el primer intento («No MultiFormat
+                        // Readers were able to detect the code», intermitente, con el mismo código bien dibujado). Se
+                        // reintenta unas veces con una pausa antes de darlo por malo; el intento en que salió queda anotado.
+                        let ultimo = '';
+                        for (let i = 0; i < 5; i++) {
+                            const c = document.getElementById('ticket-qr-canvas');
+                            const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+                            try { return { ok: true, texto: String(await lector.scanFile(new File([blob], 'boleto.png', { type: 'image/png' }), true)), intentos: i + 1 }; }
+                            catch (e) { ultimo = String((e && e.message) || e); await new Promise(r => setTimeout(r, 400)); }
+                        }
+                        return { ok: false, error: ultimo };
                     } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
                 }, BASE + '/vendor/html5-qrcode/2.3.8/html5-qrcode.min.js');
                 let dec = null; try { dec = JSON.parse(leido.texto || ''); } catch (e) {}
-                check(leido.ok && !!dec && dec.g === creado && dec.e === seed.eventId, '18. ese código SE LEE con el lector del kiosco y dice quién es (asistente y evento)', leido.ok ? leido.texto.slice(0, 140) : leido.error);
+                check(leido.ok && !!dec && dec.g === creado && dec.e === seed.eventId, '18. ese código SE LEE con el lector del kiosco y dice quién es (asistente y evento)', leido.ok ? leido.texto.slice(0, 140) + (leido.intentos > 1 ? ' (al intento ' + leido.intentos + ')' : '') : leido.error);
                 const fuera = externosVistos.filter(h => !/fonts\.googleapis\.com|fonts\.gstatic\.com|cloudflareinsights\.com/.test(h));
                 check(fuera.length === 0, '19. el billete no habla con ningún otro servidor (ni el de códigos de terceros, ni un CDN)', fuera.length ? fuera.join(', ') : resumenExternos());
                 check(sinSesion401.length === 0, '20. nada pide sesión en el billete', sinSesion401.join(' | ') || '0 respuestas 401');
@@ -242,27 +250,41 @@ function tokenDePortal(guestId) {
                 // El lector es rapidísimo: lee el código, registra la entrada y recoge el vídeo en un abrir y cerrar de ojos, y
                 // la pantalla de bienvenida dura 5 s. En vez de ir a mirar después (llegábamos tarde), un observador dentro de la
                 // página anota cada hecho EN CUANTO ocurre: vídeo en marcha, bienvenida, aviso de error.
-                await pc.evaluate(() => {
-                    window.__qaKiosco = { video: false, exito: '', error: '', aviso: '' };
-                    const mirar = () => {
-                        const e = window.__qaKiosco;
-                        const v = document.querySelector('#reader video'); if (v && v.videoWidth > 0) e.video = true;
-                        const s = document.getElementById('success-screen'); const n = (document.getElementById('success-name') || {}).textContent || '';
-                        if (s && s.style.display === 'block' && n) e.exito = n;
-                        const em = document.getElementById('error-msg'); if (em && (em.textContent || '').trim()) e.error = em.textContent.trim().slice(0, 120);
-                        const a = document.querySelector('#reader [data-aviso-kiosco]'); if (a) e.aviso = a.textContent.trim().slice(0, 120);
-                    };
-                    new MutationObserver(mirar).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['style'] });
-                    mirar();
-                });
-                await pc.click('#qr-btn');
-                await pc.waitForFunction(() => { const e = window.__qaKiosco; return !!(e.exito || e.error || e.aviso); }, null, { timeout: 30000, polling: 100 }).catch(() => {});
-                const hechos = await pc.evaluate(() => window.__qaKiosco);
+                // v12.44.859: con la cámara fingida el lector a veces no descifra nada en todo un intento (intermitente, 2 de
+                // cada 5 pasadas en el ensayo: el vídeo arranca, no hay aviso ni error y el lector no llama al servidor; el guion
+                // de la Fase 4 hace lo mismo dos veces y pasa siempre). Un intento SIN resultado no es un fallo de la aplicación:
+                // se recarga la página y se repite hasta 3 veces antes de juzgar. Si el kiosco muestra algo (bienvenida, aviso,
+                // error), eso sí es un resultado y no se repite.
+                let hechos = { video: false, exito: '', error: '', aviso: '' };
+                let intento = 0;
+                for (intento = 1; intento <= 3; intento++) {
+                    if (intento > 1) {
+                        await pc.reload({ waitUntil: 'domcontentloaded' });
+                        await pc.waitForFunction(() => typeof window.Html5Qrcode === 'function' && !/Cargando/.test((document.getElementById('event-name') || {}).textContent || ''), null, { timeout: 30000, polling: 250 }).catch(() => {});
+                    }
+                    await pc.evaluate(() => {
+                        window.__qaKiosco = { video: false, exito: '', error: '', aviso: '' };
+                        const mirar = () => {
+                            const e = window.__qaKiosco;
+                            const v = document.querySelector('#reader video'); if (v && v.videoWidth > 0) e.video = true;
+                            const s = document.getElementById('success-screen'); const n = (document.getElementById('success-name') || {}).textContent || '';
+                            if (s && s.style.display === 'block' && n) e.exito = n;
+                            const em = document.getElementById('error-msg'); if (em && (em.textContent || '').trim()) e.error = em.textContent.trim().slice(0, 120);
+                            const a = document.querySelector('#reader [data-aviso-kiosco]'); if (a) e.aviso = a.textContent.trim().slice(0, 120);
+                        };
+                        new MutationObserver(mirar).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['style'] });
+                        mirar();
+                    });
+                    await pc.click('#qr-btn');
+                    await pc.waitForFunction(() => { const e = window.__qaKiosco; return !!(e.exito || e.error || e.aviso); }, null, { timeout: 20000, polling: 100 }).catch(() => {});
+                    hechos = await pc.evaluate(() => window.__qaKiosco);
+                    if (hechos.exito || hechos.error || hechos.aviso) break;
+                }
                 if (hechos.exito) await pc.screenshot({ path: path.join(SHOTS, 'f3-kiosco-camara-' + (esLocal ? 'local' : 'prod') + '.png') }).catch(() => {});
                 check(hechos.video, '22. al pulsar el lector, la cámara arranca', hechos.video ? 'vídeo en marcha' : (hechos.aviso || 'el vídeo no llegó a arrancar'));
                 const respuestas = redCam.filter(x => /^respuesta/.test(x)).join(' · ');
                 check(hechos.exito.indexOf('QA F3 Portal') > -1 && /^respuesta 200/.test(respuestas), '23. lee la credencial por cámara y registra la entrada de verdad',
-                    (hechos.exito ? '«' + hechos.exito + '»' : (hechos.error ? 'el kiosco mostró: ' + hechos.error : 'no llegó la pantalla de bienvenida')) + ' · servidor: ' + (respuestas || 'el lector no llamó al servidor'));
+                    (hechos.exito ? '«' + hechos.exito + '»' : (hechos.error ? 'el kiosco mostró: ' + hechos.error : 'no llegó la pantalla de bienvenida')) + ' · servidor: ' + (respuestas || 'el lector no llamó al servidor') + (intento > 1 ? ' · intento ' + intento + ' de 3' : ''));
             } catch (e) { ko('23. lee la credencia por cámara y registra la entrada de verdad', String(e.message).slice(0, 160)); }
             finally { if (browserCam) { await browserCam.close().catch(() => {}); browserCam = null; } }
         } else { for (const n of ['21. el kiosco carga la librería del lector', '22. al pulsar el lector, la cámara arranca', '23. lee la credencia por cámara y registra la entrada']) ko(n + ' (sin enlace de kiosco o sin asistente)'); }

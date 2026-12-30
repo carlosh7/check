@@ -1,10 +1,13 @@
         :root {
-            --color-primary: #7c3aed;
+            /* v12.44.859 (Fase 4, ítem 4): sigue la marca del evento cuando esta define color
+               (--brand-primary la fija el script de registro.js); el respaldo es el valor fijo
+               de siempre para que sin marca no cambie nada. */
+            --color-primary: var(--brand-primary, #7c3aed);
             --color-primary-light: #a78bfa;
             --color-primary-dark: #5b21b6;
         }
 
-        input[type="radio"] { accent-color: #7c3aed; }
+        input[type="radio"] { accent-color: var(--brand-primary, #7c3aed); }
         #policy-text h2 { color: #f8fafc; font-weight: 800; font-size: 14px; margin-bottom: 8px; margin-top: 12px; }
         #policy-text p { margin-bottom: 8px; }
         #policy-text ul, #policy-text ol { padding-left: 18px; margin-bottom: 8px; list-style: inherit; }

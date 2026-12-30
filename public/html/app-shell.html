@@ -3,15 +3,15 @@
 <!-- FIX v12.44.815: viewport meta en el fragmento — sin él, el acceso directo al shell
      en móvil/tablet renderizaba layout de escritorio (980px) escalado a texto ilegible -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="/vendor/sweetalert2/11.14.5/sweetalert2.min.css?v=12.44.858"><!-- v12.44.815: CSS externo — la CSP ya no permite el <style> que Swal inyecta · v12.44.858 (auditoría 2026-12-28, M6): auto-alojada en /vendor, sin depender del CDN -->
+<link rel="stylesheet" href="/vendor/sweetalert2/11.14.5/sweetalert2.min.css?v=12.44.859"><!-- v12.44.815: CSS externo — la CSP ya no permite el <style> que Swal inyecta · v12.44.858 (auditoría 2026-12-28, M6): auto-alojada en /vendor, sin depender del CDN -->
 <script src="/socket.io/socket.io.js" defer></script><!-- v12.44.852 (G3): presencia y colaboración en tiempo real -->
-<script src="/vendor/sweetalert2/11.14.5/sweetalert2.min.js?v=12.44.858"></script><!-- v12.44.858 (auditoría 2026-12-28, M6): variante SIN CSS embebido (la "all" del CDN inyectaba <style> y la CSP lo bloqueaba) · copia exacta de 11.14.5 en /vendor (ver public/vendor/README.md) -->
-<link rel="stylesheet" href="/css/modules/base.css?v=12.44.858">
-<link rel="stylesheet" href="/css/modules/layout.css?v=12.44.858">
-<link rel="stylesheet" href="/css/modules/components.css?v=12.44.858">
-<link rel="stylesheet" href="/css/modules/tables.css?v=12.44.858">
-<link rel="stylesheet" href="/css/modules/forms.css?v=12.44.858">
-<link rel="stylesheet" href="/css/modules/utilities.css?v=12.44.858">
+<script src="/vendor/sweetalert2/11.14.5/sweetalert2.min.js?v=12.44.859"></script><!-- v12.44.858 (auditoría 2026-12-28, M6): variante SIN CSS embebido (la "all" del CDN inyectaba <style> y la CSP lo bloqueaba) · copia exacta de 11.14.5 en /vendor (ver public/vendor/README.md) -->
+<link rel="stylesheet" href="/css/modules/base.css?v=12.44.859">
+<link rel="stylesheet" href="/css/modules/layout.css?v=12.44.859">
+<link rel="stylesheet" href="/css/modules/components.css?v=12.44.859">
+<link rel="stylesheet" href="/css/modules/tables.css?v=12.44.859">
+<link rel="stylesheet" href="/css/modules/forms.css?v=12.44.859">
+<link rel="stylesheet" href="/css/modules/utilities.css?v=12.44.859">
 <div id="app-container" class="app-container hidden" role="application" aria-label="Check Pro - Panel de administración">
     <a href="#app-main-content" class="skip-to-content">Saltar al contenido principal</a>
     <button id="hamburger-btn" class="hamburger-btn" data-act="sidebarToggle" aria-label="Abrir menú de navegación" aria-expanded="false" aria-controls="global-sidebar">☰</button>
@@ -80,7 +80,7 @@
                 </div>
                 
                 <div class="sidebar-footer">
-                    <p class="sidebar-footer-version app-version-text">Check Pro v12.44.858</p>
+                    <p class="sidebar-footer-version app-version-text">Check Pro v12.44.859</p>
                     <a href="https://smarteventos.co/" target="_blank" rel="noopener noreferrer" class="sidebar-footer-link">
                         Powered By Smart Eventos
                     </a>
@@ -663,7 +663,7 @@
                     </div>
 
                     <div id="config-content-wheel" class="config-tab-content hidden">
-                        <link rel="stylesheet" href="/css/pages/shell-page.css?v=12.44.858">
+                        <link rel="stylesheet" href="/css/pages/shell-page.css?v=12.44.859">
 
                         <div class="flex justify-between items-center mb-4">
                             <h2 class="text-xl font-bold text-white">Ruleta</h2>
@@ -1383,6 +1383,10 @@
                                     </button>
                                     <button type="button" id="btn-open-reg-link" class="btn-primary btn-py2 !px-3" title="Abrir">
                                         <span class="material-symbols-outlined text-sm">open_in_new</span>
+                                    </button>
+                                    <!-- v12.44.859 (auditoría F4): el botón del QR por fin existe — abre modal-qr con el código del enlace de registro -->
+                                    <button type="button" id="btn-config-show-qr" class="btn-secondary btn-py2 !px-3" title="Ver código QR" data-act="call" data-call="showQR">
+                                        <span class="material-symbols-outlined text-sm">qr_code_2</span>
                                     </button>
                                 </div>
                             </div>
@@ -2310,12 +2314,14 @@
                         <div class="card p-6">
                             <h4 class="text-sm font-semibold mb-4">Política de Privacidad</h4>
                             <div id="editor-policy" class="bg- rounded-lg min-h-min-h-300"></div>
-                            <button id=btn-save-policy" class="btn-primary mt-4 w-full">Guardar Política</button>
+                            <!-- v12.44.859 (auditoría, F4-1): faltaba la comilla de apertura del id — el id real en el
+                                 DOM acababa en comilla, cl() no encontraba el botón y el texto legal editado NUNCA se guardaba -->
+                            <button id="btn-save-policy" class="btn-primary mt-4 w-full">Guardar Política</button>
                         </div>
                         <div class="card p-6">
                             <h4 class="text-sm font-semibold mb-4">Términos del Servicio</h4>
                             <div id="editor-terms" class="bg- rounded-lg min-h-min-h-300"></div>
-                            <button id=btn-save-terms" class="btn-primary mt-4 w-full">Guardar Términos</button>
+                            <button id="btn-save-terms" class="btn-primary mt-4 w-full">Guardar Términos</button>
                         </div>
                     </div>
                 </div>
@@ -3577,6 +3583,9 @@
                 <textarea id="ev-desc" rows="3" placeholder="Descripción del evento" class="input-field w-full"></textarea>
             </div>
 
+            <!-- v12.44.859 (auditoría, M16 — decisión del dueño): la base de datos propia por evento es
+                 OBLIGATORIA (el servidor la asigna siempre); la casilla se retira del formulario y queda
+                 una línea informativa. Bloque original conservado comentado (regla: no borrar).
             <div class="p-3 bg-[var(--primary)]/5 rounded-xl border ">
                 <label class="flex items-center gap-3 cursor-pointer">
                     <input type="checkbox" id="ev-has-own-db" checked name="has_own_db" class="w-5 h-5 rounded accent-[var(--primary)]">
@@ -3585,6 +3594,11 @@
                         <p class="text-10 ">Aislamiento total de datos para este evento (Recomendado)</p>
                     </div>
                 </label>
+            </div>
+            -->
+            <div class="p-3 bg-[var(--primary)]/5 rounded-xl border flex items-center gap-2">
+                <span class="material-symbols-outlined text-sm text-[var(--primary)]">storage</span>
+                <p class="text-xs text-[var(--text-secondary)]">Cada evento guarda sus datos en su propia base de datos (aislamiento total).</p>
             </div>
 
             
@@ -4253,6 +4267,36 @@
         <!-- Footer -->
         <div class="p-4 border-t  shrink-0 flex justify-end">
             <button id="btn-close-legal-footer" class="px-6 py-2 rounded-lg bg-[var(--bg-hover)] text-[var(--text-main)] text-sm font-medium hover:bg-white-10 transition-colors">Cerrar</button>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL: CÓDIGO QR DE REGISTRO (v12.44.859, auditoría F4: showQR existía pero su ventana modal-qr
+     y su botón btn-config-show-qr no existían en ningún HTML: la función salía en silencio).
+     Mismo marcado y clases que modal-legal; showQR pinta #qr-display y #qr-url-text. -->
+<div id="modal-qr" class="hidden fixed inset-0 z-999999 overflow-y-auto flex items-start justify-center bg-black-70 backdrop-blur-sm">
+    <div class="bg-[var(--bg-card)] backdrop-blur-xl rounded-2xl border border-[var(--border)] w-full max-w-md max-h-[85vh] flex flex-col mx-4 my-8">
+        <!-- Header -->
+        <div class="p-6 border-b border-white-10 flex justify-between items-center shrink-0">
+            <div class="flex items-center gap-3">
+                <span class="material-symbols-outlined text-xl">qr_code_2</span>
+                <h3 class="text-lg font-bold">C&oacute;digo QR de Registro</h3>
+            </div>
+            <button id="btn-close-qr" class="w-8 h-8 rounded-lg flex items-center justify-center transition-colors">
+                <span class="material-symbols-outlined text-sm">close</span>
+            </button>
+        </div>
+        <!-- Content -->
+        <div class="p-6 overflow-y-auto flex-1 flex flex-col items-center gap-4">
+            <img id="qr-display" alt="C&oacute;digo QR del registro del evento" class="w-64 h-64 bg-white rounded-xl p-2">
+            <p id="qr-url-text" class="text-xs text-slate-400 break-all text-center select-all"></p>
+        </div>
+        <!-- Footer -->
+        <div class="p-4 border-t border-white-10 shrink-0 flex justify-end gap-3">
+            <button id="btn-download-qr" class="btn-primary btn-py2 !px-4 flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-sm">download</span> Descargar PNG
+            </button>
+            <button id="btn-close-qr-footer" class="px-6 py-2 rounded-lg bg-[var(--bg-hover)] text-[var(--text-main)] text-sm font-medium hover:bg-white-10 transition-colors">Cerrar</button>
         </div>
     </div>
 </div>
