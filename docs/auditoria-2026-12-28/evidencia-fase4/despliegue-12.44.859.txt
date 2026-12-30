@@ -1,0 +1,145 @@
+▸ 112 archivos a desplegar (v12.44.858 → v12.44.859):
+   .dockerignore
+   .gitattributes
+   config/jest.config.js
+   database.js
+   docker-entrypoint.sh
+   index.html
+   package.json
+   public/css/fonts-app.css
+   public/css/fonts.css
+   public/css/modules/registro.css
+   public/css/pages/registro-page.css
+   public/html/app-shell.html
+   public/html/pages/calendar.html
+   public/html/pages/fortuna-play.html
+   public/html/pages/fortuna.html
+   public/html/pages/kiosk.html
+   public/html/pages/landing.html
+   public/html/pages/legal-cookies.html
+   public/html/pages/legal-privacidad.html
+   public/html/pages/legal-terminos.html
+   public/html/pages/portal.html
+   public/html/pages/quiz.html
+   public/html/pages/raspa-play.html
+   public/html/pages/raspa.html
+   public/html/pages/registro.html
+   public/html/pages/slot-play.html
+   public/html/pages/slot.html
+   public/html/pages/survey.html
+   public/html/pages/ticket.html
+   public/html/pages/trivia-play.html
+   public/html/pages/trivia.html
+   public/html/pages/wheel.html
+   public/js/app.js
+   public/js/i18n.js
+   public/js/modules/app-theme.js
+   public/js/modules/check-qr.js
+   public/js/modules/core/DelegatedEvents.js
+   public/js/modules/csv-safe.js
+   public/js/modules/safe-html.js
+   public/js/modules/services/EventService.js
+   public/js/modules/services/GuestService.js
+   public/js/pages/kiosk.js
+   public/js/pages/portal.js
+   public/js/pages/registro.js
+   public/js/pages/ticket.js
+   public/js/src/frontend/utils.js
+   public/vendor/exceljs/4.4.0/LICENSE
+   public/vendor/exceljs/4.4.0/exceljs.min.js
+   public/vendor/fonts/inter/LICENSE
+   public/vendor/fonts/inter/inter-variable-latin-ext.woff2
+   public/vendor/fonts/inter/inter-variable-latin.woff2
+   public/vendor/fonts/manrope/LICENSE
+   public/vendor/fonts/manrope/manrope-800-latin-ext.woff2
+   public/vendor/fonts/manrope/manrope-800-latin.woff2
+   public/vendor/fonts/material-symbols/LICENSE
+   public/vendor/fonts/material-symbols/material-symbols-outlined-app.woff2
+   public/vendor/fonts/material-symbols/material-symbols-outlined-pages.woff2
+   public/vendor/fonts/plus-jakarta-sans/LICENSE
+   public/vendor/fonts/plus-jakarta-sans/plus-jakarta-sans-variable-latin-ext.woff2
+   public/vendor/fonts/plus-jakarta-sans/plus-jakarta-sans-variable-latin.woff2
+   public/vendor/html2canvas/1.4.1/LICENSE
+   public/vendor/html2canvas/1.4.1/html2canvas.min.js
+   public/vendor/html5-qrcode/2.3.8/LICENSE
+   public/vendor/html5-qrcode/2.3.8/html5-qrcode.min.js
+   public/vendor/leaflet/1.9.4/LICENSE
+   public/vendor/leaflet/1.9.4/images/layers-2x.png
+   public/vendor/leaflet/1.9.4/images/layers.png
+   public/vendor/leaflet/1.9.4/images/marker-icon-2x.png
+   public/vendor/leaflet/1.9.4/images/marker-icon.png
+   public/vendor/leaflet/1.9.4/images/marker-shadow.png
+   public/vendor/leaflet/1.9.4/leaflet.css
+   public/vendor/leaflet/1.9.4/leaflet.js
+   public/vendor/qrcode-generator/1.4.4/qrcode.js
+   public/vendor/qrcodejs/1.0.0/LICENSE
+   public/vendor/qrcodejs/1.0.0/qrcode.min.js
+   public/vendor/quill/2.0.2/LICENSE
+   public/vendor/quill/2.0.2/quill.js
+   public/vendor/quill/2.0.2/quill.snow.css
+   server.js
+   src/middleware/csrf.js
+   src/middleware/rate-limiter.js
+   src/routes/album.routes.js
+   src/routes/apikeys.routes.js
+   src/routes/auth.routes.js
+   src/routes/brand.routes.js
+   src/routes/budget.routes.js
+   src/routes/compliance.routes.js
+   src/routes/deploy.routes.js
+   src/routes/events.routes.js
+   src/routes/fortunas.routes.js
+   src/routes/guests.routes.js
+   src/routes/import.routes.js
+   src/routes/index.js
+   src/routes/networking.routes.js
+   src/routes/public.routes.js
+   src/routes/quizzes.routes.js
+   src/routes/raffles.routes.js
+   src/routes/raspas.routes.js
+   src/routes/slots.routes.js
+   src/routes/stats.routes.js
+   src/routes/surveys.routes.js
+   src/routes/trivias.routes.js
+   src/utils/backup.js
+   src/utils/cache.js
+   src/utils/csv-safe.js
+   src/utils/database-manager.js
+   src/utils/logger.js
+   src/utils/migrate.js
+   src/utils/redis-cache.js
+   src/utils/schema.js
+   public/vendor/README.md
+   public/vendor/qrcode-generator/1.4.4/LICENSE.md
+▸ 7 archivo(s) retirado(s) del repositorio (se respaldan y se quitan del servidor):
+   .cqa/library/.design-upstream.json
+   .gemini/antigravity/brain/296453b0-56cc-45da-8afd-a08fac3cb772/scratch/check_schema.js
+   migrations/002_f4_features.js
+   public/html/pages/toolbar_v16.html
+   scripts/create_indexes.js
+   scripts/migrations_catchup.js
+   scripts/run_migrations.js
+▸ 0) compuerta local: sintaxis de cada archivo y carga de todos los routers (no se toca el servidor si algo falla)
+   GATE_OK routers=55
+▸ 1) respaldo del código actual en el servidor
+8
+▸ 2) respaldo de las bases de datos
+respaldo pre-despliegue v12.44.859 → /usr/src/app/data/system/backups/predeploy-v12.44.859-20261230-000354 (maestra + 1 BDs de evento)
+▸ 3) copia de los archivos
+   .d..t...... public/html/pages/
+   - retirado del servidor: .cqa/library/.design-upstream.json
+   - retirado del servidor: .gemini/antigravity/brain/296453b0-56cc-45da-8afd-a08fac3cb772/scratch/check_schema.js
+   - retirado del servidor: migrations/002_f4_features.js
+   - retirado del servidor: public/html/pages/toolbar_v16.html
+   - retirado del servidor: scripts/create_indexes.js
+   - retirado del servidor: scripts/migrations_catchup.js
+   - retirado del servidor: scripts/run_migrations.js
+▸ 4) huella md5 (local vs servidor)
+   archivos con huella distinta: 0
+▸ 5) reinicio del contenedor
+   contenedor sano a los ~54 s
+   estado=running salud=healthy usuario=10001:10001
+   errores de arranque en la bitácora:
+      líneas con error: 0
+▸ versión servida en chek.smarteventos.co: 12.44.859 (esperada 12.44.859)
+✓ despliegue v12.44.859 completo. Respaldo: ~/check-backups/v12.44.859-20261230-000354 en el servidor.

@@ -1,0 +1,11 @@
+versión servida: {"version":"12.44.859"}
+api-f0         rc=0 · 34 bien · 0 mal · 43 s
+api-f1         rc=0 · 33 bien · 0 mal · 49 s
+api-f4         rc=1 · 34 bien · 1 mal · 105 s
+browser-f4     rc=0 · 29 bien · 0 mal · 88 s
+browser-f0     rc=0 · 20 bien · 0 mal · 66 s
+browser-f1     rc=0 · 26 bien · 0 mal · 55 s
+browser-f2     rc=0 · 18 bien · 0 mal · 60 s
+browser-f3     rc=0 · 27 bien · 0 mal · 39 s
+api-f2         rc=0 · 38 bien · 0 mal · 98 s
+FIN-TODO

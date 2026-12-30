@@ -1,0 +1,10 @@
+  cuestionario creado: 24cc1f09-cd5b-4dd5-9bb4-b9143efbc98d (publicación HTTP 200)
+  partida abierta, pin 9254501
+  3 jugadores dentro de la sala
+  35 s en la sala → consultas de estado: Ana +4 (canal conectado: 2), Beto +4 (canal: 2), Cain-sin-canal +29 (canal bloqueado)
+  pregunta 1 visible en: Ana 72 ms, Beto 80 ms, Cain-sin-canal 1392 ms
+  revelado visible en: Ana 79 ms, Beto 90 ms, Cain-sin-canal 895 ms
+  partida completa: los 3 jugadores ven el podio
+  consultas de estado por jugador en toda la partida: Ana 11, Beto 11, Cain-sin-canal 36
+  respuestas 429 vistas por jugador: Ana 0, Beto 0, Cain 0
+  errores de página: ninguno

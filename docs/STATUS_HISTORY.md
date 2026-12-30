@@ -6,6 +6,94 @@ Historial detallado y fechado de sesiones. La entrada más reciente va arriba.
 
 ---
 
+## 2026-12-30 — Auditoría integral, Fase 4: esquema, bitácora, frontal y residuos (v12.44.859 → v12.44.861)
+
+Salió en **tres versiones**, cada una por lo que apareció al validar la anterior **en vivo en producción**. La
+primera (commit `a75bc2a`, etiqueta `v12.44.859`) con lo previsto en el plan, construido por seis agentes por dominio
+(paquetes con archivos dueños, estado en `docs/auditoria-2026-12-28/fase4/`) e integrado por el principal. La segunda
+(`8b7d342`, `v12.44.860`) con **A34 y A35**; la tercera (`157177e`, `v12.44.861`) con **A36**. Evidencia en
+`docs/auditoria-2026-12-28/evidencia-fase4/`.
+
+### 1. Qué se cerró
+
+| Hallazgo | Arreglo | Prueba |
+|---|---|---|
+| M16/A15/A16 esquema | `initSchema` crea lo que falta en una base antigua; la general no acumula huérfanos de eventos con base propia; seeds en un sitio | `hardening-esquema` 15/15 |
+| Bitácora y arranque | Lo rutinario a `debug`; sin avisos falsos de `has_own_db`; cierre con tope de tiempo en los clientes de pruebas | `hardening-bitacora` 12/12 |
+| M7/M8 exports del navegador | Celdas-fórmula neutralizadas en CSV y Excel (generador de Excel en `/vendor`); nombres pintados como texto | `hardening-csv` 16/16, `hardening-m7` 65/65, `safe-html` 19/19 |
+| Frontal sin pantalla | Funciones del panel (`showQR`, `showTicket`, `downloadTicket`, `shareTicketWhatsApp`); un clic = una ejecución; fuentes de Google retiradas; iconos del mapa en el repo; enlace del kiosco con su clave | `hardening-frontal` 27/27, `delegated-events` 9/9, `hardening-fuentes` 8/8, `hardening-rutas` 8/8 |
+| Kiosco, networking, portal, marca | El kiosco lee el billete digital y el portal; networking por código; perfil del portal; registro con la marca del evento | `hardening-kiosco-codigos` 23/23, `networking-qr` 9/9, `hardening-networking-bd` 6/6, `hardening-branding` 17/17 |
+| Álbum y residuos | Fotos optimizadas (≤1920 px, sin metadatos) **después** del permiso; SQLite no deja `-wal`/`-shm` al abrir en solo lectura | `hardening-imagenes` 8/8, `hardening-residuos-sqlite` 4/4 |
+| Suite autosuficiente | Valores de prueba y carpeta temporal propia; `npm test` a secas no toca `data/` | 74/74 sobre copia limpia |
+| **A29–A33** (al ejecutar) | Guardar una conexión de networking fallaba siempre (500); un evento borrado reaparecía en la lista; la foto se procesaba antes del permiso; residuos en respaldos; la suite no se bastaba sola | `hardening-networking-bd`, `-lista-eventos` 5/5, `-imagenes`, `-residuos-sqlite` |
+| **A34** la dirección del cliente era un nodo de Cloudflare | Confianza en proxys por rangos (`trust-proxy.js`); topes por dirección re-dimensionados y configurables; el jugador del cuestionario deja de sondear cada 1,2 s con el canal conectado | `hardening-trust-proxy` 26/26, visto fallar con el código viejo |
+| **A35** los avisos en tiempo real del cuestionario nunca salieron | Ruta al servidor de sockets corregida en los cuatro sitios (desde v12.44.829 decía `../../socket`) | ídem (25–26) + tramas del canal en navegador |
+| **A36** guardar Configuración borraba la fecha del evento | El frente rellena el campo con un valor válido; el servidor rechaza la fecha vacía (400); el historial anota lo que quedó | `hardening-fecha-evento` 10/10 + navegador real |
+
+### 2. Los tres hallazgos que importan, contados en corto
+
+- **A34 (alto).** El servidor confiaba en UN salto y, por delante, está Cloudflare: para la aplicación el «cliente»
+  era el nodo de Cloudflare, repartido entre unos cinco. Los topes por dirección quedaban varias veces holgados y la
+  auditoría guardaba direcciones de Cloudflare. Al corregirlo había que **volver a dimensionar los topes**: la
+  verificación de códigos de acreditación admitía 20 por cuarto de hora por dirección y un kiosco se quedaba sin
+  baliza en la persona 21; el jugador del cuestionario gastaba ~750 consultas por cuarto de hora y una sala de 14
+  agotaba el tope general.
+- **A35 (medio).** El aviso en tiempo real del cuestionario fallaba en silencio desde que existe; el sondeo de 1,2 s
+  lo disimulaba. Sólo se vio al frenar ese sondeo en un navegador real y medir cuánto tardaba la pregunta.
+- **A36 (alto).** Casi todos los eventos tienen la fecha sin hora; el campo de fecha y hora del panel la rechazaba,
+  se mostraba vacío, y guardar enviaba `date: ""`. El evento perdía su fecha **y el historial decía que no había
+  cambiado nada**. En la base de desarrollo del dueño, los 338 eventos tienen fecha sin hora.
+
+### 3. Cómo se publicó y validó
+
+- **Suite:** 72/72 · 1136 ✓ (859) → 73/73 · 1160 ✓ (860) → **74/74 · 1172 ✓** (861). Sobre copia limpia, sin `.env`
+  ni `.git`: 72/72. `npm test` a secas: `data/` intacta.
+- **Ensayo** (contenedor local con la plantilla del repo), por versión: 859 → API F0 34/34, F1 33/33, F2 38/38, F4
+  35/35, navegador F0 20/20, F1 26/26, F2 18/18, F3 27/27, F4 29/29 · 860 → ídem + cuestionario 14/14 · 861 → ídem
+  con navegador F1 **28/28** (pasos nuevos 3b/3c, con el evento de prueba en fecha sin hora).
+- **Producción** (https://chek.smarteventos.co), por versión: 859 → API F4 **34/35** (el paso 26 falló: A34) · 860 →
+  paso 26 ✓ (`401×10, 429, 429`), dirección real con cabecera fingida ✓, API F0/F1/F2 en verde, navegador F1 25/26
+  (el mal: A36) · 861 → **dirección real 8/8, API F4 35/35, F0 34/34, F1 33/33, F2 38/38, navegador F1 28/28, F0
+  20/20, F2 18/18, F3 27/27, F4 29/29, cuestionario 14/14**.
+- **Cierre:** evento y usuarios de prueba borrados (DELETE 200 → 404; archivo de su base retirado); bases reales
+  **idénticas** antes de la fase y al cerrar («Matrimonio de cami»: 978 invitados, integridad ok).
+- Herramientas nuevas: `validate-proxy.js` (dirección real), `validate-browser-quiz.js` (partida real con tres
+  jugadores), `validate-api.js` con `QA_CONTAINER` y un reintento sólo ante error de red; la compuerta de `deploy.sh`
+  trabaja sobre una carpeta temporal (antes abría `data/` del desarrollador).
+
+### 4. Errores propios de esta fase (ninguno tocó datos reales)
+
+- El guion de despliegue abortó dos veces en el primer despliegue (una variable `$SSH` nunca definida; un filtro sin
+  coincidencias con `pipefail`): producción quedó ~4 minutos con archivos nuevos en disco y el proceso anterior, sin daño.
+- Falsa alarma mía: «151 bases sin cuerpo» por comparar `id.db` con `id` (y pedir `stat` de `<id>.db.db`). Eran
+  302 borradores `-wal`/`-shm` que SQLite recogió.
+- Primera versión de `trust-proxy.js` con la lista de Cloudflare vacía y una función que no existe en Node 22 (`getRules`); corregida antes de confirmar.
+- Los dos guiones de validación de la fase necesitaron nueve correcciones; el de despliegue, tres más al paso del tiempo.
+- Al cerrar: la primera ubicación de `valorFechaHora` quedó **anidada** dentro de `initApp()` (sintaxis válida,
+  `node --check` en verde; falló en el navegador del ensayo con «is not defined»). Movida a primer nivel y prueba que lo impide.
+- Abrí la base de desarrollo en solo lectura «para mirar» y dejé sus residuos; al recogerlos vi que la **compuerta de
+  `deploy.sh` llevaba abriendo esa base** en cada despliegue. Base íntegra (integridad ok, 338 eventos, 112 usuarios,
+  ninguna anotación de cambios ese día); compuerta corregida.
+- `validate-api.js` mandaba a producción la preparación del invitado de prueba aunque corriera en el ensayo (SSH fijo):
+  inofensivo (invitado inexistente), corregido con `QA_CONTAINER`.
+- Escribí en el acta «validate-proxy 5/5» **antes** de correr ese guion en producción; corregido a 8/8 al tener la salida.
+- Usé la dirección pública del equipo del dueño como «visitante de ejemplo» en una prueba que ya está en GitHub
+  (`8b7d342`); sustituida por una de documentación en `157177e` (el historial de git la conserva).
+- Depurando A36 dejé 8 pre-registros pendientes en el evento de ensayo (hizo fallar un paso de contador; limpiados por la API).
+- Gazapos: un bucle de espera con comillas mal que se quedó girando; tres guiones sueltos con errores míos de arnés; el mensaje del commit `157177e` dice «reintelo».
+
+### 5. Pendiente que deja la Fase 4
+
+- M19 (plantilla de correo al crear evento), `/legal/*` sin conectar al panel, billete digital con identificadores sin secreto: decisiones del dueño.
+- `guest.sessions` se sigue leyendo de la base general (vacío en eventos con base propia) → Fase 6 o siguiente barrido.
+- B5: ≈170 avisos de estilo (limpieza continua). La cámara fingida del ensayo es intermitente (pasa al repetir).
+- El script que Cloudflare inyecta en producción (decisión del dueño sobre su Cloudflare).
+- **NO VERIFICADO con servicios reales:** Stripe, Google y 2FA; lectura del kiosco con cámara física.
+- Al dueño, sin respuesta hasta ahora: `e2e-prod@test.local` como ADMIN pendiente en producción; los dos eventos reales sin clave de kiosco.
+- La configuración de fail2ban del proxy del servidor (archivos `custom/` de nginx-proxy-manager) no es de esta auditoría y no se tocó.
+
+---
+
 ## 2026-12-29 — Auditoría integral, Fase 3: dependencias, imagen y librerías auto-alojadas (v12.44.858)
 
 Salió en **dos partes dentro de la misma versión**. La primera (commit `a0a2571`, etiqueta `v12.44.858`) con tres

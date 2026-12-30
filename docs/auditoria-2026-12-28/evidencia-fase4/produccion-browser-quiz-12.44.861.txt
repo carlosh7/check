@@ -1,0 +1,15 @@
+✅ 1. presentador abre la partida (pin 9709153) y entran 3 jugadores: 2 con canal de tiempo real, 1 con el canal bloqueado
+✅ 2. los dos primeros tienen canal de tiempo real abierto; el tercero no (2, 2, 0)
+✅ 3. con canal: pocas consultas de estado en 20 s de sala (Ana +1, Beto +3; antes ~17)
+✅ 4. sin canal: sigue sondeando cada 1,2 s (+16 en 20 s)
+✅ 5. con canal: la pregunta aparece en menos de 1 s (Ana 835 ms, Beto 846 ms, Cain 858 ms)
+✅ 6. sin canal: la pregunta llega por el sondeo en ≤ 2,5 s (858 ms)
+✅ 7. los 3 jugadores ven el revelado (Ana 854 ms, Beto 859 ms, Cain 864 ms)
+✅ 8. el marcador lleva a la segunda pregunta
+✅ 9. partida completa: los 3 jugadores ven el podio
+✅ 10. en toda la partida, con canal se hace menos de la mitad de consultas de estado (Ana 11, Beto 10, sin canal 24)
+✅ 11. ningún jugador recibió un 429 (topes)
+✅ 12. sin errores de página
+✅ 13. el cuestionario de prueba se borró (HTTP 200)
+
+✅ quiz prod: 13/13

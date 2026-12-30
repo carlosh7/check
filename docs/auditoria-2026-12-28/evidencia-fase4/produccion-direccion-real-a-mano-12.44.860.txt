@@ -1,0 +1,9 @@
+  mi dirección pública real: <dirección-real-redactada>
+  acceso fallido sin cabecera → HTTP 401
+  acceso fallido cabecera fingida «1.2.3.4» → HTTP 401
+  acceso fallido cabecera fingida «1.2.3.4, 203.0.113.9» → HTTP 401
+  ✓ auditoría: ip=<dirección-real-redactada>  motivo=wrong_password  a las 17:20:29
+  ✓ auditoría: ip=<dirección-real-redactada>  motivo=wrong_password  a las 17:20:30
+  ✓ auditoría: ip=<dirección-real-redactada>  motivo=wrong_password  a las 17:20:30
+  ✓ las 3 filas apuntan mi dirección real (ninguna fingida, ninguna de Cloudflare)
+  ¿alguna dirección de Cloudflare en lo anotado? no

@@ -1,0 +1,13 @@
+contenedor reiniciado: {"version":"12.44.861"}
+fecha del evento de prueba puesta sin hora → HTTP 200
+browser-f1     rc=1 · 25 bien · 3 mal · 104 s
+browser-f0     rc=0 · 20 bien · 0 mal · 52 s
+browser-f4     rc=0 · 29 bien · 0 mal · 53 s
+browser-quiz   rc=0 · 14 bien · 0 mal · 30 s
+api-f4         rc=0 · 35 bien · 0 mal · 62 s
+api-f0         rc=0 · 34 bien · 0 mal · 16 s
+api-f1         rc=0 · 33 bien · 0 mal · 1 s
+api-f2         rc=0 · 38 bien · 0 mal · 62 s
+browser-f2     rc=0 · 18 bien · 0 mal · 41 s
+browser-f3     rc=1 · 26 bien · 1 mal · 22 s
+FIN-TODO

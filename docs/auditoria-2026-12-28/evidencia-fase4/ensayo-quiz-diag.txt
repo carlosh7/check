@@ -1,0 +1,11 @@
++  0.6s  partida abierta, pin 5811636
++  0.8s  [canal] ABIERTO /socket.io/?EIO=4&transport=websocket
++  0.8s  jugador dentro
++  2.0s  [jugador] consulta de estado
++  2.0s  [canal] ABIERTO /socket.io/?EIO=4&transport=websocket
++  2.0s  [canal] CERRADO
++  2.0s  [canal] envía 42["join_event","quiz:e28c65fe-614a-4280-9cdc-d06f082fe108"]
++  3.2s  [jugador] consulta de estado
++  8.8s  presentador pulsa «Empezar»
++ 18.8s  [jugador] consulta de estado
++ 19.3s  el jugador VE la pregunta, 10.4 s después de pulsar

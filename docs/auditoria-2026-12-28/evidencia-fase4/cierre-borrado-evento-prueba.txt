@@ -1,0 +1,3 @@
+DELETE /api/events/<QA F4 produccion> → HTTP 200 {"success":true}
+después, pedirlo → HTTP 404 (esperado 404)
+eventos que quedan: «TEST-PROMOS-834» | «Matrimonio de cami»

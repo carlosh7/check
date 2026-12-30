@@ -1,0 +1,5 @@
+  evento creado con date="2027-05-01"  (id 59c70bf4)
+  campo «fecha» del formulario: «2027-05-01T00:00»   (nombre del formulario: «QA fecha sin hora (borrar)»)
+  ✓ el formulario muestra la fecha
+  al guardar se envía date="2027-05-01T00:00" end_date=""  (HTTP 200)
+  ✓ fecha del evento después de guardar: "2027-05-01T00:00"

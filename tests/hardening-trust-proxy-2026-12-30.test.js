@@ -29,7 +29,7 @@ beforeEach(() => {
 describe('A34: la dirección del cliente es la del visitante, no la de Cloudflare', () => {
     test('1. conexión directa (desarrollo): la dirección de la conexión', () => {
         expect(clienteSegun(modulo.trustProxy, '127.0.0.1')).toBe('127.0.0.1');
-        expect(clienteSegun(modulo.trustProxy, '186.29.180.23')).toBe('186.29.180.23'); // una conexión que no es de confianza, tal cual
+        expect(clienteSegun(modulo.trustProxy, '198.51.100.23')).toBe('198.51.100.23'); // una conexión que no es de confianza, tal cual
     });
 
     test('2. ensayo en Docker sin cabecera: la puerta de enlace del contenedor (como hasta ahora)', () => {
@@ -38,11 +38,11 @@ describe('A34: la dirección del cliente es la del visitante, no la de Cloudflar
 
     test('3. PRODUCCIÓN: nginx del servidor → nodo de Cloudflare → visitante. Sale el visitante', () => {
         // antes del arreglo: 172.69.132.229 (el nodo de Cloudflare)
-        expect(clienteSegun(modulo.trustProxy, '::ffff:172.21.0.1', '186.29.180.23, 172.69.132.229')).toBe('186.29.180.23');
+        expect(clienteSegun(modulo.trustProxy, '::ffff:172.21.0.1', '198.51.100.23, 172.69.132.229')).toBe('198.51.100.23');
     });
 
     test('4. producción con la cabecera falsificada por el visitante: lo fingado queda a la izquierda y no se consulta', () => {
-        expect(clienteSegun(modulo.trustProxy, '172.21.0.1', '1.2.3.4, 186.29.180.23, 172.69.132.229')).toBe('186.29.180.23');
+        expect(clienteSegun(modulo.trustProxy, '172.21.0.1', '1.2.3.4, 198.51.100.23, 172.69.132.229')).toBe('198.51.100.23');
     });
 
     test('5. quien entra directo al nginx (sin pasar por Cloudflare) falsificando la cabecera: sale SU dirección real', () => {
@@ -55,7 +55,7 @@ describe('A34: la dirección del cliente es la del visitante, no la de Cloudflar
 
     test('7. una dirección «de Cloudflare» puesta en la cabecera por quien no viene de Cloudflare no engaña', () => {
         // el último tramo es la conexión real del atacante; no es de Cloudflare → ahí se para
-        expect(clienteSegun(modulo.trustProxy, '172.21.0.1', '186.29.180.23, 172.69.132.229, 203.0.113.9')).toBe('203.0.113.9');
+        expect(clienteSegun(modulo.trustProxy, '172.21.0.1', '198.51.100.23, 172.69.132.229, 203.0.113.9')).toBe('203.0.113.9');
     });
 
     test('8. visitante con IPv6 tras Cloudflare', () => {
@@ -67,8 +67,8 @@ describe('A34: la dirección del cliente es la del visitante, no la de Cloudflar
         jest.resetModules();
         const m = require(MOD);
         expect(m.rangosDeDistribucion()).toEqual(['203.0.113.0/24']);
-        expect(clienteSegun(m.trustProxy, '172.21.0.1', '186.29.180.23, 172.69.132.229')).toBe('172.69.132.229'); // ya no es de confianza
-        expect(clienteSegun(m.trustProxy, '172.21.0.1', '186.29.180.23, 203.0.113.5')).toBe('186.29.180.23'); // la nueva sí
+        expect(clienteSegun(m.trustProxy, '172.21.0.1', '198.51.100.23, 172.69.132.229')).toBe('172.69.132.229'); // ya no es de confianza
+        expect(clienteSegun(m.trustProxy, '172.21.0.1', '198.51.100.23, 203.0.113.5')).toBe('198.51.100.23'); // la nueva sí
     });
 
     test('10. la lista incluida es la publicada por Cloudflare (15 IPv4 y 7 IPv6) y las redes propias son privadas', () => {

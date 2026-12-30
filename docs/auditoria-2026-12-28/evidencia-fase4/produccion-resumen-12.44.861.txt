@@ -1,0 +1,15 @@
+versión servida: {"version":"12.44.861"}
+tokens: admin 320 caracteres, productor 324 caracteres
+fecha del evento de prueba restaurada (2027-02-14, sin hora) → HTTP 200
+proxy          rc=0 · 9 bien · 0 mal · 5 s
+browser-f1     rc=0 · 28 bien · 0 mal · 57 s
+api-f4         rc=0 · 35 bien · 0 mal · 97 s
+browser-f0     rc=0 · 20 bien · 0 mal · 60 s
+browser-f4     rc=0 · 29 bien · 0 mal · 76 s
+browser-quiz   rc=0 · 14 bien · 0 mal · 37 s
+api-f0         rc=0 · 34 bien · 0 mal · 36 s
+api-f1         rc=0 · 33 bien · 0 mal · 26 s
+api-f2         rc=0 · 38 bien · 0 mal · 90 s
+browser-f2     rc=0 · 18 bien · 0 mal · 52 s
+browser-f3     rc=0 · 27 bien · 0 mal · 34 s
+FIN-TODO

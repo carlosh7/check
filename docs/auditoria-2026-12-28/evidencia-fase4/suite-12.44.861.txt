@@ -1,0 +1,5 @@
+Suite completa: NODE_ENV=test npx jest --passWithNoTests --testPathIgnorePatterns='/tests/e2e.test.js|/tests/load.test.js' --runInBand
+Test Suites: 74 passed, 74 total
+Tests:       1 skipped, 1172 passed, 1173 total
+Time:        80.203 s, estimated 81 s
+EXIT=0

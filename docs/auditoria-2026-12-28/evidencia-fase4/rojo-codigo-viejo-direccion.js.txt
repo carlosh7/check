@@ -1,0 +1,21 @@
+// Mismos casos que la prueba, pero con la confianza VIEJA (Express traduce `trust proxy = 1` a la función «i < 1», express/lib/utils.js).
+const proxyaddr = require('/home/jim/repos/check/node_modules/proxy-addr');
+function clienteSegun(trust, conexion, xff) {
+    const req = { connection: { remoteAddress: conexion }, headers: xff === undefined ? {} : { 'x-forwarded-for': xff } };
+    return String(proxyaddr(req, trust)).replace(/^::ffff:/i, '');
+}
+const casos = [
+    ['3. producción vía Cloudflare',        '::ffff:172.21.0.1', '<dirección-real-redactada>, 172.69.132.229',            '<dirección-real-redactada>'],
+    ['4. producción + cabecera falsificada','172.21.0.1',        '1.2.3.4, <dirección-real-redactada>, 172.69.132.229',   '<dirección-real-redactada>'],
+    ['5. directo al nginx falsificando',    '172.21.0.1',        '1.2.3.4, 203.0.113.9',                     '203.0.113.9'],
+    ['6. red local falsificando',           '172.21.0.1',        '8.8.8.8, 192.168.2.50',                    '192.168.2.50'],
+    ['8. IPv6 tras Cloudflare',             '::ffff:172.21.0.1', '2800:1234:5678::1, 2606:4700::6810:84e5',  '2800:1234:5678::1'],
+];
+let mal = 0;
+for (const [nombre, conexion, xff, esperado] of casos) {
+    const viejo = clienteSegun(function (a, i) { return i < 1; }, conexion, xff);
+    const ok = viejo === esperado;
+    if (!ok) mal++;
+    console.log((ok ? '  ok   ' : '  FALLA') + ' ' + nombre + ' → con el código viejo sale «' + viejo + '» (debería «' + esperado + '»)');
+}
+console.log(mal + ' de ' + casos.length + ' casos fallan con el código viejo');

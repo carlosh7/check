@@ -1,0 +1,12 @@
+contenedor reiniciado: {"version":"12.44.860"}
+api-f0         rc=1 · 32 bien · 1 mal · 16 s
+api-f1         rc=0 · 33 bien · 0 mal · 0 s
+api-f4         rc=0 · 35 bien · 0 mal · 62 s
+browser-f4     rc=1 · 3 bien · 1 mal · 4 s
+browser-quiz   rc=0 · 14 bien · 0 mal · 30 s
+browser-f0     rc=0 · 20 bien · 0 mal · 51 s
+browser-f1     rc=0 · 26 bien · 0 mal · 43 s
+browser-f2     rc=0 · 18 bien · 0 mal · 41 s
+browser-f3     rc=0 · 27 bien · 0 mal · 19 s
+api-f2         rc=0 · 38 bien · 0 mal · 63 s
+FIN-TODO

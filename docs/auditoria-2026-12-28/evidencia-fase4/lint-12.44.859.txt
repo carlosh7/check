@@ -1,0 +1,5 @@
+  131:33  warning  Unexpected `await` inside a loop  no-await-in-loop
+
+✖ 170 problems (0 errors, 170 warnings)
+  0 errors and 2 warnings potentially fixable with the `--fix` option.
+

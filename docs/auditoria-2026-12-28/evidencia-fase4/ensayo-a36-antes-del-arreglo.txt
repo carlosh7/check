@@ -1,0 +1,6 @@
+A36 en el ensayo, ANTES del arreglo (navegador real; salida del guion tal como se vio):
+  evento creado con date="2027-05-01"  (id 474f9899)
+  campo «fecha» del formulario: «»   (nombre del formulario: «QA fecha sin hora (borrar)»)
+  ✗ el formulario NO muestra la fecha del evento
+  al guardar se envía date="" end_date=""  (HTTP 200)
+  ✗ ¡LA FECHA SE PERDIÓ AL GUARDAR! fecha del evento después de guardar: ""

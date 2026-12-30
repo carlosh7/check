@@ -1,0 +1,10 @@
+✅ 0. mi dirección pública real (para comparar): <dirección-real-redactada>
+✅ 1. acceso fallido sin cabecera → 401 — HTTP 401
+✅ 1. acceso fallido cabecera fingida «1.2.3.4» → 401 — HTTP 401
+✅ 1. acceso fallido cabecera fingida «1.2.3.4, 203.0.113.9» → 401 — HTTP 401
+✅ 2. la bitácora anotó los 3 intentos — 3 filas
+✅ 3. dirección anotada: <dirección-real-redactada> — a las 18:34:01
+✅ 3. dirección anotada: <dirección-real-redactada> — a las 18:34:02
+✅ 3. dirección anotada: <dirección-real-redactada> — a las 18:34:03
+
+✅ proxy: 8/8

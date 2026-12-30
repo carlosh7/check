@@ -1,0 +1,15 @@
+columnas: id, user_id, action, details, ip_address, user_agent, created_at
+  2026-12-30T16:25:13.710Z  ip=172.21.0.1  motivo=wrong_password
+  2026-12-30T16:25:13.779Z  ip=<dirección-real-redactada>  motivo=wrong_password
+  2026-12-30T16:25:13.844Z  ip=<dirección-real-redactada>  motivo=wrong_password
+  2026-12-30T16:25:13.906Z  ip=203.0.113.9  motivo=wrong_password
+  2026-12-30T16:25:13.968Z  ip=192.168.2.50  motivo=wrong_password
+  2026-12-30T16:25:14.030Z  ip=203.0.113.9  motivo=wrong_password
+  códigos: 401 401 401 401 401 401 401 401 429 429 429 429
+  ✗ NO se topó como se esperaba (primer 429 en la posición 9)
+  códigos: 429 429 429 429 429 429 429 429 429 429 429 429
+  ✗ NO se topó como se esperaba (primer 429 en la posición 1)
+  códigos: 401 401 401 401 401 401 401 401 401 401 429 429
+  ✓ 10 intentos admitidos y 429 en el 11.º y el 12.º (mismo visitante, nodos de Cloudflare rotando)
+  consultas de estado en 30 s con el canal conectado: 25   (página VIEJA)
+  consultas de estado en 30 s con el canal conectado: 2   (página NUEVA)

@@ -1,0 +1,77 @@
+▸ 28 archivos a desplegar (v12.44.860 → v12.44.861):
+   index.html
+   package.json
+   public/html/app-shell.html
+   public/html/pages/calendar.html
+   public/html/pages/fortuna-play.html
+   public/html/pages/fortuna.html
+   public/html/pages/kiosk.html
+   public/html/pages/landing.html
+   public/html/pages/legal-cookies.html
+   public/html/pages/legal-privacidad.html
+   public/html/pages/legal-terminos.html
+   public/html/pages/portal.html
+   public/html/pages/quiz.html
+   public/html/pages/raspa-play.html
+   public/html/pages/raspa.html
+   public/html/pages/registro.html
+   public/html/pages/slot-play.html
+   public/html/pages/slot.html
+   public/html/pages/survey.html
+   public/html/pages/ticket.html
+   public/html/pages/trivia-play.html
+   public/html/pages/trivia.html
+   public/html/pages/wheel.html
+   public/js/app.js
+   public/js/i18n.js
+   public/js/modules/app-theme.js
+   public/js/src/frontend/utils.js
+   src/routes/events.routes.js
+▸ 0) compuerta local: sintaxis de cada archivo y carga de todos los routers (no se toca el servidor si algo falla)
+   GATE_OK routers=55
+▸ 1) respaldo del código actual en el servidor
+4
+▸ 2) respaldo de las bases de datos
+respaldo pre-despliegue v12.44.861 → /usr/src/app/data/system/backups/predeploy-v12.44.861-20261230-133148 (maestra + 2 BDs de evento)
+▸ 3) copia de los archivos
+   <f..t...... index.html
+   <f..t...... package.json
+   <f..t...... public/html/app-shell.html
+   <f..t...... public/html/pages/calendar.html
+   <f..t...... public/html/pages/fortuna-play.html
+   <f..t...... public/html/pages/fortuna.html
+   <f..t...... public/html/pages/kiosk.html
+   <f..t...... public/html/pages/landing.html
+   <f..t...... public/html/pages/legal-cookies.html
+   <f..t...... public/html/pages/legal-privacidad.html
+   <f..t...... public/html/pages/legal-terminos.html
+   <f..t...... public/html/pages/portal.html
+   <f..t...... public/html/pages/quiz.html
+   <f..t...... public/html/pages/raspa-play.html
+   <f..t...... public/html/pages/raspa.html
+   <f..t...... public/html/pages/registro.html
+   <f..t...... public/html/pages/slot-play.html
+   <f..t...... public/html/pages/slot.html
+   <f..t...... public/html/pages/survey.html
+   <f..t...... public/html/pages/ticket.html
+   <f..t...... public/html/pages/trivia-play.html
+   <f..t...... public/html/pages/trivia.html
+   <f..t...... public/html/pages/wheel.html
+   .d..t...... public/js/
+   <f.st...... public/js/app.js
+   <f..t...... public/js/i18n.js
+   <f..t...... public/js/modules/app-theme.js
+   <f..t...... public/js/src/frontend/utils.js
+   .d..t...... src/
+   .d..t...... src/routes/
+   <f.st...... src/routes/events.routes.js
+▸ 4) huella md5 (local vs servidor)
+   archivos con huella distinta: 0
+▸ 5) reinicio del contenedor
+   contenedor sano a los ~21 s
+   estado=running salud=healthy usuario=10001:10001
+   errores de arranque en la bitácora:
+      líneas con error: 0
+▸ versión servida en chek.smarteventos.co: 12.44.861 (esperada 12.44.861)
+✓ despliegue v12.44.861 completo. Respaldo: ~/check-backups/v12.44.861-20261230-133148 en el servidor.
+EXIT=0
