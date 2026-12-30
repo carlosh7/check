@@ -11,43 +11,43 @@ window.escapeHtml = function(str) {
 };
 
 
-import { CSSManagerInstance } from './modules/core/CSSManager.js?v=12.44.861';
-import { Config } from './modules/core/Config.js?v=12.44.861';
-import { ThemeManagerInstance } from './modules/core/Theme.js?v=12.44.861';
-import { AppStateManager } from './modules/core/State.js?v=12.44.861';
-import { Constants } from './modules/utils/Constants.js?v=12.44.861';
-import { RouterManager } from './modules/navigation/Router.js?v=12.44.861';
-import { PersistenceManager } from './modules/navigation/Persistence.js?v=12.44.861';
-import { ToastManager } from './modules/components/Toast.js?v=12.44.861';
-import { ModalManager, hideModal } from './modules/components/Modal.js?v=12.44.861';
-import { TableManager } from './modules/components/Table.js?v=12.44.861';
-import { SidebarManager } from './modules/components/Sidebar.js?v=12.44.861';
-import { FormManager } from './modules/components/Form.js?v=12.44.861';
-import { DropdownManager } from './modules/components/Dropdown.js?v=12.44.861';
-import { ViewManagerInstance } from './modules/views/ViewManager.js?v=12.44.861';
-import { MyEventsViewInstance } from './modules/views/MyEvents.js?v=12.44.861';
-import { AdminViewInstance } from './modules/views/Admin.js?v=12.44.861';
-import { EventConfigViewInstance } from './modules/views/EventConfig.js?v=12.44.861';
-import { SystemViewInstance } from './modules/views/System.js?v=12.44.861';
-import { ApiServiceInstance } from './modules/services/ApiService.js?v=12.44.861';
-import { AuthServiceInstance } from './modules/services/AuthService.js?v=12.44.861';
-import { EventServiceInstance } from './modules/services/EventService.js?v=12.44.861';
-import { GuestServiceInstance } from './modules/services/GuestService.js?v=12.44.861';
+import { CSSManagerInstance } from './modules/core/CSSManager.js?v=12.44.862';
+import { Config } from './modules/core/Config.js?v=12.44.862';
+import { ThemeManagerInstance } from './modules/core/Theme.js?v=12.44.862';
+import { AppStateManager } from './modules/core/State.js?v=12.44.862';
+import { Constants } from './modules/utils/Constants.js?v=12.44.862';
+import { RouterManager } from './modules/navigation/Router.js?v=12.44.862';
+import { PersistenceManager } from './modules/navigation/Persistence.js?v=12.44.862';
+import { ToastManager } from './modules/components/Toast.js?v=12.44.862';
+import { ModalManager, hideModal } from './modules/components/Modal.js?v=12.44.862';
+import { TableManager } from './modules/components/Table.js?v=12.44.862';
+import { SidebarManager } from './modules/components/Sidebar.js?v=12.44.862';
+import { FormManager } from './modules/components/Form.js?v=12.44.862';
+import { DropdownManager } from './modules/components/Dropdown.js?v=12.44.862';
+import { ViewManagerInstance } from './modules/views/ViewManager.js?v=12.44.862';
+import { MyEventsViewInstance } from './modules/views/MyEvents.js?v=12.44.862';
+import { AdminViewInstance } from './modules/views/Admin.js?v=12.44.862';
+import { EventConfigViewInstance } from './modules/views/EventConfig.js?v=12.44.862';
+import { SystemViewInstance } from './modules/views/System.js?v=12.44.862';
+import { ApiServiceInstance } from './modules/services/ApiService.js?v=12.44.862';
+import { AuthServiceInstance } from './modules/services/AuthService.js?v=12.44.862';
+import { EventServiceInstance } from './modules/services/EventService.js?v=12.44.862';
+import { GuestServiceInstance } from './modules/services/GuestService.js?v=12.44.862';
 
 // Módulos cableados en v12.44.804 (respaldo de v12.44.802, antes sin usar)
-import { SessionManagerInstance } from './modules/auth/SessionManager.js?v=12.44.861';
-import { EventManagerInstance } from './modules/views/EventManager.js?v=12.44.861';
-import { GuestManagerInstance } from './modules/views/GuestManager.js?v=12.44.861';
+import { SessionManagerInstance } from './modules/auth/SessionManager.js?v=12.44.862';
+import { EventManagerInstance } from './modules/views/EventManager.js?v=12.44.862';
+import { GuestManagerInstance } from './modules/views/GuestManager.js?v=12.44.862';
 
-import ImportExportModule from './modules/app-import.js?v=12.44.861';
-import PushModule from './modules/app-push.js?v=12.44.861';
-import ThemeModule from './modules/app-theme.js?v=12.44.861';
-import { AiSecurity } from './modules/features/ai-security.js?v=12.44.861';
-import './modules/core/DelegatedEvents.js?v=12.44.861';
+import ImportExportModule from './modules/app-import.js?v=12.44.862';
+import PushModule from './modules/app-push.js?v=12.44.862';
+import ThemeModule from './modules/app-theme.js?v=12.44.862';
+import { AiSecurity } from './modules/features/ai-security.js?v=12.44.862';
+import './modules/core/DelegatedEvents.js?v=12.44.862';
 
 window.LS = LS;
 window.lazyLoad = lazyLoad;
-const VERSION = '12.44.861';
+const VERSION = '12.44.862';
 
 if ('caches' in window) {
     const v = LS.get('check_app_version');
@@ -11554,7 +11554,7 @@ navigate(viewName, params = {}, push = true) {
     _gm: null,
     async _g() {
         if (!this._gm) {
-            const m = await import('./modules/app-gamification.js?v=12.44.861');
+            const m = await import('./modules/app-gamification.js?v=12.44.862');
             this._gm = m.default || window.GamificationModule || {};
             // Bind App reference for module functions that use window.App
             if (this._gm._init) this._gm._init();
@@ -12391,7 +12391,7 @@ navigate(viewName, params = {}, push = true) {
         if (!container || !container.innerHTML.trim()) return;
         const win = window.open('', '_blank', 'width=400,height=600');
         if (!win) { alert('Permite ventanas emergentes para imprimir'); return; }
-        win.document.write('<!DOCTYPE html><html><head><title>Gafete</title><link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.861"></head><body>' + container.innerHTML + '</body></html>');
+        win.document.write('<!DOCTYPE html><html><head><title>Gafete</title><link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.862"></head><body>' + container.innerHTML + '</body></html>');
         win.document.close();
         try { win.document.querySelectorAll('[data-style]').forEach(el => { el.style.cssText = el.dataset.style; }); } catch(e) {}
         win.focus();
@@ -12426,7 +12426,7 @@ navigate(viewName, params = {}, push = true) {
         const html = this.renderBadgeHtml(config.elements, config.background?.url, config.badgeWidth, config.badgeHeight, qrUrls, guestData);
         const win = window.open('', '_blank', 'width=400,height=600');
         if (!win) { alert('Permite ventanas emergentes para imprimir'); return; }
-        win.document.write('<!DOCTYPE html><html><head><title>Gafete</title><link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.861"></head><body>' + html + '</body></html>');
+        win.document.write('<!DOCTYPE html><html><head><title>Gafete</title><link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.862"></head><body>' + html + '</body></html>');
         win.document.close();
         try { win.document.querySelectorAll('[data-style]').forEach(el => { el.style.cssText = el.dataset.style; }); } catch(e) {}
         win.focus();
@@ -12540,7 +12540,7 @@ navigate(viewName, params = {}, push = true) {
             const win = window.open('', '_blank', 'width=400,height=600');
             if (!win) { alert('Permite ventanas emergentes para imprimir'); return; }
             win.document.write('<!DOCTYPE html><html><head><title>Gafetes</title>'
-                + '<link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.861">'
+                + '<link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.862">'
                 + '</head><body class="batch">' + allHtml + '</body></html>');
             win.document.close();
         try { win.document.querySelectorAll('[data-style]').forEach(el => { el.style.cssText = el.dataset.style; }); } catch(e) {}
@@ -19987,9 +19987,9 @@ navigate(viewName, params = {}, push = true) {
         // v12.44.858 (auditoría 2026-12-28, M6): antes venían de jsDelivr — si el CDN fallaba o
         // estaba bloqueado, todas las exportaciones PDF morían. Copias exactas (mismas versiones
         // 2.5.2 y 3.8.2, con licencia) en public/vendor/ (ver public/vendor/README.md).
-        await lazy.loadScript('/vendor/jspdf/2.5.2/jspdf.umd.min.js?v=12.44.861');
+        await lazy.loadScript('/vendor/jspdf/2.5.2/jspdf.umd.min.js?v=12.44.862');
         try {
-            await lazy.loadScript('/vendor/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js?v=12.44.861');
+            await lazy.loadScript('/vendor/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js?v=12.44.862');
         } catch (e) {
             console.warn('[PDF] autoTable opcional no disponible:', e && e.message);
         }
@@ -22056,7 +22056,7 @@ App.loadExcelJS = async function() {
     if (typeof window.ExcelJS !== 'undefined' && window.ExcelJS && typeof window.ExcelJS.Workbook === 'function') return;
     const lazy = window.lazyLoad;
     if (!lazy || typeof lazy.loadScript !== 'function') throw new Error('No se pudo cargar el generador de Excel');
-    await lazy.loadScript('/vendor/exceljs/4.4.0/exceljs.min.js?v=12.44.861');
+    await lazy.loadScript('/vendor/exceljs/4.4.0/exceljs.min.js?v=12.44.862');
     if (!(window.ExcelJS && typeof window.ExcelJS.Workbook === 'function')) throw new Error('El generador de Excel no quedó disponible');
 };
 

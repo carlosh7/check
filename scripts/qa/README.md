@@ -11,7 +11,7 @@ Ciclo de cada versión de Check. Todo se ejecuta en el equipo local; GitHub solo
 | 4. Publicación | `git commit`, `git tag vX.Y.Z`, `git push origin main vX.Y.Z` | — |
 | 5. Despliegue | `scripts/qa/deploy.sh <versión-anterior> <versión-nueva>` (antes: `… --dry-run` para ensayar sin tocar el servidor). Para un segundo commit dentro de la misma versión: `scripts/qa/deploy.sh <versión> HEAD` | Compuerta de sintaxis y carga de routers → respaldo del código y de las bases → copia solo lo cambiado (nunca `docker-compose.yml`) → compara huellas → reinicia y espera "sano" |
 | 5b. Si cambian dependencias o Dockerfile | `scripts/qa/deploy.sh <anterior> <nueva> --sin-reiniciar` → `scripts/qa/rebuild-image.sh <nueva> --dry-run` → `scripts/qa/rebuild-image.sh <nueva>` | Copiar y reiniciar **no basta**: las dependencias viven en un volumen que tapa el de la imagen. El segundo guion guarda la imagen actual, reconstruye con la plantilla del servidor (la app sigue corriendo), renueva el volumen y recrea el contenedor |
-| 6. Validación en vivo | los guiones de API (`validate-api.js`, `validate-api-fase1.js`, `validate-api-fase2.js`) con tokens acuñados dentro del contenedor, y los de navegador (`validate-browser.js`, `validate-browser-fase{1,2,3}.js https://chek.smarteventos.co <seed>`), con un minuto entre ellos | Contra producción, con datos de prueba. La versión esperada se toma de `package.json` |
+| 6. Validación en vivo | los guiones de API (`validate-api.js`, `validate-api-fase1.js`, `validate-api-fase2.js`) con tokens acuñados dentro del contenedor, y los de navegador (`validate-browser.js`, `validate-browser-fase{1,2,3}.js https://chek.smarteventos.co <seed>`), con un minuto entre ellos. Respaldos: `validate-respaldos.js` (sólo lecturas; con `QA_MACBOOK=1` mira también la copia externa) | Contra producción, con datos de prueba. La versión esperada se toma de `package.json` |
 | 7. Limpieza | borrar los eventos de prueba y los usuarios `qa-*@test.local`; `qa-state.js` para la foto final | Producción debe quedar como estaba |
 | — Comprobación de la compuerta | `scripts/qa/test-deploy-gate.sh` | Demuestra que el despliegue aborta con archivos rotos |
 
@@ -21,7 +21,8 @@ no hay que editarlos en cada subida.
 Ayudas que se ejecutan **dentro del contenedor** (`ssh contabo "sudo -n docker exec -i -e VAR=… check-app node -" < archivo`):
 `predeploy-snapshot.js`, `mint-token.js` (`MINT_USER`), `qa-user.js` (`MODE=create|delete QA_USER=qa-…@test.local QA_ROLE=`),
 `qa-pass.js`, `qa-guest.js` (`MODE=get|set-unsub|list-orphans` — este último recorre todas las tablas de la maestra con
-`event_id`) y `qa-state.js` (foto de solo lectura: versión, eventos, usuarios por estado, usuarios de prueba).
+`event_id`), `qa-state.js` (foto de solo lectura: versión, eventos, usuarios por estado, usuarios de prueba) y
+`qa-backup.js` (`RESTORE=1` para probar además una restauración real; lo llama `validate-respaldos.js`).
 
 El `<seed>` es un JSON local (`scripts/qa/.seed.json`, fuera del repositorio) con `{ adminEmail, adminPass, eventId, kioskToken }`
 de un usuario y un evento **de prueba**. `local-up.sh` lo genera para local; para producción se escribe a mano con
@@ -308,3 +309,60 @@ Reglas que dejó:
 - **No abras la base de desarrollo ni «sólo para mirar» en modo de solo lectura:** deja `-wal`/`-shm` (A32). Si hay que
   leerla, hazlo con una conexión normal y ciérrala (integra lo pendiente y retira los residuos), y comprueba después
   que sólo queda `database.db`.
+
+## Fase 5 (v12.44.862): respaldos con tope, verificación periódica y copia fuera del servidor
+
+Hallazgo **A10**, corregido a medias por el propio trabajo: el diagnóstico decía «sin copia externa», pero el
+respaldo diario del laboratorio (`VPS1_Backups`, a la 01:00) **ya incluye a Check** (`check-data.tar.gz` con
+`data`, `.env` y compose). Lo que faltaba de verdad: la carpeta de respaldos de la app crecía sin tope, las
+instantáneas `predeploy-v*` de cada despliegue no las borraba nadie, nadie comprobaba que los respaldos restauraran
+y la copia fuera era una vez al día. Salen tres capas: la app (cada 6 h, cifrada, con tope), el MacBook del
+laboratorio (trae los archivos cifrados cada 3 h) y el paquete diario del servidor (sin tocar).
+
+Qué se añadió: en `src/utils/backup.js`, retención por juego (antigüedad, cantidad y tamaño; `predeploy-v*` por
+cantidad y antigüedad), manifiesto `check_manifest_<ts>.sha256` por juego, `verifyLatestSet()` cada 24 h con su
+resultado en `check_verify_status.json` (y en `/api/health/full` → `encryption.backup_verification`), y
+`scripts/backup/restore-backup.js` para descifrar un archivo. En el MacBook: `scripts/backup/check-backup-pull.sh`
+arrastra por `rsync` desde un usuario del servidor que **sólo** puede leer esa carpeta (`setup-export-user.sh`:
+`restrict,from=«dirección del MacBook»,command="rrsync -ro «carpeta»"`), comprueba huellas, aplica su propia
+retención y avisa por Telegram. Instalación: `install-pull.sh`. Guía de usuario: `docs/user/07-administracion/14-respaldos.md`.
+
+Cómo se valida (todo son lecturas; sólo se escriben copias temporales que se borran al momento):
+
+```
+BASE=https://chek.smarteventos.co ADMIN_TOKEN=… node scripts/qa/validate-respaldos.js          # 12 pasos
+QA_CONTAINER=check-app BASE=http://127.0.0.1:3998 ADMIN_TOKEN=… node scripts/qa/validate-respaldos.js   # ensayo local
+QA_MACBOOK=1 BASE=… ADMIN_TOKEN=… node scripts/qa/validate-respaldos.js                        # + la copia externa (6 pasos más)
+```
+
+En el ensayo local, con `BACKUP_VERIFY_FIRST_MINUTES=1` en el `.env` del ensayo, la primera verificación llega al
+minuto (en producción, a los 15). `scripts/qa/qa-backup.js` se puede correr a mano dentro del contenedor con
+`RESTORE=1` para ver una restauración real de los respaldos más nuevos.
+
+Reglas que dejó:
+
+- **Antes de declarar «no hay X», mira fuera de la app.** El hallazgo A10 nació de leer sólo `src/utils/backup.js`;
+  el servidor tenía montado desde septiembre un respaldo diario que incluía a Check. Lista primero lo que ya existe
+  en las máquinas (`systemctl list-timers`, carpetas de respaldo) y diseña para **complementarlo**, no para
+  duplicarlo.
+- **Un archivo que debe leer otro usuario no puede nacer con permiso 600.** El encargo pedía manifiesto y estado
+  «sólo para el dueño»; el usuario de sólo lectura del servidor no los habría podido leer y la copia externa habría
+  fallado en su primera pasada. Permisos = quién tiene que leerlo, no «privado por defecto».
+- **Dos políticas de limpieza a la vez se anulan entre sí.** La limpieza vieja (7 días fijos por fecha de archivo)
+  siguió corriendo junto a la nueva: `BACKUP_KEEP_DAYS=14` no hacía nada. Retirada la llamada vieja (BLOQUE RETIRADO;
+  la función sigue exportada). Cuando añadas una política que sustituye a otra, comprueba que la vieja ya no corre.
+- **Un proceso aparte no carga `database.js` ni `src/utils/backup.js` contra el servidor vivo**: abre la base
+  maestra una segunda vez. Por eso `qa-backup.js` y `restore-backup.js` sólo leen archivos y usan `encryption.js`.
+- **La prueba «testigo» (reactivar lo viejo para ver el rojo) se restaura desde una copia**, no deshaciendo el
+  cambio con otra orden: `cp` del archivo antes, `cp` de vuelta después. Y ojo con lo que afirmas: la limpieza vieja
+  borraba los archivos de datos y dejaba huérfano el manifiesto, así que mirar «¿sigue el nombre del juego?» pasaba.
+- **`.gitignore` tiene `*-backup.*`**: se tragaba `scripts/backup/restore-backup.js`. Excepción `!scripts/backup/**`.
+  Antes de confirmar, `git check-ignore -v <carpeta>/*`.
+- **El archivo de Telegram del laboratorio puede traer `export` y comillas** (`export TG_TOKEN="…"`): sin
+  quitarlos, la dirección del bot no existe y el aviso se pierde en silencio. Se prueba con un `curl` fingido en
+  `PATH` que apunta con qué lo llamaron.
+- **Leer todas las huellas de toda la copia cada 3 horas es leer hasta 10 GiB ocho veces al día.** `rsync` ya
+  comprueba lo que transfiere: completa una vez al día, y entre medias sólo los 8 juegos más nuevos.
+- **El temporizador del MacBook es de usuario**: necesita que la sesión del usuario sobreviva al cierre de sesión
+  (`loginctl show-user <usuario> -p Linger` → `yes`; en casasmart ya lo estaba, porque el temporizador del
+  laboratorio es también de usuario).

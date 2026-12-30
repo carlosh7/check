@@ -170,10 +170,17 @@ async function computeHealthChecks() {
             lastBackup = backups[0] ? { file: backups[0].file, encrypted: backups[0].encrypted, total: backups.length } : { total: 0 };
         } catch (_) {}
         const backupEncrypted = lastBackup ? (lastBackup.total === 0 || lastBackup.encrypted === true) : null;
+        // v12.44.862 (auditoría 2026-12-28, A10/Fase 5): se expone el resultado de la última
+        // verificación periódica de restauración; si falló, este bloque queda en 'warning'
+        // SIN tocar allHealthy (un fallo de verificación no degrada la salud global).
+        let verificacionBackup = null;
+        try { verificacionBackup = require('../utils/backup').readVerifyStatus(); } catch (_) {}
+        const verificacionFallida = !!(verificacionBackup && verificacionBackup.ok === false);
         checks.encryption = {
-            status: encStatus.enabled && backupEncrypted !== false ? 'ok' : 'warning',
+            status: encStatus.enabled && backupEncrypted !== false && !verificacionFallida ? 'ok' : 'warning',
             data_at_rest: encStatus.enabled ? 'encrypted' : 'PLAINTEXT (falta ENCRYPTION_KEY)',
             backup_encrypted: backupEncrypted,
+            backup_verification: verificacionBackup,
             last_backup: lastBackup
         };
         if (!encStatus.enabled || backupEncrypted === false) allHealthy = false;
@@ -317,10 +324,17 @@ async function healthFullLegacyHandler(req, res) {
             lastBackup = backups[0] ? { file: backups[0].file, encrypted: backups[0].encrypted, total: backups.length } : { total: 0 };
         } catch (_) {}
         const backupEncrypted = lastBackup ? (lastBackup.total === 0 || lastBackup.encrypted === true) : null;
+        // v12.44.862 (auditoría 2026-12-28, A10/Fase 5): se expone el resultado de la última
+        // verificación periódica de restauración; si falló, este bloque queda en 'warning'
+        // SIN tocar allHealthy (un fallo de verificación no degrada la salud global).
+        let verificacionBackup = null;
+        try { verificacionBackup = require('../utils/backup').readVerifyStatus(); } catch (_) {}
+        const verificacionFallida = !!(verificacionBackup && verificacionBackup.ok === false);
         checks.encryption = {
-            status: encStatus.enabled && backupEncrypted !== false ? 'ok' : 'warning',
+            status: encStatus.enabled && backupEncrypted !== false && !verificacionFallida ? 'ok' : 'warning',
             data_at_rest: encStatus.enabled ? 'encrypted' : 'PLAINTEXT (falta ENCRYPTION_KEY)',
             backup_encrypted: backupEncrypted,
+            backup_verification: verificacionBackup,
             last_backup: lastBackup
         };
         if (!encStatus.enabled || backupEncrypted === false) allHealthy = false;

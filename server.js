@@ -690,6 +690,14 @@ function iniciarPlanificadorDeRespaldos() {
     } catch (e) {
         logger.warn('Backup Scheduler no disponible: ' + e.message);
     }
+    // v12.44.862 (auditoría 2026-12-28, A10/Fase 5): verificación periódica de que los respaldos restauran
+    try {
+        const { startBackupVerification } = require('./src/utils/backup');
+        startBackupVerification();
+        logger.info('Verificador periódico de respaldos inicializado');
+    } catch (e) {
+        logger.warn('Verificador de respaldos no disponible: ' + e.message);
+    }
 }
 
 // L-4b (v12.44.820): migrar credenciales Twilio a cifrado en reposo (idempotente)

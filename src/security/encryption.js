@@ -176,6 +176,31 @@ function decryptBuffer(stored) {
     }
 }
 
+// v12.44.862 (auditoría 2026-12-28, A10/Fase 5): idéntico a decryptBuffer pero con gunzip ASÍNCRONO —
+// la verificación diaria de un juego de respaldo grande no debe congelar el event loop.
+async function decryptBufferAsync(stored) {
+    if (!stored || !stored.slice(0, BACKUP_PREFIX.length).equals(Buffer.from(BACKUP_PREFIX))) return null;
+    const key = getBackupKey();
+    if (!key) return null;
+    try {
+        const rest = stored.slice(BACKUP_PREFIX.length);
+        const sep1 = rest.indexOf('.');
+        const sep2 = rest.indexOf('.', sep1 + 1);
+        if (sep1 < 0 || sep2 < 0) return null;
+        const iv = Buffer.from(rest.slice(0, sep1).toString(), 'base64');
+        const tag = Buffer.from(rest.slice(sep1 + 1, sep2).toString(), 'hex');
+        const encrypted = rest.slice(sep2 + 1);
+        const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
+        decipher.setAuthTag(tag);
+        const compressed = Buffer.concat([decipher.update(encrypted), decipher.final()]);
+        return await new Promise(function (resolve, reject) {
+            require('zlib').gunzip(compressed, function (err, out) { err ? reject(err) : resolve(out); });
+        });
+    } catch (_) {
+        return null; // clave incorrecta o archivo alterado (auth tag no coincide)
+    }
+}
+
 // Acepta una RUTA (lee la cabecera del archivo) o un BUFFER en memoria
 function isBackupEncrypted(source) {
     try {
@@ -215,4 +240,4 @@ function migrateTwilioSettings() {
     return migrated;
 }
 
-module.exports = { encrypt, decrypt, encryptPassword, decryptPassword, isEncrypted, getStatus, migrateExistingPasswords, encryptBuffer, encryptBufferAsync, decryptBuffer, isBackupEncrypted, migrateTwilioSettings };
+module.exports = { encrypt, decrypt, encryptPassword, decryptPassword, isEncrypted, getStatus, migrateExistingPasswords, encryptBuffer, encryptBufferAsync, decryptBuffer, decryptBufferAsync, isBackupEncrypted, migrateTwilioSettings };

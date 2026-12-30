@@ -1,0 +1,20 @@
+# =====================================================================
+# check-backup-pull.service — unidad de USUARIO de systemd
+# (hallazgo A10, auditoría 2026-12-28, fase 5)
+#
+# Un "oneshot" (una pasada y termina) que trae los respaldos cifrados del
+# VPS con scripts de ~/bin/check-backup-pull.sh. La instala install-pull.sh.
+# =====================================================================
+[Unit]
+# Descripción en español para journalctl --user
+Description=Copia externa por arrastre de los respaldos cifrados del VPS (Check Pro)
+# Necesita red: espera a que la red (y Tailscale) estén levantadas
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+# Una corrida y termina; el temporizador decide cuándo repetir
+Type=oneshot
+ExecStart=%h/bin/check-backup-pull.sh
+# Tope de 30 minutos: un VPS lento no debe colgar la unidad para siempre
+TimeoutStartSec=30min

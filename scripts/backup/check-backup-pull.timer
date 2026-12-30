@@ -1,0 +1,22 @@
+# =====================================================================
+# check-backup-pull.timer — temporizador de USUARIO de systemd
+# (hallazgo A10, auditoría 2026-12-28, fase 5)
+#
+# Corre la copia externa cada 3 horas (en el minuto 20), con hora de
+# Bogotá. Persistent=true: si el MacBook estaba apagado a la hora prevista,
+# la corrida pendiente se ejecuta al arrancar.
+# =====================================================================
+[Unit]
+Description=Temporizador de la copia externa de respaldos de Check Pro (cada 3 horas)
+
+[Timer]
+# Cada 3 horas, en el minuto 20 (00:20, 03:20, 06:20...), hora de Bogotá
+OnCalendar=*-*-* 00/3:20:00 America/Bogota
+# Si el equipo estaba apagado, recupera la corrida que faltó
+Persistent=true
+# Desfase aleatorio de hasta 5 minutos para no golpear el VPS a la hora exacta
+RandomizedDelaySec=5min
+Unit=check-backup-pull.service
+
+[Install]
+WantedBy=timers.target

@@ -133,7 +133,9 @@ Cada 6 horas la aplicación genera un respaldo **cifrado** en `DATOS/system/back
 | `check_uploads_backup_<fecha>.tar.gz.enc` | Los archivos subidos: logos de gafetes, fotos del álbum aprobadas (`photos`) y las **pendientes de moderación** (`photos-pending`, v12.44.859) |
 
 Antes solo se respaldaba la primera parte, así que los invitados de los eventos con base de datos
-propia quedaban fuera del respaldo. Se conservan 7 días.
+propia quedaban fuera del respaldo. Se conservan 7 días y, desde la v12.44.862, además hay tope de
+tandas y de espacio, una comprobación automática diaria y una copia fuera del servidor:
+todo eso se explica en [Respaldos y recuperación](14-respaldos.md).
 
 **v12.44.859:** hasta esta versión las fotos del álbum que aún estaban **pendientes de moderación**
 (vivían en `DATOS/photos-pending`) no entraban en el respaldo: un desastre las habría perdido todas,
@@ -152,9 +154,13 @@ node scripts/verify-backup-restore.js --create # crea uno nuevo y lo comprueba
 **Para restaurar** (con la aplicación detenida):
 
 1. Descifrar con la clave de respaldos (`BACKUP_ENCRYPTION_KEY`, o `ENCRYPTION_KEY` si no hay otra).
+   Desde la v12.44.862: `node scripts/backup/restore-backup.js <archivo> <salida>`.
 2. Base general: colocar el archivo como `DATOS/system/database.db`.
 3. Evento: colocar el archivo como `DATOS/events/<id de evento>.db` (el id va en el nombre).
 4. Subidas: descomprimir con `tar -xzf <archivo> -C <carpeta de datos>`.
 
 **Copiar los respaldos fuera del servidor.** Un respaldo que vive en el mismo disco que la aplicación
-no protege frente a la pérdida del disco: descarga la carpeta `DATOS/system/backups` con regularidad.
+no protege frente a la pérdida del disco. Desde la v12.44.862 esto se hace solo: el MacBook del
+laboratorio trae los respaldos cifrados cada 3 horas y avisa si algo falla
+([Respaldos y recuperación](14-respaldos.md)). En otra instalación, descarga la carpeta
+`DATOS/system/backups` con regularidad.

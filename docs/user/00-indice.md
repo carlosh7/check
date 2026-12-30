@@ -48,6 +48,7 @@
 - [04. Google Sheets sincronización](07-administracion/04-google-sheets.md)
 - [12. Primer arranque (wizard)](07-administracion/12-primer-arranque.md)
 - [13. Solicitar acceso y abrir o cerrar el registro](07-administracion/13-solicitar-acceso-y-registro.md)
+- [14. Respaldos y recuperación](07-administracion/14-respaldos.md)
 
 ## 08 — Integraciones
 - [02. Landing + QR](08-integraciones/02-landing-qr.md)

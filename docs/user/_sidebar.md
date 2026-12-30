@@ -30,6 +30,7 @@
   - [Primer arranque (wizard)](07-administracion/12-primer-arranque.md)
   - [Usuarios y roles](07-administracion/01-usuarios-roles.md)
   - [Solicitar acceso y registro](07-administracion/13-solicitar-acceso-y-registro.md)
+  - [Respaldos y recuperación](07-administracion/14-respaldos.md)
   - [Espacios](07-administracion/02-espacios.md)
   - [Google Sheets](07-administracion/03-google-sheets.md)
   - [Google Sync](07-administracion/04-google-sheets.md)

@@ -59,6 +59,10 @@ aux
 *.old
 *.tmp
 *.temp
+# Las piezas del respaldo externo sí se versionan: el patrón *-backup.* se tragaba scripts/backup/restore-backup.js
+# y scripts/qa/qa-backup.js (inspección de respaldos dentro del contenedor)
+!scripts/backup/**
+!scripts/qa/qa-backup.js
 
 # --- Capturas de pantalla ---
 .Capturas/
