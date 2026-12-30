@@ -1,0 +1,15 @@
+código de la unidad: 0 · duración: 15 s
+Result=success ExecMainStatus=0 
+=== diario de la pasada ===
+[check-pull] inicio (servidor checkbak@<ip>:22)
+[check-pull] arrastre rsync desde la fuente (intento 1/3)
+[check-pull] comprobación de huellas completa: 36 de 36 juegos
+[check-pull] OK: último juego 2026-12-30T19-50-22-226Z (completo), 36 juegos en la copia, 11.2 MB, huellas completa (36 de 36), verificación del servidor: sin datos, nuevos: 36
+=== la copia en el MacBook ===
+peso: 12M
+juegos (manifiestos): 36
+archivos de respaldo: 77
+carpetas predeploy: 0
+estado del servidor en la copia: aún no (la primera verificación es a las 15:05)
+--- huellas de TODO, comprobadas en el MacBook con sha256sum -c:
+OK: 77 · mal: 0

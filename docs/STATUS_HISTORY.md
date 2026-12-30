@@ -6,6 +6,89 @@ Historial detallado y fechado de sesiones. La entrada más reciente va arriba.
 
 ---
 
+## 2026-12-30 — Auditoría integral, Fase 5: respaldo fuera del servidor (v12.44.862)
+
+Salió en **una versión** (commit `bb66839`, etiqueta `v12.44.862`), construida por dos agentes —retención,
+manifiestos de huellas, verificación periódica y herramienta de restauración; arrastre al MacBook y su
+instalación— e integrada por el principal. Evidencia en `docs/auditoria-2026-12-28/evidencia-fase5/`.
+
+### 1. Qué se cerró
+
+| Hallazgo | Arreglo | Prueba |
+|---|---|---|
+| A10: la carpeta de respaldos crecía sin tope | Retención por juego en cuatro pasos: antigüedad (`BACKUP_KEEP_DAYS`, 7), cantidad (`BACKUP_MAX_SETS`, 60), tamaño (`BACKUP_MAX_BYTES`, 5 GiB, sin bajar de `BACKUP_MIN_SETS`) y aviso en la bitácora si aun así se pasa. La limpieza vieja (7 días fijos, sólo por nombre) quedó retirada. | `hardening-respaldo` 31/31 |
+| Nadie comprobaba que esos respaldos restauraran | La aplicación lo hace sola al arrancar (+15 min) y cada 24 h (`BACKUP_VERIFY_HOURS`): descifra, abre, comprueba integridad y deja el resultado en `check_verify_status.json`; llega a `/api/health/full` (bloque «cifrado» en aviso si falla) | ídem |
+| Sin forma de notar un archivo dañado | Cada juego lleva `check_manifest_<ts>.sha256` (formato de `sha256sum`); los juegos antiguos reciben el suyo al arrancar (35 en producción) | ídem |
+| A37: instantáneas previas a cada despliegue sin poda | Las 10 últimas y 30 días (`BACKUP_KEEP_PREDEPLOY`, `BACKUP_PREDEPLOY_KEEP_DAYS`); nunca la más nueva | ídem |
+| Restaurar dependía de la aplicación viva | `scripts/backup/restore-backup.js <archivo.enc> <salida>`: descifra y abre sin cargar la aplicación ni la base | ídem + restauración real en producción |
+| Copia fuera del servidor (decisión 5: MacBook del laboratorio) | `scripts/backup/check-backup-pull.sh` cada 3 h por temporizador del usuario: arrastra con rsync de sólo lectura (usuario `checkbak` en el servidor, encerrado en esa carpeta, sin contraseña ni sudo), verifica huellas (8 juegos por pasada, todos cada 24 h), retiene su propia copia (14 días / 10 GiB) y avisa por Telegram; también sirve sin red contra una carpeta local | `hardening-respaldo-arrastre` 22/22 |
+
+### 2. Lo que importa, contado en corto
+
+- **Tres capas, no una.** Aplicación cada 6 h (cifrada, con tope) → MacBook cada 3 h → paquete diario del
+  laboratorio, que **ya existía** y no se tocó. La llave privada vive sólo en el MacBook.
+- **Mi diagnóstico de A10 estaba incompleto.** Sólo miré `src/utils/backup.js`; el laboratorio ya respaldaba a Check
+  a diario. Lo que sí era cierto: sin tope, sin comprobar que esos respaldos restauraran, y una copia diaria que
+  podía omitir a Check sin avisar. Lección: antes de declarar «no hay X», mirar fuera de la aplicación.
+- **La copia externa no lleva las instantáneas predeploy**, que siguen sin cifrar (decisión pendiente del dueño).
+
+### 3. Cómo se publicó y validó
+
+- **Suite:** **76/76 · 1225 ✓** (1 saltada).
+- **Ensayo** (contenedor local con la plantilla del repo): respaldos **12/12** (23 juegos, 58 huellas bien,
+  restauración real); cadena completa en local sin red: 23 juegos, 82 archivos, 58 huellas bien con `sha256sum -c`.
+- **Producción** (https://chek.smarteventos.co): despliegue con ensayo en seco y real (0 líneas con error, versión
+  servida 12.44.862) · respaldos **17/17** (12 del servidor y 5 del MacBook): restauración real de la base maestra y
+  del evento real de 978 invitados, primera verificación automática OK en 330 ms, 36 juegos / 77 archivos / 11,2 MB /
+  77 huellas bien, instantáneas predeploy 21 → 10, copia del MacBook al día con el estado del servidor en verde ·
+  **9 pruebas de acceso denegado** al usuario de sólo lectura (shell, orden, sftp, scp, escribir, leer fuera, subir
+  por encima, y la misma llave por la dirección pública ×2).
+- **Regresión:** dirección real 9/9 · API F0 34/34, F1 33/33, F2 38/38, F4 35/35 · navegador F0 20/20, F1 28/28,
+  F2 18/18, F3 27/27, F4 29/29 · cuestionario 14/14.
+- **Cierre:** evento y usuarios de prueba borrados (DELETE 200 → 404); bases reales **idénticas** a la foto del
+  cierre de la Fase 4 («Matrimonio de cami»: 978 invitados, integridad ok).
+- Herramientas nuevas: `validate-respaldos.js`, `qa-backup.js`, `restore-backup.js`, `check-backup-pull.sh`,
+  `setup-export-user.sh`, `install-pull.sh`. Guía nueva: `docs/user/07-administracion/14-respaldos.md`.
+
+### 4. Errores propios de esta fase (ninguno tocó datos reales)
+
+- Contrato mal pensado: di permisos 600 al manifiesto y al estado de verificación; el usuario de sólo lectura de la
+  copia externa no habría podido leerlos. Corregido a 644, con prueba.
+- Dos limpiezas por antigüedad a la vez (la vieja de 7 días fijos y la nueva). Retirada la vieja; mi primera prueba
+  testigo pasaba por la razón equivocada (miraba el manifiesto, que la vieja no tocaba, y no los datos).
+- `.gitignore` se tragó `restore-backup.js` y `qa-backup.js` (`*-backup.*`) y habría dejado fuera cinco evidencias
+  (`*.log`): excepciones añadidas y evidencias renombradas a `.txt`.
+- `.env.example` decía que `BACKUP_DIR` no existía; sí la lee `src/utils/webhooks.js` — camino de emergencia sin
+  cifrar, nunca ejecutado en producción (A38).
+- Mi prueba del aviso por Telegram destapó un fallo real en el guion del agente: comillas o `export` en el archivo
+  de configuración y el aviso se perdía en silencio. Corregido.
+- El borrado del evento de prueba dio 401: el token de ADMIN ya lo había revocado otro guion de la ronda. Admin
+  temporal, token fresco, borrado y comprobación.
+- El paso 1 del navegador de la Fase 1 falló una vez por leer la versión antes de que se pintara (carrera); 28/28 en
+  dos repeticiones. Se endurece en la v12.44.863.
+- **A39 se me había escapado:** mi prueba de navegador sólo comprobaba que hubiera «una fecha» y dejó pasar un día
+  equivocado. Corregido en la v12.44.863.
+- Al recoger el ensayo, los archivos eran del usuario del contenedor y mi `rm` no podía con ellos; un contenedor
+  desechable arrancó la aplicación en vez de borrar (la imagen tiene punto de entrada propio). Detenido por su
+  identificador y borrado con `--entrypoint`.
+- La dirección pública del equipo del dueño se coló en el listado de la prueba del proxy; redactada antes de
+  confirmar (no llegó al historial de git).
+
+### 5. Pendiente que deja la Fase 5
+
+- **A39** (la fecha sin hora se pinta un día antes; 24 sitios en el navegador y su espejo en el servidor) → v12.44.863.
+- **A38:** camino de emergencia sin cifrar en `src/utils/webhooks.js` — retirarlo en la siguiente limpieza.
+- Instantáneas predeploy sin cifrar y fuera de la copia externa — decisión del dueño.
+- **NO VERIFICADO:** restaurar en un servidor **nuevo** desde la copia del MacBook de punta a punta (sí se restauraron
+  juegos reales dentro del servidor y se verificaron las huellas en el MacBook).
+- Sugerencias al laboratorio (no son de esta auditoría, no se tocaron): excluir `check/data/system/backups` del
+  paquete diario de `vps-backup.sh` (ahora lo cubre el arrastre cada 3 h), un usuario restringido para su propio
+  arrastre y guardar la llave privada en un gestor de contraseñas.
+- Sigue todo lo de la Fase 4 (M19, `/legal/*`, billete digital sin secreto, script de Cloudflare, `e2e-prod@test.local`,
+  claves de kiosco de los eventos reales).
+
+---
+
 ## 2026-12-30 — Auditoría integral, Fase 4: esquema, bitácora, frontal y residuos (v12.44.859 → v12.44.861)
 
 Salió en **tres versiones**, cada una por lo que apareció al validar la anterior **en vivo en producción**. La

@@ -1,0 +1,23 @@
+== Desde casasmart, por Tailscale, con la llave de la copia ==
+a) pedir una shell (ssh … id)
+   código: 1 · respuesta: /usr/bin/rrsync error: SSH_ORIGINAL_COMMAND does not run rsync
+b) ejecutar una orden (ssh … ls /)
+   código: 1 · respuesta: /usr/bin/rrsync error: SSH_ORIGINAL_COMMAND does not run rsync
+c) sftp
+   código: 255 · respuesta: Connection closed
+d) scp bajarse un archivo
+   código: 255 · respuesta: scp: Connection closed
+e) rsync intentando ESCRIBIR en el servidor
+   código: 12 · respuesta: rsync error: error in rsync protocol data stream (code 12) at io.c(262) [sender=3.2.8]
+f) rsync leyendo FUERA de la carpeta (/etc/passwd)
+   código: 12 · respuesta: rsync error: error in rsync protocol data stream (code 12) at io.c(262) [Receiver=3.2.8]
+g) rsync subiendo una carpeta por encima (…/../../etc)
+   código: 12 · respuesta: rsync error: error in rsync protocol data stream (code 12) at io.c(262) [Receiver=3.2.8]
+== La misma llave por la dirección PÚBLICA del servidor (debe rechazarla) ==
+h) ssh por la dirección pública
+   código: 255 · respuesta: checkbak@<ip>: Permission denied (publickey).
+i) rsync por la dirección pública
+   código: 255 · respuesta: rsync error: unexplained error (code 255) at io.c(262) [Receiver=3.2.8]
+== Lo que quedó en el MacBook (no debe haber nada) ==
+ls: cannot access '/tmp/no-debe-existir*': No such file or directory
+(limpiado)

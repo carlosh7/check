@@ -1,0 +1,7 @@
+=== segunda pasada de la copia en el MacBook (a mano, para traer el estado) ===
+código: 0
+[check-pull] inicio (servidor checkbak@<ip>:22)
+[check-pull] arrastre rsync desde la fuente (intento 1/3)
+[check-pull] comprobación de huellas parcial: 8 de 36 juegos
+[check-pull] OK: último juego 2026-12-30T19-50-22-226Z (completo), 36 juegos en la copia, 11.2 MB, huellas parcial (8 de 36), verificación del servidor: ok, nuevos: 0
+estado del servidor en la copia: "ok": true

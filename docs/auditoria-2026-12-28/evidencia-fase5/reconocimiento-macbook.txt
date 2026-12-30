@@ -1,0 +1,35 @@
+# Reconocimiento del MacBook del laboratorio (destino de la copia) — Fase 5 (v12.44.862) — 2026-12-30 14:22:40 -05
+# Ejecutado por ssh sobre casasmart, sólo lecturas (los archivos de credenciales no se abren). Direcciones redactadas.
+
+## Equipo y herramientas
+sistema: Ubuntu 24.04.5 LTS · kernel 6.8.0-149-generic
+rsync: /usr/bin/rsync
+sftp: /usr/bin/sftp
+sha256sum: /usr/bin/sha256sum
+jq: /usr/bin/jq
+sqlite3: /usr/bin/sqlite3
+node: /usr/bin/node
+disco libre en la carpeta personal: 44G
+
+## Lo que ya había montado el laboratorio (no es de esta auditoría: no se toca)
+NEXT                            LEFT LAST                         PASSED UNIT                           ACTIVATES
+Thu 2026-12-31 06:30:00 UTC      11h Wed 2026-12-30 06:30:39 UTC 12h ago vps-backup-pull.timer          vps-backup-pull.service
+
+temporizadores de respaldo del laboratorio: 1
+guion del laboratorio: -rwxr-xr-x 3879 /home/jim/bin/vps-backup-pull.sh
+carpeta del estándar del laboratorio: 16G
+archivo de avisos por Telegram del laboratorio: presente
+últimas 3 pasadas del laboratorio:
+dic 28 06:34:58 casasmart vps-backup-pull.sh[133064]: [pull] pull OK: 14 diarios, 3 kits, borg 855M, docs 14
+dic 29 06:34:10 casasmart vps-backup-pull.sh[1105918]: [pull] pull OK: 14 diarios, 3 kits, borg 857M, docs 14
+dic 30 06:33:54 casasmart vps-backup-pull.sh[2080750]: [pull] pull OK: 14 diarios, 3 kits, borg 834M, docs 14
+
+¿ya existía algo de Check aquí?
+nada
+
+## Llegada al servidor por la red privada (Tailscale)
+conexión por Tailscale: ok (servidor vmi3001547)
+
+## Llave dedicada para la copia (creada en esta fase; la privada no sale del MacBook)
+-rw------- jim 444
+256 SHA256:Gymw2g8BTDQ5F1v/1XoyiXvytU658tNNjK5jC/8+m0w check-backup-pull@casasmart (v12.44.862) (ED25519)

@@ -1,0 +1,35 @@
+# Ensayo local de la Fase 5 — contenedor Docker con la versión del árbol (2026-12-30 15:08:02 -05)
+# Levantado con docker-compose.yml del repo, .env de prueba (claves generadas al vuelo, BACKUP_VERIFY_FIRST_MINUTES=1), puerto 127.0.0.1:3998
+
+## 1. Diario del contenedor: manifiestos de los juegos antiguos, poda de predeploy y verificación automática
+[2026-12-30T19:37:01.087Z] INFO  [BACKUP] Scheduler iniciado: Backup cada 6 horas (cifrados)
+[2026-12-30T19:37:01.105Z] INFO  [BACKUP] Verificador periódico de respaldos iniciado: primera pasada en 1 min, luego cada 24 h
+[2026-12-30T19:37:01.160Z] INFO  [BACKUP] Manifiestos creados para juegos anteriores: 21
+[2026-12-30T19:37:06.110Z] INFO  [BACKUP] Backup creado: check_app_backup_2026-12-30T19-37-06-089Z.db.enc (0.15 MB, cifrado)
+[2026-12-30T19:37:06.137Z] INFO  [BACKUP] BDs de evento respaldadas: 3 de 3
+[2026-12-30T19:37:51.154Z] INFO  [BACKUP] Scheduler iniciado: Backup cada 6 horas (cifrados)
+[2026-12-30T19:37:51.169Z] INFO  [BACKUP] Verificador periódico de respaldos iniciado: primera pasada en 1 min, luego cada 24 h
+[2026-12-30T19:37:56.177Z] INFO  [BACKUP] Backup creado: check_app_backup_2026-12-30T19-37-56-155Z.db.enc (0.15 MB, cifrado)
+[2026-12-30T19:37:56.194Z] INFO  [BACKUP] BDs de evento respaldadas: 3 de 3
+[2026-12-30T19:38:51.197Z] INFO  [BACKUP] Verificación periódica OK: juego 2026-12-30T19-37-56-155Z, 4 archivo(s) restorable(s) en 27 ms
+(…y 4 líneas «Retención: carpeta predeploy predeploy-vQA-N eliminada»: 14 carpetas plantadas → quedan 10)
+
+## 2. Inspección dentro del contenedor con una restauración real (scripts/qa/qa-backup.js, RESTORE=1)
+{"ok":true,"juegos":23,"archivos":58,"kb":2664,"sinManifiesto":0,"manifiestos":{"archivos":23,"ok":58,"mal":0},"predeploy":10,"estado":{"ok":true,"set":"2026-12-30T19-37-56-155Z","archivos":4},"restauracion":{"maestra":{"ok":true,"integridad":"ok","filas":{"users":3,"events":3,"guests":9,"settings":12,"audit_logs":645}},"evento":{"ok":true,"integridad":"ok","filas":{"guests":27}}}}
+
+## 3. Guion de validación contra el ensayo (QA_CONTAINER=check-app)
+✅ 1. /api/health/full responde con el bloque de cifrado (sesión ADMIN) — HTTP 200
+✅ 2. el último respaldo existe y está cifrado — 58 respaldos, último check_event_backup_2026-12-30T19-37-56-155Z_…
+✅ 3. la verificación automática está en verde (últimas 48 h, todos los archivos restaurables) — juego 2026-12-30T19-37-56-155Z, 4 archivos, hace 29 min
+✅ 4. el bloque de cifrado del estado queda en «ok» — status=ok
+✅ 5. sin sesión no se filtra el detalle de la verificación — HTTP 200
+✅ 6. inspección dentro del contenedor — 23 juegos, 58 archivos, 2665 KB
+✅ 7. todos los juegos tienen manifiesto — 23 juegos, 0 sin manifiesto
+✅ 8. todas las huellas de todos los manifiestos coinciden — 58 bien, 0 mal
+✅ 9. retención en vigor: 23 juegos (tope 60), 0 fuera de plazo, 2.6 MB (tope 5120 MB), 10 predeploy (tope 10)
+✅ 10. manifiestos y estado son legibles por cualquier usuario (el de sólo lectura de la copia externa) — manifiesto 644, estado 644
+✅ 11. restauración REAL con restore-backup.js: descifra, abre, integridad ok y tablas presentes — maestra ok (users:3, events:3, guests:9, settings:12, audit_logs:645) · evento ok ({"guests":27})
+✅ 12. el juego verificado por la aplicación es el más nuevo que hay — verificado 2026-12-30T19-37-56-155Z, más nuevo 2026-12-30T19-37-56-155Z
+
+→ Respaldos en vivo: 12/12 bien
+✅ Validación de respaldos: 12/12

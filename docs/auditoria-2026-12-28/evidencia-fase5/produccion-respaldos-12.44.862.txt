@@ -1,0 +1,21 @@
+=== validación completa: servidor + MacBook ===
+✅ 1. /api/health/full responde con el bloque de cifrado (sesión ADMIN) — HTTP 200
+✅ 2. el último respaldo existe y está cifrado — 77 respaldos, último check_event_backup_2026-12-30T19-50-22-226Z_…
+✅ 3. la verificación automática está en verde (últimas 48 h, todos los archivos restaurables) — juego 2026-12-30T19-50-22-226Z, 2 archivos, hace 1 min
+✅ 4. el bloque de cifrado del estado queda en «ok» — status=ok
+✅ 5. sin sesión no se filtra el detalle de la verificación — HTTP 200
+✅ 6. inspección dentro del contenedor — 36 juegos, 77 archivos, 11519 KB
+✅ 7. todos los juegos tienen manifiesto — 36 juegos, 0 sin manifiesto
+✅ 8. todas las huellas de todos los manifiestos coinciden — 77 bien, 0 mal
+✅ 9. retención en vigor: 36 juegos (tope 60), 0 fuera de plazo, 11.2 MB (tope 5120 MB), 10 predeploy (tope 10)
+✅ 10. manifiestos y estado son legibles por cualquier usuario (el de sólo lectura de la copia externa) — manifiesto 644, estado 644
+✅ 11. restauración REAL con restore-backup.js: descifra, abre, integridad ok y tablas presentes — maestra ok (users:3, events:2, guests:0, settings:12, audit_logs:744) · evento ok ({"guests":978})
+✅ 12. el juego verificado por la aplicación es el más nuevo que hay — verificado 2026-12-30T19-50-22-226Z, más nuevo 2026-12-30T19-50-22-226Z
+✅ 13. MacBook: el temporizador de la copia está activo y habilitado — enabled, active
+✅ 14. MacBook: la última pasada de la copia acabó bien — Result=success, ExecMainExitTimestamp=Wed 2026-12-30 20:06:25 UTC, ExecMainStatus=0
+✅ 15. MacBook: la copia está al día (su juego más nuevo es el del servidor) — MacBook 2026-12-30T19-50-22-226Z · servidor 2026-12-30T19-50-22-226Z
+✅ 16. MacBook: las huellas del juego más nuevo coinciden ALLÍ — 2 bien de 2 líneas
+✅ 17. MacBook: llegó el estado del servidor (en verde) y no hay carpetas predeploy en la copia — estado ok=true, predeploy=0, 36 juegos
+
+→ Respaldos en vivo: 17/17 bien
+✅ Validación de respaldos: 17/17

@@ -1,0 +1,36 @@
+# Ronda de regresión en producción de la v12.44.862 (Fase 5) — 2026-12-30
+# Misma ronda que la v12.44.861: dirección real del visitante, API F0–F4, navegador F0–F4 y cuestionario en vivo.
+versión servida: {"version":"12.44.862"}
+tokens: admin 320 caracteres, productor 324 caracteres
+fecha del evento de prueba restaurada (2027-02-14, sin hora) → HTTP 200
+proxy          rc=0 · 9 bien · 0 mal · 5 s
+browser-f1     rc=1 · 27 bien · 1 mal · 57 s
+api-f4         rc=0 · 35 bien · 0 mal · 95 s
+browser-f0     rc=0 · 20 bien · 0 mal · 61 s
+browser-f4     rc=0 · 29 bien · 0 mal · 80 s
+browser-quiz   rc=0 · 14 bien · 0 mal · 42 s
+api-f0         rc=0 · 34 bien · 0 mal · 40 s
+api-f1         rc=0 · 33 bien · 0 mal · 24 s
+api-f2         rc=0 · 38 bien · 0 mal · 88 s
+browser-f2     rc=0 · 18 bien · 0 mal · 56 s
+browser-f3     rc=0 · 27 bien · 0 mal · 36 s
+FIN-TODO
+
+## El paso que falló y su repetición
+Navegador F1, paso 1: lee la versión del panel justo después de entrar por el formulario; en esa pasada el texto aún no estaba pintado y salió vacío. Repetido solo dos veces:
+- repetición 1: 28 bien, 0 mal · paso 1: 1. acceso por el formulario; el panel muestra la versión — V12.44.862 (esperaba 12.44.862)
+- repetición 2: 28 bien, 0 mal · paso 1: 1. acceso por el formulario; el panel muestra la versión — V12.44.862 (esperaba 12.44.862)
+No es un fallo de la versión: la versión servida era 12.44.862 desde el despliegue (línea «versión servida» de arriba). Se endurece en la v12.44.863 (el paso espera a que el texto de versión aparezca).
+
+## Cierre: estado de producción tras borrar el evento y los usuarios de prueba
+```json
+{"version":"12.44.862","eventos":[{"id":"d77eb0e3","nombre":"Matrimonio de cami","estado":"ACTIVE","base_propia":1,"kiosco":false},{"id":"8545ec0a","nombre":"TEST-PROMOS-834","estado":"ACTIVE","base_propia":0,"kiosco":false}],"usuarios":["ADMIN:APPROVED=1","ADMIN:PENDING=1","PRODUCTOR:APPROVED=1"],"usuarios_pendientes":1,"usuarios_qa":[]}
+
+```
+Borrado del evento de prueba: DELETE 200 y luego GET 404; en disco sólo queda la base del evento real.
+## Bases reales al cerrar la Fase 5
+```json
+{"maestra":{"user_version":339,"tablas":116,"eventos":["Matrimonio de cami","TEST-PROMOS-834"]},"evento":{"user_version":338,"integridad":"ok","invitados":978,"columnas_guests":34}}
+
+```
+Idénticas a la foto del cierre de la Fase 4 (evidencia-fase4/).

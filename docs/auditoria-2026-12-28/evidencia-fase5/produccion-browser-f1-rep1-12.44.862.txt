@@ -1,0 +1,30 @@
+✅ 1. acceso por el formulario; el panel muestra la versión — V12.44.862 (esperaba 12.44.862)
+✅ 2a. un usuario nuevo nace pendiente de aprobación — estado PENDING
+✅ 2b. Staff muestra la franja "Solicitudes de acceso pendientes" con el usuario de prueba y su botón — check_circle APROBAR ACCESO · sección visible=true · pendientes en la franja: 2 (1 ya estaban antes de la prueba y no se tocan)
+✅ 2c. el botón "Aprobar acceso" se ve en pantalla — check_circle APROBAR ACCESO
+✅ 2d. "Aprobar acceso" pide UNA confirmación y actualiza el estado — HTTP 200 · diálogo "¿Confirmar?"
+✅ 2e. en total se pide UNA sola confirmación y luego un aviso de cierre (sin segundas confirmaciones) — confirmación "¿Confirmar?" · aviso "✓ Listo"
+✅ 2f. el usuario quedó aprobado en el servidor — estado APPROVED
+✅ 2g. el usuario de prueba desaparece de la franja de pendientes — quedan 1 pendientes que ya estaban; la franja sigue visible, como corresponde
+✅ 2h. ningún OTRO usuario cambió de estado durante la prueba — 6 usuarios comparados
+✅ 3. la cabecera de Configuración muestra el nombre y la fecha del evento — QA F4 produccion (borrar) · 14 de febrero de 2027
+✅ 3b. el formulario de datos muestra la fecha del evento (aunque no tenga hora) — 2027-02-14T00:00
+✅ 3c. guardar los datos del evento SIN cambiar nada conserva su fecha (antes la borraba) — HTTP 200 · fecha 2027-02-14T00:00
+✅ 4a. Ajustes trae el interruptor "Revisión de registros" y refleja el valor guardado — visible=true marcado=false · pre_registration_enabled=0
+✅ 4b. encender y Guardar persiste el ajuste en el servidor y avisa "Guardado" — HTTP 200 · pre_registration_enabled=1 · aviso: Guardado
+✅ 4c. al volver a cargar Ajustes, el interruptor sigue encendido
+✅ 5. el visitante ve "Recibimos tu registro…" y la página no se recarga — HTTP 201 · "Recibimos tu registro. El organizador debe aprobarlo."
+✅ 6. la pestaña Pre-inscripciones lista la solicitud pendiente — 1 solicitud(es) en pendientes · filas 1
+✅ 6b. entra una segunda solicitud pendiente — HTTP 201
+✅ 6c. el contador marca 2 solicitudes pendientes — 2 solicitud(es) en pendientes
+✅ 7a. aprobar retira la solicitud de pendientes (queda 1) — confirmación "¿Aprobar esta pre-inscripción?" · 1 solicitud(es) en pendientes
+✅ 7b. rechazar retira la solicitud de pendientes (queda 0) — confirmación "¿Rechazar esta pre-inscripción?" · 0 solicitud(es) en pendientes
+✅ 7c. el filtro "Aprobadas" muestra la solicitud aprobada — 2 solicitud(es) en aprobadas
+✅ 7d. el filtro "Rechazadas" muestra la solicitud rechazada — 2 solicitud(es) en rechazadas
+✅ 7e. la solicitud aprobada se convirtió en invitado con QR — invitado "Visitante de prueba" · QR 0539053f…
+✅ 8. el botón "Borrar DB" ya no existe en el panel — {"coincidencias":0,"enTexto":false}
+✅ 10. el usuario de prueba se eliminó — DELETE /users/b7c6ee21…
+✅ 9. el ajuste "Revisión de registros" vuelve a su valor original — pre_registration_enabled=0 (original 0)
+✅ 11. consola del navegador sin errores de la aplicación (quedan fuera los avisos de estilo de sweetalert2 y el contador de Cloudflare) — (4 avisos externos)
+
+==== RESULTADO navegador Fase 1 [prod] 12.44.862: 28 bien, 0 mal ====

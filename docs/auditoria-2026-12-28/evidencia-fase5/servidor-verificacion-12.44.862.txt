@@ -1,0 +1,33 @@
+=== diario del servidor: primera verificación automática ===
+[2026-12-30T20:05:17.648Z] INFO  [BACKUP] Verificación periódica OK: juego 2026-12-30T19-50-22-226Z, 2 archivo(s) restorable(s) en 330 ms
+--- estado en disco:
+{
+  "version": 1,
+  "ran_at": "2026-12-30T20:05:17.316Z",
+  "set": "2026-12-30T19-50-22-226Z",
+  "ok": true,
+  "files": [
+    {
+      "file": "check_app_backup_2026-12-30T19-50-22-226Z.db.enc",
+      "encrypted": true,
+      "ok": true,
+      "tables": {
+        "users": 3,
+        "events": 2,
+        "guests": 0,
+        "settings": 12,
+        "audit_logs": 744,
+        "consent_logs": 13
+      },
+      "error": null,
+      "integrity": "ok"
+    },
+    {
+      "file": "check_event_backup_2026-12-30T19-50-22-226Z_d77eb0e3-703b-4e7b-a908-2192a2c43629.db.enc",
+      "encrypted": true,
+      "ok": true,
+      "tables": {
+        "guests": 978,
+        "consent_logs": null
+      },
+      "error": null,

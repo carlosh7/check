@@ -328,6 +328,18 @@ Observaciones que deja la Fase 4 para las siguientes (no son fallos cerrados en 
 - B5 (avisos de estilo): 0 errores de estilo en los 81 archivos tocados; quedan ~170 avisos (esperas en bucles
   dentro de pruebas, sobre todo) → limpieza continua, no bloquea.
 
+### 🆕 Hallazgos que aparecieron al ejecutar la Fase 5 (30/12)
+
+Salieron del **reconocimiento antes de diseñar** (mirar qué había montado en el servidor y en el MacBook del
+laboratorio, no sólo dentro de la aplicación) y de **repasar la ronda de regresión** con ojos nuevos.
+
+| ID | Sev | Hallazgo | Cómo apareció | Estado |
+|----|-----|----------|---------------|--------|
+| **Corrección de A10** | — | **El diagnóstico de A10 («respaldo sin copia externa») era incompleto.** El análisis sólo miró `src/utils/backup.js`. El respaldo diario del laboratorio (`VPS1_Backups`, a la 01:00, retención 14 días, subida cifrada a dos nubes y copia a dos máquinas cada madrugada) **ya incluye a Check**: `check-data.tar.gz` (datos, `.env` y compose; 17,6 MB comprimidos en el paquete del 30/12) y `check-system.db`. Lo que sí era cierto: la carpeta de respaldos de la aplicación crecía sin tope, nadie comprobaba que **esos** respaldos restauraran, y la copia fuera era una vez al día y dependía de un `tar` con `\|\| true` (si falla, el trozo de Check se omite sin avisar). | `systemctl list-timers` en el servidor y listado del paquete del día | ✅ La fase se rediseñó para **complementar** (tres capas: aplicación cada 6 h → MacBook cada 3 h → paquete diario del servidor, que no se toca). Lección: antes de declarar «no hay X», mirar fuera de la aplicación. |
+| **A37** | Medio | **Las instantáneas previas a cada despliegue (`predeploy-v…`) no las borraba nadie y están sin cifrar.** El guion de despliegue deja una carpeta con copia directa de las bases cada vez que se publica; su nombre no encaja con el de los respaldos y la limpieza no las veía: 20 carpetas (65 MB) en producción, desde la v12.44.846, en claro (SQLite), a diferencia de los respaldos de la aplicación. | Listado de la carpeta de respaldos | ✅ Retención propia: las 10 últimas y 30 días (`BACKUP_KEEP_PREDEPLOY`, `BACKUP_PREDEPLOY_KEEP_DAYS`); en producción 21 → 10 al arrancar la v12.44.862. Siguen sin cifrar (mismo nivel de protección que las bases vivas del disco) y **no viajan** a la copia externa; cifrarlas queda como decisión. |
+| **A38** | Bajo | **Respaldo de emergencia en claro en `src/utils/webhooks.js`.** Si falla el sistema principal de respaldos, ese módulo cae a un método antiguo: copia sólo de la base maestra, **sin cifrar**, en `BACKUP_DIR` (defecto `./backups`). Nunca se ha ejecutado en producción (la carpeta no existe). | El paquete de documentación, al rastrear variables de entorno | ⏳ Anotado: retirar el camino viejo en la siguiente limpieza de código. |
+| **A39** | **Alto** | **La fecha de un evento sin hora se muestra un día antes en Colombia.** Casi todos los eventos tienen la fecha sin hora («2026-12-31»). El navegador lee esa fecha como medianoche en UTC y, al pintarla en hora colombiana, son las 19:00 del día anterior: la lista de eventos decía «30 dic 2026, 07:00 p. m.» para un evento del 31, la cabecera de Configuración «13 de febrero» para uno del 14; lo mismo en la página de aterrizaje, el portal del asistente y el billete (24 sitios en 6 archivos). Dos formularios además recalculaban la hora con el signo cambiado (el carrusel «Editar Evento» mostraba `2027-02-13T19:00` y, al guardar, movía el evento de día). | La ronda de regresión de la Fase 5: el paso 3 del navegador de la Fase 1 imprimía «13 de febrero de 2027» para un evento del 14, y había pasado como bueno porque sólo comprobaba que hubiera «una fecha» | 🔧 En arreglo en la v12.44.863 (ayudante `fechaDeEvento`: la fecha sin hora es un día de calendario, medianoche local). |
+
 ## 8. Plan de arreglo propuesto (aprobado por el dueño el 28/12)
 
 Cada fase: arreglo + test de regresión → bump del último dígito → commit + tag + push →
@@ -353,7 +365,7 @@ Nada se cierra sin esa validación.
 | 2 · Correo y cuentas | v12.44.857 | **CERRADA — validada en producción el 29/12** | Regresión en producción: API F0 34/34, API F1 33/33, navegador F0 20/20 y F1 26/26 · nuevos: API F2 38/38, navegador F2 17/18 en el listado (el «mal» es un aviso que la prueba provoca; pasada de consola 7/7) · rutas públicas sin sesión 6/6 · suite 812 ✓ · acta en STATUS_HISTORY y en docs/auditoria-2026-12-28/evidencia-fase2/ · Stripe y Google reales NO verificados | `_tests` nuevos: `hardening-{auth,surveys,clients-google,payments,rate-limit,fase2-integracion,public-event-routes}` (de 698 a 812) |
 | 3 · Dependencias e infraestructura | v12.44.858 (dos commits más dentro de la versión: `516084e`, `f8eb2be`) | **CERRADA — validada en producción el 29/12** | Producción (2.ª pasada): API F0 34/34, F1 33/33, F2 38/38; navegador F3 **27/27**, F0 20/20, F1 26/26, F2 18/18 · dependencias de producción: 16 avisos → 0 · imagen 2,26 GB → 1,04 GB · suite 869 ✓ · acta en STATUS_HISTORY y en docs/auditoria-2026-12-28/evidencia-fase3/ · Stripe, Google real y 2FA real NO verificados | `_tests` nuevos: `hardening-{port,vendor,fase3-integracion,fase3-servidor,qr}` (de 812 a 869); herramientas: `rebuild-image.sh` |
 | 4 · Esquema, bitácora y frontal | v12.44.859 + v12.44.860 + v12.44.861 | **CERRADA — validada en producción el 30/12** | Producción (v12.44.861): API F0 34/34, F1 33/33, F2 38/38, F4 **35/35**; navegador F0 20/20, F1 **28/28**, F2 18/18, F3 27/27, F4 29/29; cuestionario en vivo 14/14; dirección real del visitante 8/8 · bases reales idénticas antes y después · suite **74/74 · 1172 ✓** · acta en STATUS_HISTORY y en docs/auditoria-2026-12-28/evidencia-fase4/ · Stripe, Google real y 2FA real NO verificados | `_tests` nuevos (todos `*-2026-12-30`): `hardening-{esquema,bitacora,frontal,csv,m7,rutas,fuentes,imagenes,residuos-sqlite,lista-eventos,networking-bd,kiosco-codigos,branding,bi,trust-proxy,fecha-evento}`, `safe-html`, `networking-qr`, `delegated-events` (de 869 a 1172 pruebas); guiones: `validate-browser-quiz.js`, `validate-proxy.js` |
-| 5 · Respaldo fuera del servidor | v12.44.862 | Pendiente | — |
+| **5 · Respaldo fuera del servidor** | v12.44.862 | **CERRADA — validada en producción el 30/12** | Producción: respaldos **17/17** (12 del servidor y 5 del MacBook del laboratorio): restauración real de la base maestra y del evento real de 978 invitados, primera verificación automática OK (330 ms), 35 manifiestos de huellas creados para los juegos antiguos, instantáneas predeploy 21 → 10, copia en el MacBook al día (36 juegos, 77 archivos, 11,2 MB, 77 huellas bien), 9 pruebas de acceso denegado al usuario de sólo lectura · regresión: dirección real 9/9, API F0 34/34, F1 33/33, F2 38/38, F4 35/35; navegador F0 20/20, F1 28/28 (27/28 en la primera pasada por una carrera del paso 1; 28/28 en dos repeticiones), F2 18/18, F3 27/27, F4 29/29; cuestionario 14/14 · bases reales idénticas antes y después · suite **76/76 · 1225 ✓** · acta en STATUS_HISTORY y en docs/auditoria-2026-12-28/evidencia-fase5/ · restaurar en un servidor nuevo desde la copia del MacBook NO ensayado de punta a punta | `_tests` nuevos: `hardening-respaldo-2026-12-30`, `hardening-respaldo-arrastre-2026-12-30` (de 1172 a 1225 pruebas); herramientas: `restore-backup.js`, `check-backup-pull.sh`, `setup-export-user.sh`, `validate-respaldos.js`, `qa-backup.js`; guía `docs/user/07-administracion/14-respaldos.md` |
 | 6 · Documentación y cierre | v12.44.863 | Pendiente | — |
 
 **Qué cierra la Fase 0 (v12.44.854):**
@@ -474,6 +486,43 @@ lectura real del kiosco no está verificada con una cámara física; **Stripe re
 cuenta `e2e-prod@test.local` sigue como ADMIN pendiente en producción y los dos eventos reales no tienen clave de kiosco
 (avisado al dueño); la configuración de fail2ban del proxy del servidor (archivos `custom/` de nginx-proxy-manager) no es
 de esta auditoría y no se tocó.
+
+**Qué cierra la Fase 5 (v12.44.862) — respaldo fuera del servidor:**
+
+- **Tope al crecimiento** (`src/utils/backup.js`): la retención ahora es por «juego» (maestra + bases de evento + subidas de la
+  misma hora): antigüedad (`BACKUP_KEEP_DAYS`, 7), cantidad (`BACKUP_MAX_SETS`, 60) y tamaño (`BACKUP_MAX_BYTES`, 5 GiB), sin
+  bajar nunca de `BACKUP_MIN_SETS` (3) ni de tocar el más nuevo. Las instantáneas `predeploy-v*` entran en la regla (10 últimas,
+  30 días). La limpieza vieja (7 días fijos por fecha de archivo) se retira del ciclo: corría junto a la nueva y dejaba sin efecto
+  el plazo configurable.
+- **Manifiesto de huellas** por juego (`check_manifest_<marca>.sha256`, formato de `sha256sum`), creado con cada respaldo y
+  relleno al arrancar para los juegos anteriores (35 en producción).
+- **Verificación automática**: 15 minutos después de arrancar y cada 24 horas la aplicación descifra el juego más nuevo, abre cada
+  base, comprueba integridad y tablas críticas; el resultado queda en `check_verify_status.json` y en `/api/health/full`
+  (`encryption.backup_verification`; sólo lo ve un administrador). En producción, primera pasada OK en 330 ms (978 invitados).
+- **Copia externa por arrastre**: la inicia el MacBook del laboratorio (si el servidor se rompe o lo comprometen, nadie puede
+  borrar la copia). En el servidor, un usuario `checkbak` sin contraseña, sin `sudo` y con una sola llave limitada a
+  `restrict,from=«dirección del MacBook»,command="rrsync -ro «carpeta de respaldos»"`. En el MacBook, un temporizador de usuario
+  cada 3 horas (`scripts/backup/check-backup-pull.sh`) que trae **sólo lo cifrado** (jamás las `predeploy`, que van en claro),
+  comprueba huellas (todo una vez al día, los 8 juegos más nuevos en cada pasada), aplica su propia retención (14 días, 10 GiB,
+  nunca por debajo de 3 juegos) y avisa por Telegram con el bot del laboratorio si el servidor deja de producir respaldos, si su
+  verificación falla o si una huella no coincide. Instalación: `scripts/backup/setup-export-user.sh` (servidor) e
+  `install-pull.sh` (MacBook).
+- **Recuperación**: `scripts/backup/restore-backup.js` descifra un archivo (probado con una restauración real en producción).
+- **Documentación**: guía de usuario `docs/user/07-administracion/14-respaldos.md` (las tres capas, retención, cómo saber si
+  todo va bien, cómo restaurar, dónde vive la clave), técnica en `scripts/backup/README.md`, y el guion de validación en vivo
+  `scripts/qa/validate-respaldos.js` (17 comprobaciones, servidor y MacBook).
+- **Corrección del propio diagnóstico** (arriba): la copia externa no nació de cero; se sumó a la que el laboratorio ya hacía.
+
+**Pendiente que la Fase 5 deja anotado:** las instantáneas `predeploy-v*` siguen sin cifrar (decisión de diseño; no viajan); A38
+(respaldo de emergencia en claro en `webhooks.js`, nunca ejecutado: retirar); la copia externa tiene **un solo destino** (el
+MacBook del laboratorio tal como está: para un segundo destino se repite `install-pull.sh`); la retención por tamaño no llegó a
+dispararse en producción (datos pequeños: probada en pruebas y en el ensayo); **sugerencias al laboratorio, que no son de esta
+auditoría y no se tocaron**: excluir `check/data/system/backups` del paquete diario del servidor
+(`/opt/security-alerts/vps-backup.sh`, línea del `tar` de `check-data`) para que no crezca con los respaldos de la aplicación, y
+valorar para su propio arrastre un usuario restringido como `checkbak` (hoy usa el usuario con `sudo`); **al dueño**: guardar
+`BACKUP_ENCRYPTION_KEY`/`ENCRYPTION_KEY` en su gestor de contraseñas (hoy las copias son el `.env` del servidor, el kit semanal
+del laboratorio y el paquete diario); lo NO VERIFICADO con servicios reales sigue igual (Stripe, Google, 2FA, cámara física del
+kiosco).
 
 ### 8.2 Plan original por fases
 

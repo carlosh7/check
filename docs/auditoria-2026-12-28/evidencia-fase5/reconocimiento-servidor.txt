@@ -1,0 +1,35 @@
+# Reconocimiento del servidor de producción — Fase 5 (v12.44.862) — 2026-12-30 14:21:20 -05
+# Ejecutado por ssh sobre el VPS, sólo lecturas. Direcciones redactadas.
+
+## Respaldos propios de la app: cuántos archivos y cuánto pesan
+archivos de respaldo: 75
+carpetas predeploy: 20
+peso total: 76M
+peso predeploy: 65M	total
+juegos con manifiesto: 0
+estado de verificación: ausente
+disco libre: 187G de la unidad de /opt/check
+
+## ¿Las instantáneas predeploy están cifradas? (firma de los 15 primeros bytes)
+carpeta: predeploy-vHEAD-20261229-180452
+event-0274e90a.db: SQLite format 3
+event-d77eb0e3.db: SQLite format 3
+
+## El paquete diario del laboratorio (vps-backup, 01:00) incluye a Check
+paquete: vps-backup-20261230-010006.tar.gz
+     1986560  ./check-system.db
+    17628272  ./check-data.tar.gz
+tamaño de check-data.tar.gz dentro del paquete: 17628272 bytes
+guion del laboratorio, líneas que tocan a Check:
+78:if sqlite3 /opt/check/data/system/database.db ".backup '$OUT/check-system.db'" 2>/dev/null; then
+81:tar czf "$OUT/check-data.tar.gz" -C /opt check/data check/.env check/docker-compose.yml 2>/dev/null || true
+91:  opt/dolibarr opt/cueflow opt/check opt/security-alerts opt/vps1-docs \
+último estado: OK 20261230-010006 size=1.1G
+verificación semanal del laboratorio: Dec 29 04:02:42 vmi3001547 backup-verify[559314]: OK: vps-backup-20261229-010005.tar.gz (1134482539 bytes, 18 entradas, gzip OK; OneDrive en linea)
+
+## Requisitos para el usuario de sólo lectura
+rrsync: /usr/bin/rrsync (rsync)
+/bin/sh -> dash
+usuario checkbak: no existe (todavía)
+archivos de respaldo legibles por cualquier usuario: 75 de 75
+cifrado definido en .env: sí

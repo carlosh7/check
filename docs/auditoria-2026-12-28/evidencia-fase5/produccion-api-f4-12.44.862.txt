@@ -1,0 +1,39 @@
+✅ 0. versión servida — 12.44.862 (esperada 12.44.862)
+✅ 1. el registro por alias /<algo>/registro abre (antes daba 404) — HTTP 200
+✅ 2. la pantalla de acceso conserva sus cabeceras anti-caché — no-store, no-cache, must-revalidate, proxy-revalidate
+✅ 3. la política de contenido solo permite hojas y fuentes del propio servidor (antes: fuentes de Google) — style-src 'self' · font-src 'self'
+✅ 4. la página jubilada toolbar_v16.html responde 404 limpio — HTTP 404
+✅ 5. 60 consultas seguidas al estado del registro: ninguna da 429 (antes compartía el tope de 50 por 15 min) — 0 bloqueos de 60
+✅ 6. un evento creado pidiendo «sin base propia» nace con base propia y con clave de kiosco (M16: la casilla no tenía efecto) — has_own_db=1 · clave sí
+✅ 7. cuatro asistentes de prueba dados de alta (uno con nombre-fórmula) — 200,200,200,200
+✅ 8. el kiosco registra la entrada con el código de la CREDENCIAL impresa (el de siempre) — HTTP 200 QA F4 Credencial
+✅ 9. el kiosco registra la entrada con el código del BILLETE digital (antes: «Invitado no encontrado») — HTTP 200 QA F4 Billete
+✅ 10. el kiosco registra la entrada con el código antiguo del PORTAL (por identificador) — HTTP 200 QA F4 Portal
+✅ 11. sin la clave del kiosco, un código por identificador se rechaza (403) — HTTP 403
+✅ 12. con la clave del kiosco de OTRO evento también se rechaza (403) — HTTP 403
+✅ 13. volver a pasar la misma credencial no duplica: ya estaba dentro — HTTP 200 alreadyCheckedIn=true
+✅ 14. una foto de 4000×3000 se sube al álbum del evento — HTTP 200 · /uploads/photos/1798661536106_27923b9f.jpg
+✅ 15. la foto guardada mide como máximo 1920 px de lado (antes: 4000 tal cual) — HTTP 200 · 1920×1440 px
+✅ 16. a la foto guardada se le retiraron los metadatos (ubicación, cámara) — sin EXIF
+✅ 17. y pesa menos que el original — 69 KB → 8 KB
+✅ 18. un archivo que no es imagen se rechaza con 400 (antes se guardaba) — HTTP 400 El archivo no es una imagen válida (jpg, png o webp)
+✅ 19. el Excel de invitados neutraliza la celda-fórmula (apóstrofo delante; antes se abría como fórmula) — "'=HYPERLINK(\"http://mal\")"
+✅ 20. el CSV de estadísticas neutraliza la celda-fórmula del nombre del evento — HTTP 200
+✅ 21. el CSV de estadísticas solo lleva cifras: ningún nombre de asistente — sin datos personales
+✅ 22. las tendencias cuentan los asistentes que viven en la base del evento (antes solo miraban la base general) — invitados hoy 5 (mínimo esperado 4)
+✅ 23. el panel de estadísticas global da cifras coherentes — HTTP 200 · totalGuests 983
+✅ 24. un texto legal guardado se lee de vuelta idéntico (la pantalla escribía una clave y leía otra) — HTTP 200/200
+✅ 24b. la marca del evento se sirve saneada: el color válido pasa, el logo de otro servidor se queda fuera (antes ninguna página la pintaba) — HTTP 200/200 · color #A1B2C3 · logo null
+✅ 24c. la hoja de estilos propia que intenta cargar un recurso ajeno se retira entera — HTTP 200 · /* hoja retirada por seguridad */
+✅ 24d. un color que no es un color se descarta (la página usa el suyo) y un logo del propio servidor se respeta — color null · logo /uploads/logo-qa.png
+✅ 24e. un evento que no existe → 404 — HTTP 404
+✅ 24f. la marca se puede quitar: un campo vacío se vacía de verdad (antes «vacío» no se guardaba) — pie null · color null
+✅ 25. el webhook de despliegue, sin configurar, responde 503 «desactivado» (antes 401: parecía un secreto mal puesto) — HTTP 503
+⏳ esperando 61 s para medir el tope del acceso sobre una ventana limpia…
+✅ 26. el acceso admite 10 intentos por minuto y dirección; el 11.º y el 12.º reciben 429 (antes se bloqueaba al 6.º) — 401,401,401,401,401,401,401,401,401,401,429,429
+✅ 27. el 429 del tope viene con el tiempo de espera — retry-after/ratelimit-reset: 57
+✅ 28. limpieza pedida — foto 200 · evento2 200 · evento 200 · legales restaurados
+✅ 29. sin filas del evento en ninguna de las tablas de la maestra — 51 tablas revisadas
+   limpieza: legales restaurados
+
+━━ RESULTADO FASE 4 (API): 35 PASS · 0 FAIL ━━

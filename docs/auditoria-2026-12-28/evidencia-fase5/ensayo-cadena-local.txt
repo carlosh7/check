@@ -1,0 +1,16 @@
+# Cadena completa en local: respaldos reales del contenedor de ensayo → guion de arrastre (modo sin red) → carpeta de destino (2026-12-30 15:08:03 -05)
+fuente: 82 archivos de Check + 10 carpetas predeploy
+## 1.ª pasada
+[check-pull] inicio en modo de prueba local (fuente /tmp/check-ensayo/app/data/system/backups)
+[check-pull] arrastre rsync desde la fuente (intento 1/3)
+[check-pull] comprobación de huellas completa: 23 de 23 juegos
+[check-pull] OK: último juego 2026-12-30T19-37-56-155Z (completo), 23 juegos en la copia, 2,6 MB, huellas completa (23 de 23), verificación del servidor: ok, nuevos: 23
+código de salida: 0
+## 2.ª pasada (sin novedades)
+[check-pull] inicio en modo de prueba local (fuente /tmp/check-ensayo/app/data/system/backups)
+[check-pull] comprobación de huellas parcial: 8 de 23 juegos
+[check-pull] OK: último juego 2026-12-30T19-37-56-155Z (completo), 23 juegos en la copia, 2,6 MB, huellas parcial (8 de 23), verificación del servidor: ok, nuevos: 0
+código de salida: 0
+## destino
+archivos: 82 · predeploy: 0
+sha256sum -c de TODOS los manifiestos: 58 OK · 0 mal

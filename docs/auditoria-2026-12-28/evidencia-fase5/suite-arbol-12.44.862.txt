@@ -1,0 +1,14 @@
+# Suite completa sobre el árbol de trabajo (antes del bump: v12.44.861 + cambios de la Fase 5) — 2026-12-30 14:46:16 -05
+# NODE_ENV=test npx jest --passWithNoTests --testPathIgnorePatterns='/tests/e2e.test.js|/tests/load.test.js' --runInBand
+      at Object.log [as info] (src/utils/logger.js:169:21)
+
+PASS tests/event-manager.test.js
+PASS tests/ai/hardening.test.js
+PASS tests/privacy.test.js
+PASS tests/ai/audit.test.js
+
+Test Suites: 76 passed, 76 total
+Tests:       1 skipped, 1225 passed, 1226 total
+Snapshots:   0 total
+Time:        94.308 s
+Ran all test suites.

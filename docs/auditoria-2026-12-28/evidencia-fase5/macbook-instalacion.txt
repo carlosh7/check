@@ -1,0 +1,37 @@
+=== simulación de la instalación ===
+[install-pull] (simulación) copiaría /tmp/check-backup-install/check-backup-pull.sh a /home/jim/bin/check-backup-pull.sh (0755)
+[install-pull] (simulación) copiaría check-backup-pull.service y check-backup-pull.timer a /home/jim/.config/systemd/user/ (0644)
+[install-pull] (simulación) crearía /home/jim/.config/check-backup.env desde check-backup.env.example (0600)
+[install-pull] (simulación) ejecutaría: systemctl --user daemon-reload
+[install-pull] (simulación) ejecutaría: systemctl --user enable --now check-backup-pull.timer
+[install-pull] (simulación) ejecutaría: systemctl --user list-timers check-backup-pull.timer --no-pager
+[install-pull] (simulación) el dueño puede probar a mano con: systemctl --user start check-backup-pull.service
+
+=== instalación real ===
+[install-pull] guion instalado en /home/jim/bin/check-backup-pull.sh
+[install-pull] unidades instaladas en /home/jim/.config/systemd/user/
+[install-pull] creado /home/jim/.config/check-backup.env (0600)
+[install-pull] IMPORTANTE: edita /home/jim/.config/check-backup.env y pon CHECK_BACKUP_HOST=<ip-tailscale-del-vps>
+[install-pull] IMPORTANTE: necesitas la clave privada en ~/.ssh/check_backup_ed25519
+Created symlink /home/jim/.config/systemd/user/timers.target.wants/check-backup-pull.timer → /home/jim/.config/systemd/user/check-backup-pull.timer.
+NEXT                         LEFT LAST PASSED UNIT                    ACTIVATES
+Wed 2026-12-30 20:20:19 UTC 27min -         - check-backup-pull.timer check-backup-pull.service
+
+1 timers listed.
+Pass --all to see loaded but inactive timers, too.
+[install-pull] instalado. El temporizador correrá cada 3 horas (minuto 20, hora de Bogotá).
+[install-pull] Para probar ahora a mano: systemctl --user start check-backup-pull.service
+[install-pull] Para ver el registro:     journalctl --user -u check-backup-pull.service -f
+
+=== configuración: dirección del servidor puesta (sin mostrarla) ===
+líneas de direcciones del servidor en la configuración: 1
+600 jim /home/jim/.config/check-backup.env
+755 jim /home/jim/bin/check-backup-pull.sh
+644 jim /home/jim/.config/systemd/user/check-backup-pull.timer
+644 jim /home/jim/.config/systemd/user/check-backup-pull.service
+
+=== temporizador ===
+enabled
+active
+NEXT                         LEFT LAST PASSED UNIT                    ACTIVATES
+Wed 2026-12-30 20:20:19 UTC 27min -         - check-backup-pull.timer check-backup-pull.service

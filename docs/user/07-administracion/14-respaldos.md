@@ -92,8 +92,10 @@ el servidor no tiene ninguna llave para entrar en el MacBook.
    acepta conexiones desde la dirección de `casasmart` en la red privada (Tailscale).
 2. Cada 3 horas (y al despertar, si estaba apagado), `casasmart` descarga los archivos nuevos a
    `~/Check_Backups/`. Lo que ya tiene no se vuelve a bajar.
-3. Comprueba la huella de cada tanda con su manifiesto. Si un archivo llegó mal, lo aparta en
-   `corruptos/` y lo vuelve a bajar en la siguiente pasada.
+3. Comprueba las huellas de cada tanda con su manifiesto: todas una vez al día, y en cada pasada las de las 8
+   tandas más recientes (son las únicas que pueden haber llegado a medias; revisar toda la copia cada 3 horas
+   sería leerla entera ocho veces al día). Si un archivo llegó mal, lo aparta en `corruptos/` y lo vuelve a bajar
+   en la siguiente pasada; las copias rotas se guardan 14 días por si hay que mirarlas.
 4. Aplica su propia retención: **14 días**, como máximo **10 GiB** y nunca por debajo de las 3
    tandas más recientes. Lo que el servidor borra **sigue** en el MacBook hasta que venza ese plazo.
 5. Si algo no cuadra, avisa por Telegram con el mismo bot del laboratorio
