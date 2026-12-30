@@ -1,0 +1,29 @@
+✅ 0. versión servida — 12.44.864 (esperada 12.44.864)
+✅ 1. SweetAlert2 se carga desde /vendor (script y hoja de estilos), no de un CDN — {"/vendor/sweetalert2/11.14.5/sweetalert2.min.css":200,"/vendor/sweetalert2/11.14.5/sweetalert2.min.js":200,"/vendor/qrcode-generator/1.4.4/qrcode.js":200,"/vendor/fonts/inter/inter-variable-latin.woff2":200,"/vendor/fonts/material-symbols/material-symbols-outlined-app.woff2":200}
+✅ 2. el objeto de los avisos (Swal) está disponible en la pantalla de acceso — typeof Swal = function
+✅ 3. ninguna de estas librerías se pide a un servidor externo — ["/vendor/sweetalert2/11.14.5/sweetalert2.min.js?v=12.44.864"]
+✅ 4. un aviso se dibuja con su estilo (fondo blanco, esquinas redondeadas, centrado) — fondo rgb(255, 255, 255) · radio 5px · ancho 358 px
+✅ 5. jsPDF y autoTable se cargan desde /vendor — ["/vendor/jspdf/2.5.2/jspdf.umd.min.js=200","/vendor/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js=200"]
+✅ 6. el generador de PDF y su tabla quedan listos — {"jspdf":"function","autotable":"function"}
+✅ 7. una exportación real con tabla produce un PDF válido — %PDF · 4500 bytes · 1 página(s)
+✅ 8. asistente de prueba dado de alta por la API — HTTP 200 id 8e015d94…
+✅ 9. el portal del asistente abre con su enlace (sin sesión) y muestra el evento — «QA F4 produccion (borrar)»
+✅ 10. el portal también carga los avisos desde /vendor — typeof Swal = function
+✅ 11. nada pide sesión en el portal — 0 respuestas 401
+✅ 12. la tarjeta "Kiosco de auto-registro" muestra un enlace servible (dirección real del kiosco, evento y clave) — https://chek.smarteventos.co/html/pages/kiosk.html?eid=409ffa3f-9bfb-4694-b2bd-5c0b682229be&kt=<clave>
+✅ 13. ese enlace, abierto SIN sesión, levanta el kiosco de ese evento (antes abría la pantalla de acceso) — «Kiosko | QA F4 produccion (borrar) · QA F4 produccion (borrar)»
+✅ 16. el billete carga el generador de códigos y la captura de imagen desde /vendor (la librería que pedía al CDN no existía) — typeof qrcode = object · qrcode-generator/1.4.4/qrcode.js=200 · html2canvas/1.4.1/html2canvas.min.js=200
+✅ 17. el código QR del billete se dibuja en la página, sin pedirlo a un tercero — lienzo dibujado · ninguna imagen de terceros
+✅ 18. ese código SE LEE con el lector del kiosco y dice quién es (asistente y evento) — {"g":"8e015d94-4344-4252-b8fc-8e6baf8ae9b5","e":"409ffa3f-9bfb-4694-b2bd-5c0b682229be"} (al intento 2)
+✅ 19. el billete no habla con ningún otro servidor (ni el de códigos de terceros, ni un CDN) — static.cloudflareinsights.com ×1
+✅ 20. nada pide sesión en el billete — 0 respuestas 401
+✅ 21. el kiosco carga la librería del lector desde /vendor y el servidor le permite usar la cámara (antes: librería en 404 y cámara prohibida) — Html5Qrcode = function · /vendor/html5-qrcode = 200 · política: geolocation=(), microphone=(self), camera=(self)
+✅ 22. al pulsar el lector, la cámara arranca — vídeo en marcha
+✅ 23. lee la credencial por cámara y registra la entrada de verdad — «¡Bienvenido, QA F3 Portal!» · servidor: respuesta 200 {"success":true,"alreadyCheckedIn":false,"guest":{"name":"QA F3 Portal"}}
+✅ 24. el panel tiene el generador de códigos propio (cargado desde /vendor al abrir; antes el código se pedía a un servicio de terceros) — ["/vendor/qrcode-generator/1.4.4/qrcode.js","/js/modules/check-qr.js"] · qrcode.toDataURL = function · QRCode.toDataURL = function · PNG sí (7690 caracteres)
+✅ 25. la página pública carga el mapa y su generador de códigos desde /vendor — L.map = function · QRCode = function · leaflet/1.9.4/leaflet.js=200 · leaflet/1.9.4/leaflet.css=200 · qrcodejs/1.0.0/qrcode.min.js=200
+✅ 26. la página pública no pide librerías a ningún CDN (solo fuentes y, si hay ubicación, las casillas del mapa de OpenStreetMap) — static.cloudflareinsights.com ×1
+✅ 14. consola sin errores de la aplicación — (14 avisos en total, 0 propios; 7 son el script que inyecta Cloudflare)
+✅ 15. ningún aviso de la política de contenido de la aplicación (el de estilos en línea desapareció con la librería auto-alojada) — 0 · 7 del script que inyecta Cloudflare (fuera de la aplicación)
+==== navegador Fase 3: 27 bien · 0 mal ====
+(results-browser-fase3-prod-12.44.864-1798667404434.txt)

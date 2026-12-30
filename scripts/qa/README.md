@@ -398,3 +398,29 @@ Reglas de esta ronda:
   le manda.
 - La API de campañas de correo guarda `scheduled_at` sin normalizar la zona; hoy **ningún formulario del panel lo
   envía** (y en producción no hay campañas), así que se dejó anotado, sin tocar.
+
+## A42 (v12.44.864): arreglo urgente — las importaciones entre módulos llevan la versión
+
+**Qué pasó.** La v12.44.863 se desplegó a las 21:06 UTC y el panel dejó de arrancar en producción: los archivos de
+`/js` se cachean un día (navegador) y Cloudflare los guarda en su borde; el HTML pedía `app.js?v=12.44.863`
+(nuevo), pero dentro de `app.js` la línea era `import … from './src/frontend/utils.js'` (sin versión): el navegador
+recibía el `utils.js` viejo, sin `fechaDeEvento`, y el enlace de módulos falla. **Lo destapó la ronda a los 3
+minutos** (`validate-browser-fecha.js` y `validate-browser-fase1.js` en 0: «App is not defined»). Se detuvo la ronda,
+se arregló, se probó en navegador local y se publicó la v12.44.864 a las 21:24 UTC (18 minutos).
+
+**El arreglo.** Las 63 importaciones estáticas entre módulos propios llevan `?v=<versión>`; `bump-version.js` las
+mantiene; jest las resuelve ignorando la versión (`moduleNameMapper` de `package.json`); la prueba
+`tests/hardening-modulos-version-2026-12-30.test.js` no deja añadir una sin versión.
+
+Reglas:
+
+- **Tras un despliegue que toque módulos del navegador, lo PRIMERO es cargar la página en un navegador real contra
+  producción**, antes de cualquier otra prueba. Esa noche los API y el `.ics` iban bien y el panel estaba caído.
+- **Ver la cabecera `cf-cache-status`** de un archivo estático (`curl -D - …`) dice si Cloudflare lo está sirviendo
+  de su caché; con `MISS` y luego `HIT` ya se sabe que cachea. `md5sum` en repo, disco y contenedor descarta el
+  servidor; si los tres coinciden y el navegador recibe otra cosa, es la caché.
+- **Un «0 bien» de un guion de navegador puede ser un panel caído, no un fallo del guion**: leer la línea
+  `[pageerror]` del registro antes de tocar el guion.
+- **La primera pasada de un testigo con jest puede venir de su caché**: usar `--no-cache` para ver el rojo de verdad.
+- **Detener una ronda**: el conductor real no es el pid que devuelve `setsid nohup` (éste es el padre); buscar
+  `ps -eo pid,ppid,cmd | grep correr-NNN` y matar primero el `bash` del guion y luego el `node` que corre.

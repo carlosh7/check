@@ -11,14 +11,15 @@ administración y datos de cada evento en su propia base SQLite.
 
 ## Estado actual (2026-12-30)
 
-- **Versión:** v12.44.863 (cierre de la auditoría integral: documentación y el arreglo de las fechas de los
-  eventos, A39–A41; el número
+- **Versión:** v12.44.864 (cierre de la auditoría integral: documentación, el arreglo de las fechas de los
+  eventos —A39–A41— y el de las importaciones entre módulos —A42—; el número
   vigente siempre en [`package.json`](package.json)).
-- **Auditoría integral 2026-12-28:** seis fases arregladas y validadas en producción
-  (v12.44.854 → v12.44.862): dinero y privacidad, integridad de datos, correo y cuentas,
-  dependencias e imagen, esquema/bitácora/frontal, y respaldos. La séptima es esta versión: documentación
-  puesta al día y **A39–A41** (la fecha de un evento sin hora se pintaba un día antes en Colombia, y el
-  servidor entendía las fechas en hora UTC). Acta, estado por fase y evidencia:
+- **Auditoría integral 2026-12-28, CERRADA:** siete fases arregladas y validadas en producción
+  (v12.44.854 → v12.44.864): dinero y privacidad, integridad de datos, correo y cuentas,
+  dependencias e imagen, esquema/bitácora/frontal, respaldos, y documentación con **A39–A42** (la
+  fecha de un evento sin hora se pintaba un día antes en Colombia; el servidor entendía las fechas en
+  hora UTC; Google Calendar con hora de México; y las importaciones entre módulos sin versión, que
+  costaron 18 minutos de panel caído). Acta, estado por fase y evidencia:
   [`docs/AUDITORIA-2026-12-28.md`](docs/AUDITORIA-2026-12-28.md).
 - **Decisiones pendientes del dueño** (no bloquean el uso): la plantilla de correo al crear
   un evento está inerte (M19: retirarla o reconectarla); el billete digital lleva
@@ -125,7 +126,7 @@ La compuerta de publicación es la suite **en serie** (así la corre el desplieg
 NODE_ENV=test npx jest --passWithNoTests --testPathIgnorePatterns='/tests/e2e.test.js\|/tests/load.test.js' --runInBand
 ```
 
-Verificada el 2026-12-30 sobre la v12.44.863: **77 suites · 1.256 pruebas ✓ · 1 omitida**. Cubre, entre lo
+Verificada el 2026-12-30 sobre la v12.44.864: **78 suites · 1.261 pruebas ✓ · 1 omitida**. Cubre, entre lo
 demás: permisos y control de acceso por evento, registro y acceso (desafío, bloqueo, 2FA),
 esquema de bases nuevas y antiguas, historial de cambios, exportaciones sin celdas-fórmula,
 librerías auto-alojadas (`public/vendor`) y política de contenido, puerto en contenedor,

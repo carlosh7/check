@@ -1,0 +1,11 @@
+✅ 0. el evento de la semilla queda con fecha SIN hora («2027-02-14») — fecha 2027-02-14 · original 2027-02-14
+✅ 1. la fila del evento en la lista muestra el día correcto SIN hora inventada — event QA F4 produccion (borrar) 14 feb 2027 -- — QA 0 / 0 Reg. / Asist. schedule Próximo · esperaba «14 feb 2027» sin hora
+✅ 2. la cabecera de Configuración dice «14 de febrero de 2027» — muestra «14 de febrero de 2027»
+✅ 3. el formulario de datos muestra 2027-02-14T00:00 (medianoche local, no UTC) — muestra «2027-02-14T00:00»
+✅ 4. el carrusel «Editar Evento» muestra 2027-02-14T00:00 — muestra «2027-02-14T00:00»
+✅ 5. la página de aterrizaje muestra el día correcto y sin «00:00» — muestra «domingo, 14 de febrero de 2027» · esperaba que contuviera «domingo, 14 de febrero de 2027»
+✅ 6. el billete muestra el día correcto y sin hora inventada — muestra «domingo, 14 de febrero de 2027» · esperaba que contuviera «domingo, 14 de febrero de 2027»
+✅ 7. la fecha original del evento queda restaurada — fecha 2027-02-14 (original 2027-02-14)
+✅ 8. consola del navegador sin errores de la aplicación — (4 avisos externos)
+
+==== RESULTADO navegador fecha [prod]: ✅ 9/9 ====

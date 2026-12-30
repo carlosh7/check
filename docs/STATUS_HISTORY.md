@@ -6,6 +6,105 @@ Historial detallado y fechado de sesiones. La entrada más reciente va arriba.
 
 ---
 
+## 2026-12-30 — Auditoría integral, Fase 6: documentación, cierre y la fecha de los eventos (v12.44.863 → v12.44.864)
+
+Salió en **dos versiones el mismo día**. La primera (commit `9b04b56`, etiqueta `v12.44.863`) traía la documentación
+puesta al día y el arreglo de las fechas de los eventos (**A39–A41**) —y **rompió el panel en producción** durante
+18 minutos (**A42**). La segunda (commit `1ce291f`, etiqueta `v12.44.864`) es el arreglo urgente. Dos agentes
+—one para A39 en el navegador, otro para su espejo en el servidor— y cuatro de documentación, integrados por el
+principal. Evidencia en `docs/auditoria-2026-12-28/evidencia-fase6/`.
+
+### 1. Qué se cerró
+
+| Hallazgo | Arreglo | Prueba |
+|---|---|---|
+| **A39** la fecha sin hora se pintaba un día antes | Ayudante `fechaDeEvento` en el navegador: la fecha sin hora es un día de calendario (medianoche local). 20 sitios de `app.js` más las páginas de aterrizaje, portal y billete; las listas ya no inventan una hora; «Editar Evento» y «Aplazar evento» usan el criterio de los formularios | `hardening-fecha-evento` 20/20 · `validate-browser-fecha.js` 9/9 |
+| **A40** el servidor entendía las fechas en hora UTC | Módulo `src/utils/fecha.js` con la zona de la aplicación (`APP_TIMEZONE`, defecto `America/Bogota`): la hora guardada sin zona es hora de reloj de esa zona. Calendario `.ics` (día sin hora → evento de día completo), PDF, certificados, recibo, asistente de chat, «hoy» de encuestas y correo, calendario del panel, sellos «Generado» | `hardening-fecha-servidor` 21/21 · visto en producción en el `.ics` del evento real (de la 1 p.m. a las 6 p.m.) |
+| **A41** Google Calendar con hora de Ciudad de México | `fechasDeCalendario()` arma el rango con la zona de la aplicación; día sin hora → evento de día completo con fin exclusivo | ídem · **NO VERIFICADO** con cuenta real de Google |
+| **A42** importaciones entre módulos sin versión (crítico) | Las 63 importaciones estáticas entre módulos del navegador llevan `?v=<versión>`; el bump las mantiene; jest las resuelve ignorando la versión | `hardening-modulos-version` 5/5, vista en rojo |
+| Documentación | README, WORKFLOW, instalación, arquitectura, API, SDK 1.1.0, informe y plan maestro; guías de usuario (dos nuevas: espacios y Google Sheets; ocho que no figuraban en el índice, añadidas); documentos de UI Studio movidos a `docs/legacy/ui-studio/` | 176 enlaces locales revisados · variables de entorno cotejadas contra el código |
+
+### 2. Lo que importa, contado en corto
+
+- **La fecha sin hora.** Casi todos los eventos la tienen sin hora; el navegador la leía como medianoche UTC y en
+  Colombia son las 7 de la tarde del día anterior. En la lista además se inventaba una hora.
+- **El espejo en el servidor.** Produce en UTC sin zona configurada, y las fechas con hora se guardan **sin zona**
+  (`2026-09-11T18:00` es «6 de la tarde en Colombia»). Todo lo que arma el servidor iba cinco horas desplazado: el
+  calendario del evento real caía a la 1 p.m.; un evento de 8 p.m. salía al día siguiente en chat, PDF y
+  certificados; «hoy» cambiaba de día a las 7 p.m., en pleno evento.
+- **Cómo apareció A39:** mi prueba de navegador de la Fase 1 sólo comprobaba que hubiera «una fecha». **Cómo
+  apareció A40:** revisé yo el trabajo del agente de A39 y consulté la base real antes de diseñar.
+- **La incidencia.** La contamos en el apartado 4, que es donde toca.
+
+### 3. Cómo se publicó y validó
+
+- **Suite:** 77/77 · 1256 ✓ (863) → **78/78 · 1261 ✓** (864).
+- **v12.44.863**, desplegada 21:06 UTC: versión servida, salud «ok», calendario del evento real corregido
+  (`DTSTART:20260911T230000Z`). **A los 3 minutos la ronda destapó el panel caído** (navegador F1 y fecha en 0:
+  «App is not defined»). Ronda detenida.
+- **Arreglo:** comprobado antes en navegador local con la instancia del árbol (F0 20/20, fecha 9/9, F1 28/28),
+  suite completa, publicado y desplegado a las 21:24 UTC. Navegador real contra producción: fecha **9/9**
+  (lista «14 feb 2027» sin hora, cabecera, página de invitación y billete con el día correcto).
+- **Ronda de la v12.44.864 en producción:** calendario `.ics` 2/2 (el evento sin hora, de día completo; el evento
+  real, a las 6 p.m. de Colombia) · respaldos **13/13** (dos pasadas) · dirección real 9/9 · fecha en navegador
+  **9/9** · API F0 34/34, F1 33/33, F2 38/38, F4 35/35 · navegador F0 20/20, F1 28/28, F2 18/18, F3 27/27, F4
+  29/29 (28/29 en la primera pasada: el paso 16, la cámara simulada; 29/29 al repetirlo) · cuestionario 14/14.
+- **Cierre:** evento y usuarios de prueba borrados (DELETE 200 → 404; también los dos eventos extra que crean los
+  guiones de navegador); bases reales **idénticas** a la foto de antes (maestra 339 / 116 tablas; «Matrimonio de
+  cami»: 978 invitados, integridad ok).
+
+### 4. La incidencia, contada tal cual
+
+- **Qué pasó.** Al publicar la v12.44.863 el panel dejó de arrancar en producción durante **18 minutos**
+  (21:06–21:24 UTC del 30 de diciembre). Las API públicas, la página de invitación y el registro siguieron
+  funcionando; lo que falló fue entrar al panel.
+- **Por qué.** Los archivos de `/js` se cachean un día en el navegador y Cloudflare los guarda en su borde. El HTML
+  pedía `app.js?v=12.44.863` (nuevo), pero `app.js` importaba `./src/frontend/utils.js` **sin versión**: el
+  navegador recibía el `utils.js` viejo de la caché, que no tenía `fechaDeEvento` (añadida por A39), y el enlace de
+  módulos falla. Mientras ese módulo no cambiaba de exportaciones, la mezcla no hacía daño: llevábamos meses con
+  esta bomba puesta sin saberlo.
+- **Quién tuvo el fallo en su navegador.** Cualquiera que cargara el panel entre las 21:06 y las 21:24, y quien
+  lo hubiera cargado antes con `utils.js` en caché (hasta 24 horas después): la v12.44.864 lo resuelve porque
+  estrena direcciones nuevas.
+- **Cómo se detectó.** Por la validación en vivo, que es para lo que existe: el primer guion de navegador cayó a 0.
+  **Lo que hice mal:** publiqué un cambio que añadía exportaciones a un módulo ya en caché sin cargar antes la
+  página en un navegador real contra producción; sólo miré la versión servida y el `.ics`.
+- **Arreglo y prevención.** v12.44.864: todas las importaciones entre módulos llevan la versión (regla escrita en
+  `AGENTS.md` y `WORKFLOW.md`; prueba que lo exige). Y regla nueva en `scripts/qa/README.md`: tras un despliegue
+  que toque módulos, lo primero es abrir la página en un navegador real.
+
+### 5. Errores propios de esta fase
+
+- **La incidencia de A42**, arriba. La más seria de toda la auditoría, y la causé yo.
+- A39 se me escapó en la Fase 4: la prueba sólo comprobaba que hubiera «una fecha».
+- El agente de A39 dejó rota una línea ajena a su tarea en `utils.js` (`script.integrity` donde la variable era
+  `link`): vista en mi revisión del diff.
+- El agente del servidor dio por «ajeno a su tarea» el único archivo en rojo de su suite completa; era el cruce
+  real entre los dos agentes (`hardening-m7` ejecuta funciones de `app.js` aisladas y le faltaba `fechaDeEvento`).
+- Mi especificación del fin exclusivo era ambigua (un evento de día completo con fecha de fin **con hora** saldría
+  un día corto); corregido con prueba testigo.
+- Escribí una expectativa confusa en la prueba 16 y la corregí antes de ejecutar; dos ediciones fallaron por copiar
+  mal el texto a buscar (sin efecto); `validate-respaldos.js` marcó «mal» su paso 12 a los 5 minutos de un arranque
+  (la aplicación verifica a los 15): guion corregido para distinguir «pendiente del arranque».
+- Los documentos de los agentes traían cifras inventadas (suite «77 · 1.244», contraseña «10», topes «5/min»):
+  cotejadas una a una contra el código.
+
+### 6. Pendiente al cerrar el plan (no es código: decisiones del dueño y cosas sin verificar)
+
+- **Decisiones del dueño:** M19 (plantilla de correo al crear evento), `/legal/*` sin conectar al panel, billete
+  digital con identificadores sin secreto, el script que Cloudflare inyecta, claves de kiosco de los dos eventos
+  reales, la cuenta `e2e-prod@test.local` (ADMIN pendiente en producción), cifrar o no las instantáneas
+  `predeploy`, retirar el respaldo de emergencia en claro (A38), legal L-0/N-6 (abogado).
+- **Anotado, sin tocar:** la API de campañas de correo guarda `scheduled_at` sin normalizar la zona (hoy ningún
+  formulario del panel lo envía).
+- **Sugerencias al laboratorio** (no son de esta auditoría): excluir `check/data/system/backups` del paquete diario
+  de `vps-backup.sh`, usuario restringido para su propio arrastre, llave privada en un gestor de contraseñas.
+- **NO VERIFICADO con servicios reales:** Stripe, Google, 2FA, cámara física del kiosco, Google Calendar (sólo
+  pruebas unitarias del rango que se le manda). Restaurar en un servidor nuevo desde el MacBook no se ensayó de
+  punta a punta.
+
+---
+
 ## 2026-12-30 — Auditoría integral, Fase 5: respaldo fuera del servidor (v12.44.862)
 
 Salió en **una versión** (commit `bb66839`, etiqueta `v12.44.862`), construida por dos agentes —retención,

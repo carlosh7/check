@@ -1,0 +1,34 @@
+✅ 0. versión servida — 12.44.864 (esperada 12.44.864)
+✅ 1. la pantalla de acceso no pide nada a servidores de fuera (antes: las fuentes de Google) — static.cloudflareinsights.com ×2
+✅ 2. la letra se ve con la fuente propia (Inter en /css/fonts*.css) y cargan las dos hojas de fuentes — {"inter":true,"hojas":["/css/fonts.css?v=12.44.864","/css/fonts-app.css?v=12.44.864"]}
+✅ 3. sesión abierta con el usuario de prueba y evento del seed cargado — evento «QA F4 produccion (borrar)»
+✅ 3b. los iconos del panel se ven con la fuente propia (cada uno ocupa un cuadro; ninguno sale como palabra) — 25 iconos visibles · fuente pedida: /vendor/fonts/material-symbols/material-symbols-outlined-app.woff2
+✅ 4. un texto legal editado y guardado SIGUE ahí tras recargar la página (antes los botones no guardaban) — <h2>QA Fase 4</h2><p>Texto de prueba 1798666644986 — se restaura al te
+✅ 5. la casilla «Permitir solicitar cuenta»: un clic = UNA petición y el valor cambia — peticiones 1 (PUT /api/settings) · true → false
+✅ 6. «Nueva encuesta» abre UNA sola cosa (el constructor; antes también el diálogo de una pregunta) — {"builder":true,"modalPregunta":false}
+✅ 7. «Ver código QR» abre su ventana con el código y la dirección del registro del evento — /registro.html?event=409ffa3f-9bfb-4694-b2bd-5c0b682229be
+✅ 8. ese código SE LEE y dice la dirección del registro del evento — /registro.html?event=409ffa3f-9bfb-4694-b2bd-5c0b682229be
+✅ 9. la ventana del código se cierra con Escape
+✅ 10. seis asistentes de prueba dados de alta (uno con etiquetas en el nombre, otro con nombre-fórmula) — 6 dados de alta
+✅ 11. en Asistencia, un nombre con etiquetas se pinta como TEXTO (no se crea la imagen ni se ejecuta nada) — nombre visible como texto
+✅ 12. en la lista de eventos, un nombre con etiquetas se pinta como TEXTO — nombre cambiado HTTP 200 · 5 eventos · nombre visible como texto
+✅ 13. «Exportar» en la lista de eventos: la celda-fórmula sale con apóstrofo delante — "'=HYPERLINK(\"\"http://mal\"\") QA F4\""
+✅ 14. la exportación de asistencia desde el panel: la celda-fórmula sale con apóstrofo delante — encontrada «'=HYPERLINK»
+✅ 14b. la exportación en EXCEL de la asistencia se descarga y abre como XLSX de verdad (antes nunca funcionaba: faltaba la librería) — asistentes_evento_undefined_1798666685592.xlsx · 10 filas · librería: HTTP 200
+✅ 15. el kiosco lee por cámara el código del BILLETE digital y registra la entrada (antes: «Invitado no encontrado») — «¡Bienvenido, QA F4 Billete!» · petición {"guest_id":"5cf4c353-4fea-4d7f-8037-90fb6a5a1786","event_id":"409ffa3 · respuest
+❌ 16. el kiosco lee por cámara el código que muestra el PORTAL del asistente y registra la entrada — sin pantalla de bienvenida · 
+✅ 17. en el portal, un asistente escanea con la cámara el código de otro y quedan conectados (antes nunca funcionaba) — «✅ ¡Conexión realizada con QA F4 Net B!» · respuesta 200 {"success":true,"alreadyConnected":false,"guest":{"name":"QA F4 Net B"}}
+✅ 18. con una cabecera, una política y un logo maliciosos, en el registro público NO se ejecuta nada — nada se ejecutó
+✅ 19. la marca del evento se ve en su registro público: color, cabecera, pie y hoja de estilos propias (antes ninguna página las pintaba) — {"color":"#E11D48","hoja":true,"radio":"31px","cabecera":"Hola desde la marca QATexto de cabecera"}
+✅ 20. de la cabecera se retiran los scripts, las imágenes con trampa y el estilo que fija elementos en pantalla (se queda el color) — script false · img false · estilo |rgb(1, 2, 3)
+✅ 21. la política del registro se pinta saneada (texto sí, trampas no) — Acepto las condiciones QA
+✅ 22. el logo del formulario se carga del propio servidor aunque su dirección viniera con comillas de trampa — /icon-192.png
+✅ 23. el registro público no pide nada a servidores de fuera — static.cloudflareinsights.com ×1
+✅ 24. la dirección /<algo>/registro abre el formulario (antes daba 404) — HTTP 200
+✅ 25. consola sin errores de la aplicación — (14 avisos en total, 0 propios; 7 son el script que inyecta Cloudflare)
+✅ 26. ningún aviso de la política de contenido de la aplicación — 0
+   limpieza: asistentes 6 borrados · nombre, marca, registro y textos legales restaurados
+==== navegador Fase 4: 28 bien · 1 mal ====
+--- fallos de esta corrida ---
+FAIL 16. el kiosco lee por cámara el código que muestra el PORTAL del asistente y registra la entrada — sin pantalla de bienvenida · 
+(results-browser-fase4-prod-12.44.864-1798666736782.txt)

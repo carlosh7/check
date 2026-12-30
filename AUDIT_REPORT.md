@@ -1,4 +1,4 @@
-# AUDIT_REPORT.md — Check Pro v12.44.863
+# AUDIT_REPORT.md — Check Pro v12.44.864
 
 **Auditoría técnica independiente** · Fecha: 2026-08-21 · Alcance: commit `85f52be` (1.955 commits)
 **Método:** análisis estático + verificación runtime real (`npm ci`, tests, arranque, curl). No se modificó código fuente.
@@ -6,12 +6,14 @@
 > **ACTUALIZACIÓN v12.44.863 — CIERRE DE LA AUDITORÍA INTEGRAL (2026-12-30).**
 > Punto de partida (acta del 2026-12-28, `docs/AUDITORIA-2026-12-28.md`, base v12.44.853): barrido completo del
 > proyecto con **4 hallazgos críticos + 14 altos · 14 medios · 7 de higiene · 10 piezas a medias**, y un plan de
-> arreglo en **7 fases** aprobado por el dueño (§8 del acta). Las **fases 0 a 5 quedaron cerradas y validadas en
-> vivo en producción** entre el 28 y el 30 de diciembre (v12.44.854 → v12.44.862); la **Fase 6** (documentación y
-> cierre, más lo que destapó al repasar la última regresión: **A39–A41**) sale en la **v12.44.863**. El ciclo de
+> arreglo en **7 fases** aprobado por el dueño (§8 del acta). **Las siete fases quedaron cerradas y validadas en
+> vivo en producción** entre el 28 y el 30 de diciembre (v12.44.854 → v12.44.864). La **Fase 6** (documentación y
+> cierre, más lo que destapó al repasar la última regresión: **A39–A41**) salió en la **v12.44.863**; el mismo día
+> salió la **v12.44.864** con el **arreglo urgente A42** (un módulo viejo en caché dejó el panel sin arrancar
+> durante 18 minutos; las importaciones entre módulos llevan ahora la versión). El ciclo de
 > cada fase: suite completa en serie + pruebas nuevas que fallan sin el arreglo + guiones de API y de navegador
 > real contra producción + limpieza verificada (los datos de prueba se borran y las bases reales quedan idénticas).
-> La suite pasó de **621 pruebas (Fase 0) a 1.256 ✓ en 77/77 archivos** (v12.44.863, 1 omitida); el detalle por
+> La suite pasó de **621 pruebas (Fase 0) a 1.261 ✓ en 78/78 archivos** (v12.44.864, 1 omitida); el detalle por
 > versión, en `docs/STATUS_HISTORY.md`. Evidencia por fase:
 > `docs/auditoria-2026-12-28/evidencia-fase0..6/` · estado por hallazgo: acta §8.1 · actas fechadas:
 > `docs/STATUS_HISTORY.md` · herramientas: `scripts/qa/README.md`.
@@ -24,7 +26,7 @@
 > | 3 · Dependencias e infraestructura | v12.44.858 | Dependencias de producción de 16 avisos a **0**; imagen de 2,26 GB a **1,04 GB** sin herramientas de desarrollo; **una sola plantilla de despliegue**; 9 librerías auto-alojadas con licencia y huella; **A27** (crítico, nuevo): el lector de cámara del kiosco nunca pudo funcionar (librería en 404 y cámara prohibida por el propio servidor) y el QR del billete se pedía a un tercero — arreglado y visto en producción. |
 > | 4 · Esquema, bitácora y frontal | v12.44.859 + 860 + 861 | Bases antiguas que arrancan completas sin inventar tablas; exports sin **celdas-fórmula**; un clic = una ejecución; fuentes de Google retiradas; kiosco que lee el billete digital y el código del portal; networking guardado donde viven los asistentes; **A34** la «dirección del cliente» era un nodo de Cloudflare (topes re-dimensionados para la multitud); **A35** los avisos en vivo del cuestionario nunca salieron; **A36** guardar Configuración borraba la fecha del evento. |
 > | 5 · Respaldo fuera del servidor | v12.44.862 | Respaldos con **tope de espacio y cantidad**, verificación periódica diaria con manifiesto de huellas, **copia cifrada cada 3 h al MacBook del laboratorio** con avisos por Telegram y restaurador de un archivo (guía: `docs/user/07-administracion/14-respaldos.md`; detalle: sección «Fase 5» de `scripts/qa/README.md`; reconocimientos de producción y del MacBook fechados el 30/12 en `docs/auditoria-2026-12-28/evidencia-fase5/`). |
-> | 6 · Documentación y cierre | v12.44.863 | Documentación puesta al día (informe, plan maestro, README, WORKFLOW, instalación, arquitectura, API, SDK y guías de usuario; ocho guías que no figuraban en el índice, añadidas). **Y lo que destapó al repasar la regresión de la Fase 5:** **A39** la fecha de un evento sin hora se pintaba un día antes en Colombia (24 sitios en el navegador y su espejo en el servidor); **A40** el servidor entendía las fechas en hora UTC (un evento de 8 p.m. salía al día siguiente en chat, PDF y certificados; el calendario `.ics` del evento real caía cinco horas antes; «hoy» cambiaba a las 7 p.m.); **A41** Google Calendar con la hora de Ciudad de México. Zona horaria de la aplicación configurable: `APP_TIMEZONE`. |
+> | 6 · Documentación y cierre | v12.44.863 + v12.44.864 | Documentación puesta al día (informe, plan maestro, README, WORKFLOW, instalación, arquitectura, API, SDK y guías de usuario; ocho guías que no figuraban en el índice, añadidas). **Y lo que destapó al repasar la regresión de la Fase 5:** **A39** la fecha de un evento sin hora se pintaba un día antes en Colombia (24 sitios en el navegador y su espejo en el servidor); **A40** el servidor entendía las fechas en hora UTC (un evento de 8 p.m. salía al día siguiente en chat, PDF y certificados; el calendario `.ics` del evento real caía cinco horas antes; «hoy» cambiaba a las 7 p.m.); **A41** Google Calendar con la hora de Ciudad de México. Zona horaria de la aplicación configurable: `APP_TIMEZONE`. **Y lo que destapó la propia publicación:** **A42** las importaciones entre módulos no llevaban versión y la v12.44.863 dejó el panel sin arrancar 18 minutos (arreglo urgente v12.44.864). |
 >
 > **Queda abierto — decisiones del dueño y sin verificar** (copiado de las anotaciones «Pendiente que la Fase N
 > deja anotado» del acta): plantillas legales con abogado + RNBD + datos del responsable (**L-0/N-6**, bloqueado

@@ -1,0 +1,8 @@
+== evento de prueba (fecha sin hora 2027-02-14) ==
+DTSTART;VALUE=DATE:20270214
+DTEND;VALUE=DATE:20270215
+== evento real «Matrimonio de cami» (2026-09-11T18:00, seis de la tarde en Colombia) ==
+DTSTART:20260911T230000Z
+DTEND:20260912T010000Z
+✅ .ics sin hora → día completo del 14 de febrero
+✅ .ics evento real → 23:00Z = 6 p.m. de Colombia

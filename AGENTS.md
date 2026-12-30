@@ -185,6 +185,14 @@ la receta completa vive en `WORKFLOW.md`.
 
 **SIN este version bump, el navegador usa cache y NO ve los cambios.**
 
+**Desde la v12.44.864 (A42) las importaciones entre módulos también llevan la versión**
+(`import { LS } from './src/frontend/utils.js?v=12.44.864'`): los archivos de `/js` se cachean un día
+en el navegador y en Cloudflare, y con la v12.44.863 el panel dejó de arrancar en producción porque
+un módulo viejo en caché no tenía una exportación nueva. `scripts/bump-version.js` las actualiza
+solas y la prueba `tests/hardening-modulos-version-2026-12-30.test.js` no deja añadir una sin versión.
+Tras un despliegue que toque módulos del navegador, lo PRIMERO es cargar la página en un navegador
+real contra producción.
+
 **EJEMPLO CORRECTO:**
 - Version actual: 12.31.9
 - Siguiente version: 12.31.10 ✅

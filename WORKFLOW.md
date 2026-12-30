@@ -70,7 +70,10 @@ El primer administrador lo crea el **asistente de primer arranque** al abrir la 
   La suite es autosuficiente: no necesita `.env` y no toca `data/` del desarrollador.
 - **2. Versión:** `node scripts/bump-version.js` sube el último dígito y actualiza TODAS las
   referencias (`package.json`, `app-shell.html`, `index.html`, páginas, `?v=` de `public/js`,
-  `src/docs/swagger.js`). Nunca se edita la versión a mano archivo por archivo.
+  `src/docs/swagger.js`). Nunca se edita la versión a mano archivo por archivo. Desde la v12.44.864
+  incluye las importaciones entre módulos (`import … from './x.js?v='`): `/js` se cachea un día en el
+  navegador y en Cloudflare, y un módulo viejo en caché dejó el panel sin arrancar (A42). La prueba
+  `tests/hardening-modulos-version-2026-12-30.test.js` lo exige.
 - **3. Ensayo:** `scripts/qa/local-up.sh` levanta una copia con datos temporales en
   `127.0.0.1:3999` y escribe el seed en `scripts/qa/.seed.json` (fuera del repo); se corre
   `node scripts/qa/validate-browser.js http://127.0.0.1:3999` y los guiones de fase que

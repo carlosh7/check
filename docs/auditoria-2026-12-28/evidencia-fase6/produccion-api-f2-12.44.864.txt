@@ -1,0 +1,41 @@
+✅ 0. versión servida — 12.44.864
+✅ 1. el estado del registro es público: encendido y con captcha — {"enabled":true,"captcha_required":true}
+✅ 1b. ese estado no suelta ningún otro ajuste
+✅ 1c. registrar sin el desafío anti-robots → 400 y no se crea la cuenta
+✅ 1d. registrar con el desafío resuelto → solicitud enviada
+✅ 1e. la cuenta nace pendiente: entra con su contraseña y se le dice que falta aprobación
+✅ 1f. con el registro apagado: el estado lo dice y registrar → 403
+✅ 1g. quien no es administrador no puede tocar el interruptor — 403
+✅ 1h. al encenderlo el registro vuelve a estar abierto
+✅ 2. cuenta inexistente y contraseña errónea responden exactamente igual — 401 «Usuario o contraseña incorrectos»
+✅ 2b. tras 8 fallos la cuenta queda bloqueada temporalmente (429) y el aviso no habla de contraseñas — «Demasiados intentos fallidos de acceso. Por seguridad, esta cu…»
+✅ 3. el estado de los límites trae el techo de la API por clave (1000 cada 15 min) y ninguno vacío — 26 limitadores
+✅ 3b. la API por clave rechaza claves inventadas
+✅ 3c. el 429 rotando la cabecera se prueba solo en instancia local con el techo bajado (en producción no se carga a propósito)
+✅ 3z. encuestas y formulario de registro previo no piden sesión a un visitante — 200,200
+✅ 4. evento de prueba con encuesta, empresa y cliente
+✅ 5. un productor ajeno recibe 403 en las 6 operaciones de encuestas del evento
+✅ 5b. el dueño sigue viendo las estadísticas con la misma forma
+✅ 5c. una encuesta que no existe → 404; una id mal formada → 400
+✅ 5d. responder la encuesta desde la página pública funciona (evento con base propia)
+✅ 5e. la respuesta queda contada en las estadísticas del dueño
+✅ 5f. el sorteo «poblar desde encuesta» encuentra a quien respondió
+✅ 6. un productor ajeno recibe 404 (como si no existiera) en las 4 operaciones sobre el cliente
+✅ 6b. el cliente tampoco aparece en la lista del productor ajeno
+✅ 6c. crear un cliente dentro de una empresa ajena → 403 y no se crea
+✅ 6d. una id de cliente mal formada → 400
+✅ 6e. el administrador sigue viendo el cliente completo
+✅ 7. las cuentas de Google de una empresa: ajeno → 403; el administrador las ve
+✅ 7b. vincular el evento a una cuenta que no existe → 400; desvincular → 200; id mal formada → 400 — 400 {"error":"Cuenta Google no encontrada"}
+✅ 7c. un productor ajeno no cambia la configuración de Google del evento — 403
+✅ 8. el checkout de un evento sin pago responde limpio — 503 «Pagos con tarjeta no configurados: falta STRIPE_SECRET_KEY»
+✅ 8b. una transacción que no existe → 404 (también en el recibo); una id mal formada → 400
+✅ 8c. el aviso de Stripe sin firma válida → 400 (y no toca nada)
+✅ 8d. validar un cupón que no existe → «no válido» sin error
+✅ 9. evento, empresa, cliente y usuario de prueba borrados; registro vuelto a encendido — 6386b607…
+✅ 10. cerrar sesión responde 200
+✅ 10b. tras cerrar sesión el token ya no sirve
+✅ 11. sin filas del evento en ninguna de las tablas de la maestra — 51 tablas revisadas
+   registro al terminar: {"enabled":true,"captcha_required":true}
+
+━━ RESULTADO FASE 2: 38 PASS · 0 FAIL ━━

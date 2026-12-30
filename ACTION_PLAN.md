@@ -22,8 +22,8 @@ Se ejecuta **fase por fase**, una a la vez, con confirmación del usuario antes 
 «Registro de Ejecución» (abajo) muestra que F0-F5 y la Fase L se ejecutaron, y este archivo conserva vigencia
 como hoja de ruta para lo que quedó diferido. **La auditoría integral fue otra cosa**: un barrido de defectos de
 todo el proyecto (acta: `docs/AUDITORIA-2026-12-28.md`, base v12.44.853) con su propio plan de 7 fases, que se
-ejecutó aparte entre el 28 y el 30 de diciembre (v12.44.854 → v12.44.862, más la v12.44.863 con la documentación y
-los hallazgos A39–A41 sobre las fechas de los eventos), con validación en vivo
+ejecutó aparte entre el 28 y el 30 de diciembre (v12.44.854 → v12.44.862, más la v12.44.863 y la v12.44.864 con la
+documentación y los hallazgos A39–A42 sobre las fechas de los eventos y la caché de los módulos), con validación en vivo
 en producción fase a fase (suite completa en serie, pruebas nuevas que fallan sin el arreglo, guiones de API y
 navegador contra producción, y limpieza verificada). Esa auditoría además re-ensayó varios arreglos de este plan
 y reparó lo que el tiempo había vuelto a romper (se indica en la tabla). Estado por hallazgo: acta §8.1 ·
@@ -37,7 +37,7 @@ Leyenda: ✅ hecho · 🟡 parcial · 🔴 pendiente o diferido. «Acta» = `doc
 |---|---|---|
 | **F0 · 0.1** Seed admin roto | ✅ Hecho (v12.44.784) | delta §2; la auditoría integral lo re-ensayó con bases viejas y creadas de cero (A16 v12.44.854, A23 v12.44.858) |
 | **F0 · 0.2** Exposición de raíz por HTTP | ✅ Hecho (v12.44.784) | delta §2 (solo whitelists; sin `express.static(__dirname)`); el acta ya no lo lista |
-| **F0 · 0.3** `npm test` autodestructivo | ✅ Hecho (v12.44.784) | delta §3; y desde v12.44.859 la suite es **autosuficiente** (A33: `tests/setup-env.js`, no toca `data/`); 1.256 pruebas ✓ en v12.44.863 |
+| **F0 · 0.3** `npm test` autodestructivo | ✅ Hecho (v12.44.784) | delta §3; y desde v12.44.859 la suite es **autosuficiente** (A33: `tests/setup-env.js`, no toca `data/`); 1.261 pruebas ✓ en v12.44.864 |
 | **F0 · 0.4** DATA_PATH imposible | ✅ Hecho (v12.44.784) | delta §2 |
 | **F0 · 0.5** Secretos débiles shipeados | ✅ Hecho (v12.44.802) | delta §2 (sin seeds; wizard de primer arranque; `password-policy.js`) |
 | **F0 · 0.6** CI mínima | 🟡 Hecho entonces, congelado hoy | `.github/workflows/ci.yml` (F0); desde el 2026-11-02 está **prohibido compilar en GitHub por orden del dueño** (acta §3, pieza 10); el guardarraíl real hoy son las compuertas de `scripts/qa/deploy.sh` |
@@ -72,7 +72,7 @@ Leyenda: ✅ hecho · 🟡 parcial · 🔴 pendiente o diferido. «Acta» = `doc
 | **F6** Artefactos IA + console.log | ✅ / 🟡 | Caracteres chinos 0 (v12.44.811; delta §2); console.log parcial deliberado (logs de arranque, delta §2) |
 | **F6** N+1 audit | 🔴 Pendiente | 86 `await-in-loop` en v12.44.853 (acta, B5) |
 | **F6** Deps: Express 5 / multer 2 / sharp 0.35 | ✅ Hecho | Express 5 + helmet 8 (v12.44.792); multer 2.4.0 + sharp 0.35.4 (v12.44.819); **0 avisos de producción** (v12.44.858, Fase 3 del acta) |
-| **F6** Tests (visual.test.js, cobertura contractual) | ✅ / 🟡 | visual.test.js real (v12.44.804; delta); suite 1.256 ✓ (v12.44.863); simuladores de pagos/Google (v12.44.857) — **Stripe, Google y 2FA reales NO verificados** (acta) |
+| **F6** Tests (visual.test.js, cobertura contractual) | ✅ / 🟡 | visual.test.js real (v12.44.804; delta); suite 1.261 ✓ (v12.44.864); simuladores de pagos/Google (v12.44.857) — **Stripe, Google y 2FA reales NO verificados** (acta) |
 | **F6** Backups verificados | ✅ Hecho | v12.44.820 (script + test de restauración) y **verificación periódica automática** (v12.44.862, Fase 5 del acta) |
 | **Fase L** Legal & Compliance | ✅ Ejecutada (v12.44.818-820) con 🔴 del operador | Tabla Fase L (abajo); abiertos: L-0/N-6 (abogado + RNBD + datos del responsable) y `/legal/*` sin conectar al panel (acta, Fase 4) |
 
@@ -270,7 +270,7 @@ Orden: Dashboard → Eventos → Invitados (tabla/pipeline kanban) → Check-in/
 | Backend sin UI | ~55% | <25% |
 | Features nuevas (F4/F5) | — | plus-ones, forms condicionales, sponsors+leads, API keys UI, CRM UI, streaming híbrido |
 
-*Nota 2026-12-30, v12.44.863: la columna «Ahora» de esta tabla corresponde al cierre de estas fases (septiembre de 2026). La suite hoy es **77/77 archivos · 1.256 pruebas ✓** (v12.44.863, `docs/STATUS_HISTORY.md`).*
+*Nota 2026-12-30, v12.44.863: la columna «Ahora» de esta tabla corresponde al cierre de estas fases (septiembre de 2026). La suite hoy es **78/78 archivos · 1.261 pruebas ✓** (v12.44.864, `docs/STATUS_HISTORY.md`).*
 
 ---
 

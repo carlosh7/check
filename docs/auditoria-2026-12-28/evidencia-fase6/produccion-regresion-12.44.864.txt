@@ -1,0 +1,79 @@
+# Ronda de regresión en producción de la v12.44.864 — 2026-12-30, 21:25–21:49 UTC
+# Misma ronda que las fases anteriores, más el calendario .ics, la validación de respaldos y el guion nuevo de la fecha en navegador.
+versión servida: {"version":"12.44.864"}
+tokens: admin 320 caracteres, productor 324 caracteres
+fecha del evento de prueba (2027-02-14, sin hora) → HTTP 200
+ics            rc=0 · 2 bien · 0 mal · 2 s
+respaldos      rc=0 · 13 bien · 0 mal · 7 s
+proxy          rc=0 · 9 bien · 0 mal · 5 s
+browser-fecha  rc=0 · 9 bien · 0 mal · 22 s
+browser-f1     rc=0 · 28 bien · 0 mal · 56 s
+api-f4         rc=0 · 35 bien · 0 mal · 99 s
+browser-f0     rc=0 · 20 bien · 0 mal · 61 s
+browser-f4     rc=1 · 28 bien · 1 mal · 106 s
+browser-quiz   rc=0 · 14 bien · 0 mal · 41 s
+api-f0         rc=0 · 34 bien · 0 mal · 37 s
+api-f1         rc=0 · 33 bien · 0 mal · 26 s
+api-f2         rc=0 · 38 bien · 0 mal · 89 s
+browser-f2     rc=0 · 18 bien · 0 mal · 52 s
+browser-f3     rc=0 · 27 bien · 0 mal · 33 s
+FIN-TODO
+
+## El paso que falló y su repetición
+Navegador F4, paso 16 (el kiosco lee por cámara el código del portal): la cámara simulada no entregó nada en 30 s. El paso 15 (mismo mecanismo, con el billete) y el 17 (cámara del portal) pasaron en la misma corrida. Repetido solo:
+- repetición: 29 bien, 0 mal · paso 16: 16. el kiosco lee por cámara el código que muestra el PORTAL del asist
+Es la cámara fingida intermitente que ya constaba en la Fase 4; la lectura con cámara física NO está verificada.
+
+## Respaldos, segunda pasada (con la verificación de arranque ya cumplida)
+✅ 1. /api/health/full responde con el bloque de cifrado (sesión ADMIN) — HTTP 200
+✅ 2. el último respaldo existe y está cifrado — 85 respaldos, último check_uploads_backup_2026-12-30T21-24-13-704…
+✅ 3. la verificación automática está en verde (últimas 48 h, todos los archivos restaurables) — juego 2026-12-30T21-24-13-704Z, 6 archivos, hace 13 min
+✅ 4. el bloque de cifrado del estado queda en «ok» — status=ok
+✅ 5. sin sesión no se filtra el detalle de la verificación — HTTP 200
+✅ 6. inspección dentro del contenedor — 38 juegos, 85 archivos, 12390 KB
+✅ 7. todos los juegos tienen manifiesto — 38 juegos, 0 sin manifiesto
+✅ 8. todas las huellas de todos los manifiestos coinciden — 85 bien, 0 mal
+✅ 9. retención en vigor: 38 juegos (tope 60), 0 fuera de plazo, 12.1 MB (tope 5120 MB), 10 predeploy (tope 10)
+✅ 10. manifiestos y estado son legibles por cualquier usuario (el de sólo lectura de la copia externa) — manifiesto 644, estado 644
+✅ 11. restauración REAL con restore-backup.js: descifra, abre, integridad ok y tablas presentes — maestra ok (users:5, events:5, guests:0, settings:12, audit_logs:875) · evento ok ({"guests":4})
+✅ 12. el juego verificado por la aplicación es el más nuevo que hay (o llegó hace menos de 20 minutos y está pendiente de su primera verificación) — verificado 2026-12-30T21-24-13-704Z, más nuevo 2026
+✅ Validación de respaldos: 12/12
+
+## Cierre: borrado del evento y los usuarios de prueba
+DELETE /api/events/<QA F4 produccion> → HTTP 200 {"success":true}
+después, pedirlo → HTTP 404 (esperado 404)
+eventos que quedan: «QA auditoria F4b (borrar) 1798665189807» | «QA auditoria F4 (borrar) 1798665189807» | «TEST-PROMOS-834» | «Matrimonio de cami»
+DELETE «QA auditoria F4b (borrar) 1798665189807» → HTTP 200 {"success":true} · luego pedirlo → HTTP 404
+DELETE «QA auditoria F4 (borrar) 1798665189807» → HTTP 200 {"success":true} · luego pedirlo → HTTP 404
+eventos que quedan: «TEST-PROMOS-834» | «Matrimonio de cami»
+usuarios de prueba borrados con scripts/qa/qa-user.js: qa-f4-admin → {"deleted":1}, qa-f4-prod → {"deleted":1}
+## Estado final
+```json
+{"version":"12.44.864","eventos":["Matrimonio de cami","TEST-PROMOS-834"],"usuarios":["ADMIN:APPROVED=1","ADMIN:PENDING=1","PRODUCTOR:APPROVED=1"],"usuarios_qa":[],"maestra":{"user_version":339,"tablas":116},"evento_real":{"nombre":"Matrimonio de cami","user_version":338,"integridad":"ok","invitados":978,"columnas_guests":34},"bases_de_evento_en_disco":["d77eb0e3…"]}
+
+```
+## Bases reales antes y después (idénticas)
+```json
+{
+ "maestra": {
+  "antes": "339 / 116 tablas",
+  "despues": "339 / 116 tablas"
+ },
+ "evento_real": {
+  "antes": {
+   "nombre": "Matrimonio de cami",
+   "user_version": 338,
+   "integridad": "ok",
+   "invitados": 978,
+   "columnas_guests": 34
+  },
+  "despues": {
+   "nombre": "Matrimonio de cami",
+   "user_version": 338,
+   "integridad": "ok",
+   "invitados": 978,
+   "columnas_guests": 34
+  }
+ }
+}
+```

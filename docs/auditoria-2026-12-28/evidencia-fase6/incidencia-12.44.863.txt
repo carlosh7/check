@@ -1,0 +1,35 @@
+# La incidencia de la v12.44.863 (A42), tal como la registraron los guiones — 2026-12-30, 21:08–21:11 UTC
+# Ronda detenida tras el tercer guion. El panel no arrancaba: el navegador recibía el app.js nuevo y el utils.js viejo de la caché.
+
+== navegador fecha ==
+❌ X. el guion se interrumpió — page.waitForFunction: Timeout 40000ms exceeded.
+Errores propios de la consola:
+  [pageerror] The requested module '../../src/frontend/utils.js' does not provide an export named 'fechaDeEvento'
+❌ 8. consola del navegador sin errores de la aplicación — (2 avisos externos)
+
+==== RESULTADO navegador fecha [prod]: ✅ 0/2 ====
+
+== navegador F1 ==
+❌ X. el guion se interrumpió — page.waitForFunction: Timeout 40000ms exceeded.
+❌ 9/10. no se pudo dejar todo como estaba — page.evaluate: ReferenceError: App is not defined
+    at eval (eval at evaluate (:302:30), <anonymous>:2:15)
+    at UtilityScript.evaluate (<anonymous>:304:16)
+    at UtilityScript.<anonymous> (<anony
+❌ 11. consola del navegador sin errores de la aplicación (quedan fuera los avisos de estilo de sweetalert2 y el contador de Cloudflare) — (2 avisos externos)
+
+==== RESULTADO navegador Fase 1 [prod] 12.44.863: 0 bien, 3 mal ====
+
+== lo que servía el servidor a las 21:11 (md5) ==
+repo, disco, contenedor y producción: 9837f70f4cb19884df1ac1000301645e (el archivo NUEVO) · cf-cache-status de utils.js: MISS y luego HIT (Cloudflare cachea) · cache-control: public, max-age=86400
+
+== con la v12.44.864 (21:24 UTC) ==
+✅ 0. el evento de la semilla queda con fecha SIN hora («2027-02-14») — fecha 2027-02-14 · original 2027-02-14
+✅ 1. la fila del evento en la lista muestra el día correcto SIN hora inventada — event QA F4 produccion (borrar) 14 feb 2027 -- — QA 0 / 0 Reg. / Asist. schedule Próximo · esperaba «14 feb 2027» sin h
+✅ 2. la cabecera de Configuración dice «14 de febrero de 2027» — muestra «14 de febrero de 2027»
+✅ 3. el formulario de datos muestra 2027-02-14T00:00 (medianoche local, no UTC) — muestra «2027-02-14T00:00»
+✅ 4. el carrusel «Editar Evento» muestra 2027-02-14T00:00 — muestra «2027-02-14T00:00»
+✅ 5. la página de aterrizaje muestra el día correcto y sin «00:00» — muestra «domingo, 14 de febrero de 2027» · esperaba que contuviera «domingo, 14 de febrero de 2027»
+✅ 6. el billete muestra el día correcto y sin hora inventada — muestra «domingo, 14 de febrero de 2027» · esperaba que contuviera «domingo, 14 de febrero de 2027»
+✅ 7. la fecha original del evento queda restaurada — fecha 2027-02-14 (original 2027-02-14)
+✅ 8. consola del navegador sin errores de la aplicación — (4 avisos externos)
+==== RESULTADO navegador fecha [prod]: ✅ 9/9 ====
