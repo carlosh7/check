@@ -58,7 +58,8 @@ while IFS= read -r f; do
   esac
 done < "$LIST.keep"
 rm -f "$TOOLS/_gate.mjs"
-LOAD=$(cd "$REPO" && NODE_ENV=test node -e "
+GATE_DATA=$(mktemp -d /tmp/check-gate-XXXXXX)
+LOAD=$(cd "$REPO" && DATA_PATH="$GATE_DATA/data" NODE_ENV=test node -e "
 require('dotenv').config();
 const fs=require('fs');let mal=0,n=0;
 for(const f of fs.readdirSync('src/routes')){ if(!f.endsWith('.js')) continue; n++; try{ require('./src/routes/'+f); }catch(e){ mal++; console.log('   ✗ NO CARGA src/routes/'+f+': '+String(e.message).split('\n')[0]); } }
@@ -68,7 +69,12 @@ setTimeout(function(){ process.exit(0); }, 1500);
 [ -n "$LOAD" ] && echo "$LOAD" | sed 's/^/   /'      # muestra "GATE_OK routers=N" o las líneas que no cargan
 echo "$LOAD" | grep -q "GATE_FAIL" && GATE=1
 echo "$LOAD" | grep -q "GATE_OK" || { echo "   ✗ la carga de routers no llegó a completarse"; GATE=1; }
-[ "$GATE" -eq 0 ] || { echo "ABORTO: la compuerta local falló; nada se copió al servidor."; rm -f "$LIST" "$LIST.keep" "$LIST.gone"; exit 1; }
+[ "$GATE" -eq 0 ] || { echo "ABORTO: la compuerta local falló; nada se copió al servidor."; rm -f "$LIST" "$LIST.keep" "$LIST.gone"; rm -rf "$GATE_DATA"; exit 1; }
+# v12.44.861 (auditoría 2026-12-28, A36, visto al revisar la base de desarrollo): la compuerta cargaba los routers
+# con la configuración del equipo y ABRÍA data/system/database.db del desarrollador (la aplicación escribe al
+# arrancar lo que tenga que escribir, y al salir sin cerrar dejaba su archivo de trabajo junto a la base). Ahora
+# la carga se hace sobre una carpeta de datos temporal: data/ no se toca.
+rm -rf "$GATE_DATA"
 
 # Ensayo (tercer argumento --dry-run): lista los archivos y pasa la compuerta local, pero NO toca el servidor.
 if [ "$DRY" = "1" ]; then

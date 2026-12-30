@@ -196,6 +196,24 @@ async function enviarRegistro(ctx, email) {
         check(cab.titulo === nombreEvento && cab.fecha.length > 0 && !/cargando/i.test(cab.titulo + ' ' + cab.fecha), '3. la cabecera de Configuración muestra el nombre y la fecha del evento', cab.titulo + ' · ' + cab.fecha);
         await page.screenshot({ path: SHOTS + '/' + TAG + '-f1-config-cabecera.png' });
 
+        // v12.44.861 (auditoría 2026-12-28, A36): el formulario de datos de Ajustes muestra la fecha del evento
+        // aunque venga SIN hora («2027-02-14»): antes el campo quedaba vacío y, al guardar, se enviaba date: ""
+        // y el evento perdía su fecha en silencio (y el historial decía que no había cambiado). Se guarda SIN
+        // cambiar nada y la fecha debe seguir ahí.
+        await page.evaluate(() => App.switchConfigTab('settings'));
+        await page.waitForFunction(() => { const i = document.getElementById('evs-date'); return i && i.value; }, null, { timeout: 15000 }).catch(() => {});
+        const fechaFormulario = await page.inputValue('#evs-date');
+        check(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(fechaFormulario), '3b. el formulario de datos muestra la fecha del evento (aunque no tenga hora)', fechaFormulario || 'campo vacío');
+        if (fechaFormulario) {
+            const rpGuardar = page.waitForResponse(r => r.url().includes('/api/events/' + seed.eventId) && r.request().method() === 'PUT', { timeout: 20000 });
+            await page.evaluate(() => App.saveConfigSettings());
+            const rGuardado = await rpGuardar;
+            await page.waitForTimeout(1500);
+            await page.evaluate(() => { try { if (window.Swal && Swal.close) Swal.close(); } catch (e) {} });
+            const evDespues = await page.evaluate(async id => { const r = await App.fetchAPI('/events/' + id); return r; }, seed.eventId);
+            check(rGuardado.status() === 200 && !!evDespues.date, '3c. guardar los datos del evento SIN cambiar nada conserva su fecha (antes la borraba)', 'HTTP ' + rGuardado.status() + ' · fecha ' + (evDespues.date || 'VACÍA'));
+        }
+
         // ── 4. interruptor de revisión en Ajustes
         await page.evaluate(() => App.switchConfigTab('settings'));
         const listo = await interruptorListo();

@@ -11,43 +11,43 @@ window.escapeHtml = function(str) {
 };
 
 
-import { CSSManagerInstance } from './modules/core/CSSManager.js?v=12.44.860';
-import { Config } from './modules/core/Config.js?v=12.44.860';
-import { ThemeManagerInstance } from './modules/core/Theme.js?v=12.44.860';
-import { AppStateManager } from './modules/core/State.js?v=12.44.860';
-import { Constants } from './modules/utils/Constants.js?v=12.44.860';
-import { RouterManager } from './modules/navigation/Router.js?v=12.44.860';
-import { PersistenceManager } from './modules/navigation/Persistence.js?v=12.44.860';
-import { ToastManager } from './modules/components/Toast.js?v=12.44.860';
-import { ModalManager, hideModal } from './modules/components/Modal.js?v=12.44.860';
-import { TableManager } from './modules/components/Table.js?v=12.44.860';
-import { SidebarManager } from './modules/components/Sidebar.js?v=12.44.860';
-import { FormManager } from './modules/components/Form.js?v=12.44.860';
-import { DropdownManager } from './modules/components/Dropdown.js?v=12.44.860';
-import { ViewManagerInstance } from './modules/views/ViewManager.js?v=12.44.860';
-import { MyEventsViewInstance } from './modules/views/MyEvents.js?v=12.44.860';
-import { AdminViewInstance } from './modules/views/Admin.js?v=12.44.860';
-import { EventConfigViewInstance } from './modules/views/EventConfig.js?v=12.44.860';
-import { SystemViewInstance } from './modules/views/System.js?v=12.44.860';
-import { ApiServiceInstance } from './modules/services/ApiService.js?v=12.44.860';
-import { AuthServiceInstance } from './modules/services/AuthService.js?v=12.44.860';
-import { EventServiceInstance } from './modules/services/EventService.js?v=12.44.860';
-import { GuestServiceInstance } from './modules/services/GuestService.js?v=12.44.860';
+import { CSSManagerInstance } from './modules/core/CSSManager.js?v=12.44.861';
+import { Config } from './modules/core/Config.js?v=12.44.861';
+import { ThemeManagerInstance } from './modules/core/Theme.js?v=12.44.861';
+import { AppStateManager } from './modules/core/State.js?v=12.44.861';
+import { Constants } from './modules/utils/Constants.js?v=12.44.861';
+import { RouterManager } from './modules/navigation/Router.js?v=12.44.861';
+import { PersistenceManager } from './modules/navigation/Persistence.js?v=12.44.861';
+import { ToastManager } from './modules/components/Toast.js?v=12.44.861';
+import { ModalManager, hideModal } from './modules/components/Modal.js?v=12.44.861';
+import { TableManager } from './modules/components/Table.js?v=12.44.861';
+import { SidebarManager } from './modules/components/Sidebar.js?v=12.44.861';
+import { FormManager } from './modules/components/Form.js?v=12.44.861';
+import { DropdownManager } from './modules/components/Dropdown.js?v=12.44.861';
+import { ViewManagerInstance } from './modules/views/ViewManager.js?v=12.44.861';
+import { MyEventsViewInstance } from './modules/views/MyEvents.js?v=12.44.861';
+import { AdminViewInstance } from './modules/views/Admin.js?v=12.44.861';
+import { EventConfigViewInstance } from './modules/views/EventConfig.js?v=12.44.861';
+import { SystemViewInstance } from './modules/views/System.js?v=12.44.861';
+import { ApiServiceInstance } from './modules/services/ApiService.js?v=12.44.861';
+import { AuthServiceInstance } from './modules/services/AuthService.js?v=12.44.861';
+import { EventServiceInstance } from './modules/services/EventService.js?v=12.44.861';
+import { GuestServiceInstance } from './modules/services/GuestService.js?v=12.44.861';
 
 // Módulos cableados en v12.44.804 (respaldo de v12.44.802, antes sin usar)
-import { SessionManagerInstance } from './modules/auth/SessionManager.js?v=12.44.860';
-import { EventManagerInstance } from './modules/views/EventManager.js?v=12.44.860';
-import { GuestManagerInstance } from './modules/views/GuestManager.js?v=12.44.860';
+import { SessionManagerInstance } from './modules/auth/SessionManager.js?v=12.44.861';
+import { EventManagerInstance } from './modules/views/EventManager.js?v=12.44.861';
+import { GuestManagerInstance } from './modules/views/GuestManager.js?v=12.44.861';
 
-import ImportExportModule from './modules/app-import.js?v=12.44.860';
-import PushModule from './modules/app-push.js?v=12.44.860';
-import ThemeModule from './modules/app-theme.js?v=12.44.860';
-import { AiSecurity } from './modules/features/ai-security.js?v=12.44.860';
-import './modules/core/DelegatedEvents.js?v=12.44.860';
+import ImportExportModule from './modules/app-import.js?v=12.44.861';
+import PushModule from './modules/app-push.js?v=12.44.861';
+import ThemeModule from './modules/app-theme.js?v=12.44.861';
+import { AiSecurity } from './modules/features/ai-security.js?v=12.44.861';
+import './modules/core/DelegatedEvents.js?v=12.44.861';
 
 window.LS = LS;
 window.lazyLoad = lazyLoad;
-const VERSION = '12.44.860';
+const VERSION = '12.44.861';
 
 if ('caches' in window) {
     const v = LS.get('check_app_version');
@@ -9627,8 +9627,13 @@ navigate(viewName, params = {}, push = true) {
         setValue('evf-name', ev.name || '');
         setValue('evf-location', ev.location || '');
         setValue('evf-desc', ev.description || '');
-        setValue('evf-date', ev.date ? ev.date.slice(0, 16) : '');
-        setValue('evf-end-date', ev.end_date ? ev.end_date.slice(0, 16) : '');
+        // v12.44.861 (auditoría 2026-12-28, A36): valorFechaHora — la fecha de un evento suele venir SIN hora
+        // («2027-05-01») y un campo de fecha y hora no la acepta tal cual: quedaba VACÍO y, al guardar, se enviaba
+        // date: "" y el evento perdía su fecha en silencio.
+        // BLOQUE RETIRADO (v12.44.861, A36): setValue('evf-date', ev.date ? ev.date.slice(0, 16) : '');
+        // BLOQUE RETIRADO (v12.44.861, A36): setValue('evf-end-date', ev.end_date ? ev.end_date.slice(0, 16) : '');
+        setValue('evf-date', valorFechaHora(ev.date));
+        setValue('evf-end-date', valorFechaHora(ev.end_date));
         
         setValue('evf-reg-title', ev.reg_title || '');
         setValue('evf-reg-welcome', ev.reg_welcome_text || '');
@@ -11549,7 +11554,7 @@ navigate(viewName, params = {}, push = true) {
     _gm: null,
     async _g() {
         if (!this._gm) {
-            const m = await import('./modules/app-gamification.js?v=12.44.860');
+            const m = await import('./modules/app-gamification.js?v=12.44.861');
             this._gm = m.default || window.GamificationModule || {};
             // Bind App reference for module functions that use window.App
             if (this._gm._init) this._gm._init();
@@ -12386,7 +12391,7 @@ navigate(viewName, params = {}, push = true) {
         if (!container || !container.innerHTML.trim()) return;
         const win = window.open('', '_blank', 'width=400,height=600');
         if (!win) { alert('Permite ventanas emergentes para imprimir'); return; }
-        win.document.write('<!DOCTYPE html><html><head><title>Gafete</title><link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.860"></head><body>' + container.innerHTML + '</body></html>');
+        win.document.write('<!DOCTYPE html><html><head><title>Gafete</title><link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.861"></head><body>' + container.innerHTML + '</body></html>');
         win.document.close();
         try { win.document.querySelectorAll('[data-style]').forEach(el => { el.style.cssText = el.dataset.style; }); } catch(e) {}
         win.focus();
@@ -12421,7 +12426,7 @@ navigate(viewName, params = {}, push = true) {
         const html = this.renderBadgeHtml(config.elements, config.background?.url, config.badgeWidth, config.badgeHeight, qrUrls, guestData);
         const win = window.open('', '_blank', 'width=400,height=600');
         if (!win) { alert('Permite ventanas emergentes para imprimir'); return; }
-        win.document.write('<!DOCTYPE html><html><head><title>Gafete</title><link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.860"></head><body>' + html + '</body></html>');
+        win.document.write('<!DOCTYPE html><html><head><title>Gafete</title><link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.861"></head><body>' + html + '</body></html>');
         win.document.close();
         try { win.document.querySelectorAll('[data-style]').forEach(el => { el.style.cssText = el.dataset.style; }); } catch(e) {}
         win.focus();
@@ -12535,7 +12540,7 @@ navigate(viewName, params = {}, push = true) {
             const win = window.open('', '_blank', 'width=400,height=600');
             if (!win) { alert('Permite ventanas emergentes para imprimir'); return; }
             win.document.write('<!DOCTYPE html><html><head><title>Gafetes</title>'
-                + '<link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.860">'
+                + '<link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.861">'
                 + '</head><body class="batch">' + allHtml + '</body></html>');
             win.document.close();
         try { win.document.querySelectorAll('[data-style]').forEach(el => { el.style.cssText = el.dataset.style; }); } catch(e) {}
@@ -13093,8 +13098,11 @@ navigate(viewName, params = {}, push = true) {
         if (document.getElementById('evs-name')) document.getElementById('evs-name').value = ev.name || '';
         if (document.getElementById('evs-location')) document.getElementById('evs-location').value = ev.location || '';
         if (document.getElementById('evs-desc')) document.getElementById('evs-desc').value = ev.description || '';
-        if (document.getElementById('evs-date')) document.getElementById('evs-date').value = ev.date ? ev.date.slice(0, 16) : '';
-        if (document.getElementById('evs-end-date')) document.getElementById('evs-end-date').value = ev.end_date ? ev.end_date.slice(0, 16) : '';
+        // v12.44.861 (A36): sin hora, el campo de fecha quedaba vacío y guardar borraba la fecha del evento (ver valorFechaHora)
+        // BLOQUE RETIRADO (v12.44.861, A36): if (document.getElementById('evs-date')) document.getElementById('evs-date').value = ev.date ? ev.date.slice(0, 16) : '';
+        // BLOQUE RETIRADO (v12.44.861, A36): if (document.getElementById('evs-end-date')) document.getElementById('evs-end-date').value = ev.end_date ? ev.end_date.slice(0, 16) : '';
+        if (document.getElementById('evs-date')) document.getElementById('evs-date').value = valorFechaHora(ev.date);
+        if (document.getElementById('evs-end-date')) document.getElementById('evs-end-date').value = valorFechaHora(ev.end_date);
         // Cargar venues y seleccionar el asignado
         this.loadVenuesSelect().then(() => {
             const sel = document.getElementById('evs-venue');
@@ -19979,9 +19987,9 @@ navigate(viewName, params = {}, push = true) {
         // v12.44.858 (auditoría 2026-12-28, M6): antes venían de jsDelivr — si el CDN fallaba o
         // estaba bloqueado, todas las exportaciones PDF morían. Copias exactas (mismas versiones
         // 2.5.2 y 3.8.2, con licencia) en public/vendor/ (ver public/vendor/README.md).
-        await lazy.loadScript('/vendor/jspdf/2.5.2/jspdf.umd.min.js?v=12.44.860');
+        await lazy.loadScript('/vendor/jspdf/2.5.2/jspdf.umd.min.js?v=12.44.861');
         try {
-            await lazy.loadScript('/vendor/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js?v=12.44.860');
+            await lazy.loadScript('/vendor/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js?v=12.44.861');
         } catch (e) {
             console.warn('[PDF] autoTable opcional no disponible:', e && e.message);
         }
@@ -20030,6 +20038,17 @@ window.switchAdminTab = function(tabName) {
 };
 
 // --- DOM READY BOOTSTRAP V12.3.2.2 ---
+
+// v12.44.861 (auditoría 2026-12-28, A36): el valor para un campo <input type="datetime-local"> a partir de la
+// fecha de un evento. Ese campo sólo acepta «AAAA-MM-DDTHH:mm»; la fecha de casi todos los eventos viene SIN hora
+// («2027-05-01») y tal cual el navegador la rechaza: el campo se mostraba vacío y, al guardar el formulario de
+// Configuración, se enviaba date: "" y el evento perdía su fecha sin avisar. Sin hora → medianoche («T00:00»).
+function valorFechaHora(d) {
+    if (!d) return '';
+    const s = String(d);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s + 'T00:00';
+    return s.slice(0, 16);
+}
 
 async function initApp() {
     // Guardia de Página Pública (Fase 11) - Detener SPA en registro.html
@@ -22037,7 +22056,7 @@ App.loadExcelJS = async function() {
     if (typeof window.ExcelJS !== 'undefined' && window.ExcelJS && typeof window.ExcelJS.Workbook === 'function') return;
     const lazy = window.lazyLoad;
     if (!lazy || typeof lazy.loadScript !== 'function') throw new Error('No se pudo cargar el generador de Excel');
-    await lazy.loadScript('/vendor/exceljs/4.4.0/exceljs.min.js?v=12.44.860');
+    await lazy.loadScript('/vendor/exceljs/4.4.0/exceljs.min.js?v=12.44.861');
     if (!(window.ExcelJS && typeof window.ExcelJS.Workbook === 'function')) throw new Error('El generador de Excel no quedó disponible');
 };
 

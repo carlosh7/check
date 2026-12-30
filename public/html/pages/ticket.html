@@ -10,23 +10,23 @@
          Material Symbols va como subconjunto solo con las ligaduras que usa esta página (y registro).
          <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Manrope:wght@800&display=swap" rel="stylesheet">
          <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" /> -->
-    <link rel="stylesheet" href="/css/fonts.css?v=12.44.860">
-    <link rel="stylesheet" href="/css/modules/base.css?v=12.44.860">
-    <link rel="stylesheet" href="/css/modules/components.css?v=12.44.860">
-    <link rel="stylesheet" href="/css/modules/ticket.css?v=12.44.860">
+    <link rel="stylesheet" href="/css/fonts.css?v=12.44.861">
+    <link rel="stylesheet" href="/css/modules/base.css?v=12.44.861">
+    <link rel="stylesheet" href="/css/modules/components.css?v=12.44.861">
+    <link rel="stylesheet" href="/css/modules/ticket.css?v=12.44.861">
     <!-- v12.44.858 (auditoría 2026-12-28, A27): la etiqueta anterior pedía qrcode@1.5.3/build/qrcode.min.js a jsDelivr y ese
          archivo NO existe en el paquete (404). Sin librería, el billete caía a pedir la imagen del código a api.qrserver.com
          (un tercero, con el identificador del asistente dentro). Ahora: generador auto-alojado + la capa con la misma firma
          que espera ticket.js (window.qrcode.toDataURL). Van sin defer para estar listos antes de ticket.js. -->
-    <script src="/vendor/qrcode-generator/1.4.4/qrcode.js?v=12.44.860"></script>
-    <script src="/js/modules/check-qr.js?v=12.44.860"></script>
+    <script src="/vendor/qrcode-generator/1.4.4/qrcode.js?v=12.44.861"></script>
+    <script src="/js/modules/check-qr.js?v=12.44.861"></script>
     <!-- // v12.44.850 (auditoría 2026-11-25, F11): html2canvas.hertzen.com está fuera del CSP (el bloqueo dejaba el botón sin motor) y
          el script sin defer crasheaba ticket.js al arrancar (los botones aún no existían) -->
     <!-- v12.44.858 (auditoría 2026-12-28, A27): misma versión 1.4.1, copia exacta en /vendor (misma huella que el CDN) -->
-    <script defer src="/vendor/html2canvas/1.4.1/html2canvas.min.js?v=12.44.860"></script>
-    <script type="module" src="/js/modules/core/DelegatedEvents.js?v=12.44.860"></script>
-  <script defer src="/js/pages/ticket.js?v=12.44.860"></script>
-    <link rel="stylesheet" href="/css/pages/ticket-page.css?v=12.44.860">
+    <script defer src="/vendor/html2canvas/1.4.1/html2canvas.min.js?v=12.44.861"></script>
+    <script type="module" src="/js/modules/core/DelegatedEvents.js?v=12.44.861"></script>
+  <script defer src="/js/pages/ticket.js?v=12.44.861"></script>
+    <link rel="stylesheet" href="/css/pages/ticket-page.css?v=12.44.861">
 </head>
 <body class="ticket-body ticket-bg-pattern">
     <div id="loading" class="ticket-loading">

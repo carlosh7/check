@@ -208,3 +208,103 @@ Reglas que dejó esta fase (cada una salió de un tropiezo real):
   un ensayo anterior que llevaba horas vivo (por su pid exacto).
 - **No corras la suite de jest mientras corren guiones de navegador**: sus esperas son sensibles a la carga (el lector del
   kiosco falló una vez por esto y pasó las otras cuatro).
+
+## A34/A35 (v12.44.860): la dirección real del visitante, los topes y los avisos del cuestionario
+
+Salió de la validación EN VIVO de la Fase 4 en producción: el paso 26 del guion de la API (el 11.º y el 12.º
+acceso fallido desde una misma dirección deben recibir 429) no se cumplía — y resultó ser un fallo de verdad.
+
+- **A34 — la dirección del cliente era la de un nodo de Cloudflare.** El servidor confiaba en UN salto (su nginx);
+  como por delante está Cloudflare, `req.ip` era el nodo por el que entró la petición, repartido entre unos cinco.
+  Los topes por dirección quedaban varios veces más holgados y la auditoría guardaba direcciones de Cloudflare.
+  Ahora sólo se cree en el salto propio (redes privadas) y, detrás de él, en los rangos publicados de Cloudflare
+  (`src/middleware/trust-proxy.js`, que renueva la lista al arrancar).
+- **A34 (parte 2) — los topes por dirección había que volver a dimensionarlos.** Al cumplirse de verdad, la gente
+  de un evento detrás de una misma dirección (el kiosco, los asistentes en el Wi‑Fi del recinto) se quedaba sin
+  baliza: el tope de códigos de acreditación admitía 20 por cuarto de hora. Suben y quedan configurables:
+  `RATE_LIMIT_GENERAL_MAX` (10 000 → 60 000), `RATE_LIMIT_PUBLIC_MAX` (500/200 → 2 500) y `OTP_RATE_MAX` (20 → 200).
+- **A34 (parte 3) — el jugador del cuestionario sondeaba cada 1,2 s siempre**, aunque ya estuviera en el canal de
+  tiempo real: ~750 consultas por cuarto de hora por jugador. Ahora, con el canal conectado, sólo una consulta de
+  seguridad cada 15 s; si el canal se cae, vuelve al sondeo rápido.
+- **A35 — los avisos en tiempo real del cuestionario NUNCA salieron** (desde v12.44.829): el archivo de rutas
+  buscaba el servidor de sockets una carpeta más arriba (`require('../../socket')`), y como el fallo queda en un
+  «no bloquea», se ocultó tras el sondeo. La partida parecía en vivo por los sondeos, no por los avisos.
+
+Guiones:
+
+- `validate-proxy.js <base> <seed>` — nuevo: tres accesos fallidos (uno sin cabecera y dos con la cabecera de
+  dirección fingida) y la bitácora debe apuntar la dirección real del visitante. Repetir si cambian el proxy
+  inverso, la red de distribución o `trust-proxy.js`.
+- `validate-browser-quiz.js <base> <seed>` — nuevo: partida real con presentador y tres jugadores (dos con canal de
+  tiempo real y uno con el canal bloqueado a propósito): cuenta las consultas de estado, mide cuánto tarda la
+  pregunta en aparecer y recorre pregunta → respuestas → revelado → marcador → podio. Crea un cuestionario y lo borra.
+- `validate-api.js` admite `QA_CONTAINER=<contenedor>` (igual que el de la Fase 4) y reintenta UNA vez sólo si no
+  llega respuesta (error de red), nunca ante un 4xx/5xx.
+
+Reglas que dejó esta ronda:
+
+- **Cuando cambie cómo se calcula `req.ip`, revisa TODOS los topes por dirección.** Los cubos anónimos son por
+  dirección, y una multitud tras una misma red (un recinto) cuenta como uno solo. Clasifícalos: los caminos que
+  exigen sesión cubren por usuario (no cambian); los públicos, por dirección (hay que dimensionarlos para la
+  multitud). Aquí: general, invitados, sorteos, encuestas, votaciones y códigos de acreditación.
+- **Un «no bloquea» alrededor de un `require` esconde una función muerta.** El aviso del cuestionario falló en
+  silencio desde su nacimiento. Un aviso de nivel WARN en la bitácora («notify fallo») era la única pista. La
+  prueba 25 de `tests/hardening-trust-proxy-2026-12-30.test.js` comprueba que ninguna ruta busca el módulo de
+  sockets por una carpeta que no existe.
+- **Antes de frenar un sondeo, demuestra que el canal de inserción funciona.** El sondeo enmascara el fallo. Para
+  verlo: registrar las tramas del canal desde Playwright (`page.on('websocket')` → `framereceived`) con hora y
+  comprobar que el aviso llega justo tras la acción.
+- **Cómo llega la cadena de direcciones en producción** (comprobado en la documentación de Cloudflare y en la
+  configuración del nginx del servidor): Cloudflare AÑADE al final la dirección de quien se conecta, y el nginx
+  del servidor usa `X-Forwarded-For $proxy_add_x_forwarded_for` (también añade al final). Resultado:
+  `<lo fingido…>, <visitante>, <nodo de Cloudflare>`. Por eso el recorrido de derecha a izquierda se salta el nodo,
+  encuentra al visitante y ahí se para.
+- **Un token de prueba muere cuando un guion posterior cambia la clave de ese usuario de prueba** (el de la Fase 2
+  lo hace; es la revocación de tokens funcionando). Saca los tokens AL PRINCIPIO de cada ronda y no los reutilices
+  entre rondas. Un token retirado responde «Token requerido» (el texto es equívoco: vale también para uno que ya no vale).
+- **Después del guion que gasta el tope de accesos a propósito (API de la Fase 4, 12 intentos), deja ≥65 s antes de
+  cualquier guion que inicie sesión** — en el ensayo todo viene de una misma dirección y el siguiente recibía 429 al entrar.
+- **Tras una subida rechazada antes de leer el cuerpo (403 del álbum), la conexión queda a medias** y la petición
+  siguiente que la reutiliza puede fallar sin respuesta («fetch failed»). Los navegadores reintentan solos; el
+  ayudante `req()` de `validate-api.js` imita eso UNA vez, sólo ante error de red.
+- **Un guion que sólo apuntaba a producción no sirve para el ensayo.** `validate-api.js` preparaba al invitado de
+  prueba dentro del contenedor de producción por SSH; en el ensayo los pasos 10 y 10b daban 404 (y en producción
+  la orden caía sobre un invitado inexistente: inofensiva, pero no era lo previsto). Ahora respeta `QA_CONTAINER`.
+- **Ninguna versión escrita a mano dentro de una prueba.** La de la Fase 3 tenía `?v=12.44.859` en su patrón y falló
+  al subir de versión, sin que nada estuviera roto. Se lee de `package.json`.
+- **El «visto en el ensayo» no es opcional.** A35 (los avisos muertos) no lo vio ni la suite ni los guiones de la
+  Fase 4: sólo apareció al frenar el sondeo en un navegador real y medir cuánto tardaba la pregunta en llegar.
+
+## A36 (v12.44.861): guardar Configuración ya no borra la fecha del evento
+
+Salió de un paso «mal» del guion de navegador de la Fase 1 en producción, que parecía un fallo del guion y no lo era.
+
+- **Guardar los datos de un evento desde Configuración le borraba la fecha en silencio.** Casi todos los eventos
+  tienen la fecha SIN hora («2027-02-14»); el campo de fecha y hora de los formularios del panel no acepta ese valor
+  y se mostraba vacío; al guardar se enviaba `date: ""` y el servidor lo aplicaba. Y el registro de cambios anotaba
+  la fecha vieja como «nueva» (`d.date || anterior`): el historial decía que no había cambiado nada.
+- Arreglo: `valorFechaHora` en `app.js` (sin hora → medianoche) en los cuatro campos de los dos formularios; el
+  servidor rechaza una fecha vacía con 400 (la de fin sí se puede retirar); el registro anota lo que quedó en la base.
+- `validate-browser-fase1.js` lo comprueba desde ahora (pasos 3b y 3c): el campo muestra la fecha y guardar sin
+  cambios la conserva. Para que mida de verdad, el evento de la semilla debe tener fecha **sin hora**.
+
+Reglas que dejó:
+
+- **Un campo `<input type="datetime-local">` sólo acepta «AAAA-MM-DDTHH:mm».** Una fecha sin hora lo deja VACÍO sin
+  error; y un formulario que envía `getVal(campo)` manda `""`. Todo campo de ese tipo se rellena con un valor válido.
+- **`""` no es `null`: `COALESCE(?, col)` con `""` VACÍA la columna.** En un UPDATE parcial, decide campo por campo qué
+  significa vacío (retirar el valor o «no viene») y no dejes que un campo obligatorio se vacíe por un formulario.
+- **El registro de cambios se escribe con lo que quedó en la base, leído DESPUÉS del UPDATE** — nunca recalculado con
+  `||` sobre lo que venía: un campo vaciado quedaba anotado como «sin cambio» y eso ocultó el fallo.
+- **Cuando un paso de guion falle por un dato previo (la fecha del evento de prueba), no lo restaures y sigas:
+  pregúntate quién lo cambió.** El registro de cambios y la bitácora de peticiones del servidor (con hora) cuentan la
+  historia; aquí llevaron de «falso positivo» a un fallo que afectaba a todos los eventos.
+- **En `app.js`, casi todo desde `async function initApp()` hacia abajo vive DENTRO de esa función.** Una función
+  insertada allí queda anidada: la sintaxis es válida, `node --check` pasa, y en el navegador salta «is not defined»
+  desde cualquier otro sitio. Lo de primer nivel empieza en la columna 0 y va ANTES de `initApp()`.
+- **La compuerta local de `deploy.sh` cargaba los routers con la configuración del equipo y abría
+  `data/system/database.db` del desarrollador** (la aplicación escribe al arrancar; al salir sin cerrar dejaba su
+  archivo de trabajo junto a la base). Ahora la carga va sobre una carpeta temporal (`DATA_PATH` temporal).
+- **No abras la base de desarrollo ni «sólo para mirar» en modo de solo lectura:** deja `-wal`/`-shm` (A32). Si hay que
+  leerla, hazlo con una conexión normal y ciérrala (integra lo pendiente y retira los residuos), y comprueba después
+  que sólo queda `database.db`.

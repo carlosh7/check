@@ -352,6 +352,14 @@ router.put('/:id', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res) => {
     if (!eventId || !db.prepare('SELECT id FROM events WHERE id = ?').get(eventId)) return res.status(404).json({ error: 'Evento no encontrado' });
     const d = v.data;
 
+    // v12.44.861 (auditoría 2026-12-28, A36): una fecha VACÍA en el cuerpo borraba la del evento sin más
+    // (COALESCE('', date) es '') — y el registro de cambios la seguía anotando como si nada hubiera cambiado
+    // (véase el logChange de abajo). Un evento no puede quedarse sin fecha: si viene vacía, se rechaza con un
+    // mensaje claro. La fecha de fin sí se puede vaciar (end_date: "" la retira).
+    if ('date' in d && !String(d.date == null ? '' : d.date).trim()) {
+        return res.status(400).json({ error: 'La fecha del evento no puede quedar vacía' });
+    }
+
     // v12.44.856 (auditoría 2026-12-28, A1): la foto previa para "deshacer" se lee ANTES del UPDATE.
     // Antes se leía DESPUÉS, así que old_value contenía los valores NUEVOS y deshacer re-aplicaba lo mismo.
     const eventBefore = db.prepare('SELECT name, date, location FROM events WHERE id = ?').get(eventId);
@@ -442,7 +450,13 @@ router.put('/:id', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res) => {
     // como old_value y los valores entrantes como new_value. Firma usada de src/utils/change-log.js:
     // logChange(eventId, entityType, entityId, action, fieldName, oldValue, newValue, userId)
     // — el 6º parámetro (oldValue) ya admitía el estado previo; solo faltaba leerlo a tiempo.
-    logChange(eventId, 'event', eventId, 'updated', null, JSON.stringify(eventBefore || {}), JSON.stringify({ name: d.name || eventBefore?.name, date: d.date || eventBefore?.date, location: d.location || eventBefore?.location }), req.userId);
+    // v12.44.861 (auditoría 2026-12-28, A36): el valor «nuevo» se anota como quedó DE VERDAD en la base (leído
+    // DESPUÉS del UPDATE). Antes se calculaba con `d.date || anterior`: si la petición vaciaba un campo, el
+    // registro decía que no había cambiado (así se ocultó en producción un evento que perdió su fecha).
+    // BLOQUE RETIRADO (v12.44.861, A36):
+    // logChange(eventId, 'event', eventId, 'updated', null, JSON.stringify(eventBefore || {}), JSON.stringify({ name: d.name || eventBefore?.name, date: d.date || eventBefore?.date, location: d.location || eventBefore?.location }), req.userId);
+    const eventAfter = db.prepare('SELECT name, date, location FROM events WHERE id = ?').get(eventId);
+    logChange(eventId, 'event', eventId, 'updated', null, JSON.stringify(eventBefore || {}), JSON.stringify(eventAfter || {}), req.userId);
 
     res.json({ success: true });
 });

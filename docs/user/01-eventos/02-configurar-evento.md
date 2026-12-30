@@ -15,6 +15,12 @@ Personalizar la configuración de un evento: desde el formulario de registro pú
 ### Información del evento
 Campos básicos: nombre, ubicación, descripción, fechas. Se editan desde **Ajustes > Información del Evento**.
 
+> **La fecha del evento (v12.44.861).** Si tu evento tiene fecha sin hora, aquí la verás con hora `00:00` (es la
+> misma fecha). Hasta la v12.44.860 ese campo se mostraba vacío en los eventos con fecha sin hora y, al pulsar
+> **Guardar**, el evento perdía su fecha sin avisar. Ahora el campo siempre muestra la fecha y guardar la
+> conserva; si borras la fecha a propósito, el servidor no te deja guardarla vacía.
+> Si un evento tuyo se quedó sin fecha por esto, vuelve a ponerla aquí y guarda.
+
 ### Registro público (Ajustes > Formulario de registro)
 Configura cómo se ve el formulario que los invitados ven al registrarse:
 - **Título** — texto principal del formulario

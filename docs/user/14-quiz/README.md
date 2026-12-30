@@ -1,6 +1,6 @@
 # Quiz en vivo (estilo Kahoot)
 
-> **Versión:** v12.44.829+ | **Módulo:** Quiz en vivo
+> **Versión:** v12.44.829+ (avisos en vivo corregidos en v12.44.860) | **Módulo:** Quiz en vivo
 
 ## ¿Para qué sirve?
 Lanzar trivias y quizzes en vivo durante tu evento, estilo Kahoot: los jugadores entran
@@ -102,14 +102,24 @@ anterior deja de usarse). Los jugadores deben entrar con el PIN nuevo.
 unión acepta opcionalmente el token QR del invitado (`guestToken`), que el portal del
 asistente puede pasar automáticamente.
 
+**¿Por qué ahora la pregunta aparece en los celulares al instante?** (v12.44.860) Hasta esa
+versión el aviso en vivo del quiz no llegaba a los celulares (un error de ruta en el
+servidor) y la partida «parecía» en vivo porque cada jugador preguntaba al servidor cada
+1,2 segundos. Ahora el aviso llega de verdad y la pregunta aparece en décimas de segundo.
+**¿Y si la red del recinto bloquea el canal en vivo?** No pasa nada: cada celular lo detecta y
+vuelve a preguntar cada 1,2 segundos, como antes (con ~1 segundo de retraso).
+
 ## Detalles técnicos rápidos
 - Tablas: `quizzes`, `quiz_questions`, `quiz_sessions`, `quiz_players`,
   `quiz_responses`, `quiz_reactions` (BD maestra, con índices)
-- Sincronización en vivo: **socket.io** (sala `quiz:{sessionId}`) con **reserva por
-  sondeo** cada 1,2 s usando un número de versión — funciona incluso detrás de
-  proxies que bloqueen websocket
+- Sincronización en vivo: **socket.io** (sala `quiz:{sessionId}`): el servidor avisa
+  `quiz_state` en cada cambio y la página consulta el estado — **reserva por sondeo**:
+  con el canal conectado, una consulta de seguridad cada 15 s; si el canal se cae (o un
+  proxy bloquea websocket), sondeo cada 1,2 s usando un número de versión
 - PIN único entre sesiones vivas de las últimas 24 horas
 - Anti-trampa: correctas ocultas en estado público + ventana de respuesta
   tiempo límite + 1,5 s de gracia + una sola respuesta por jugador y pregunta
 - Reacciones limitadas a 1 cada 3 s por jugador
-- Pruebas: `tests/quiz.test.js` (32 pruebas)
+- Pruebas: `tests/quiz.test.js` (32 pruebas) y el sondeo del jugador en
+  `tests/hardening-trust-proxy-2026-12-30.test.js`; partida real con navegador en
+  `scripts/qa/validate-browser-quiz.js`

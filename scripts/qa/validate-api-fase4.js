@@ -218,7 +218,16 @@ async function limpiar() {
         check(cs.status === 200 && /'=HYPERLINK/.test(String(cs.text)), '20. el CSV de estadísticas neutraliza la celda-fórmula del nombre del evento', 'HTTP ' + cs.status);
         // v12.44.859: «Invitado» a secas también aparece en la etiqueta de la métrica («Invitados,4»); lo que
         // delata una fila de asistente es la cabecera vieja «Nombre,Evento» o los nombres de esta prueba.
-        check(cs.status === 200 && !/Nombre,Evento|QA F4/.test(String(cs.text)), '21. el CSV de estadísticas solo lleva cifras: ningún nombre de asistente', cs.status === 200 ? 'sin datos personales' : 'HTTP ' + cs.status);
+        // v12.44.860: el desglose «Evento,Invitados» lista nombres de eventos que tienen asistentes, y el evento
+        // de la semilla se llama «QA F4 produccion (borrar)»: si conserva asistentes de otras validaciones, su
+        // nombre aparece ahí y hacía fallar esta comprobación (un falso positivo: es un evento, no un asistente).
+        // Los datos de asistentes aparecerían bajo la cabecera vieja «Nombre,Evento» o como filas ANTES del
+        // ranking; ahí es donde se mira.
+        const csvTexto = String(cs.text);
+        const antesDelRanking = csvTexto.split('\nEvento,Invitados\n')[0];
+        const csvSospechosas = antesDelRanking.split('\n').filter(function(l) { return /QA F4/.test(l); })
+            .concat(csvTexto.match(/Nombre,Evento/g) || []).slice(0, 5);
+        check(cs.status === 200 && csvSospechosas.length === 0, '21. el CSV de estadísticas solo lleva cifras: ningún nombre de asistente', cs.status === 200 ? (csvSospechosas.length ? 'líneas que casan: ' + csvSospechosas.join(' | ').slice(0, 200) : 'sin datos personales') : 'HTTP ' + cs.status);
 
         // ── 6. estadísticas (BI): cuentan la base del evento
         const tr = await req('GET', '/api/bi/trends?period=1', { token: A });
