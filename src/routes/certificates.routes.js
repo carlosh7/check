@@ -6,6 +6,8 @@ const { v4: uuidv4 } = require('uuid');
 const { db } = require('../../database');
 const { authMiddleware } = require('../middleware/auth');
 const { getEventDb } = require('../utils/event-db');
+// v12.44.863 (auditoría 2026-12-28, A40): fecha del certificado con la zona de la aplicación
+const { formatearFecha } = require('../utils/fecha');
 
 const router = express.Router();
 // v12.44.848 (auditoría 2026-11-25, S11): control de acceso al evento en las rutas con :eventId
@@ -182,7 +184,11 @@ router.get('/download/:certId', (req, res) => {
         // Fecha
         doc.setFontSize(12);
         doc.setTextColor(150, 150, 150);
-        const dateStr = cert.event_date ? new Date(cert.event_date).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+        // BLOQUE RETIRADO (v12.44.863, A40): new Date(cert.event_date).toLocaleDateString(...) pintaba
+        // con la zona del proceso (UTC en producción): el certificado mostraba el día cambiado. Ahora
+        // usa la zona de la aplicación (APP_TIMEZONE).
+        // const dateStr = cert.event_date ? new Date(cert.event_date).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+        const dateStr = cert.event_date ? formatearFecha(cert.event_date, { day: 'numeric', month: 'long', year: 'numeric' }) : '';
         doc.text(dateStr, 148.5, 135, { align: 'center' });
 
         // QR de verificación

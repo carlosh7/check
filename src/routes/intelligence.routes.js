@@ -4,6 +4,8 @@ const { db } = require('../../database');
 const { authMiddleware } = require('../middleware/auth');
 // v12.44.846 (auditoría 2026-11-25, S7-SSRF): portero de destinos salientes (prevención de SSRF)
 const { checkUrlAllowed } = require('../security/network-policy');
+// v12.44.863 (auditoría 2026-12-28, A40): días hasta el evento con la zona de la aplicación
+const { inicioEnZona } = require('../utils/fecha');
 
 const router = express.Router();
 // v12.44.848 (auditoría 2026-11-25, S11): control de acceso al evento en las rutas con :eventId
@@ -89,7 +91,11 @@ router.get('/predict/:eventId', authMiddleware(), (req, res) => {
         const confirmationRate = totalGuests.c > 0 ? (confirmed.c + checkedIn.c) / totalGuests.c : 0.7;
         const predictedAttendance = Math.round(totalGuests.c * (historicalRate * 0.6 + confirmationRate * 0.4));
         
-        const daysUntilEvent = event.date ? Math.max(1, Math.ceil((new Date(event.date) - Date.now()) / 86400000)) : 1;
+        // BLOQUE RETIRADO (v12.44.863, A40): new Date(event.date) leía la fecha con la zona del proceso
+        // (UTC en producción): la hora sin zona quedaba 5 horas desfasada y cambiaba el conteo de días.
+        // Ahora inicioEnZona interpreta el día/hora en la zona de la aplicación (APP_TIMEZONE).
+        // const daysUntilEvent = event.date ? Math.max(1, Math.ceil((new Date(event.date) - Date.now()) / 86400000)) : 1;
+        const daysUntilEvent = event.date ? Math.max(1, Math.ceil((inicioEnZona(event.date) - Date.now()) / 86400000)) : 1;
         const dailyRate = pastCheckins.c / Math.max(1, daysUntilEvent);
         
         res.json({

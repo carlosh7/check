@@ -8,6 +8,9 @@ const crypto = require('crypto');
 const { google } = require('googleapis');
 
 const logger = require("../utils/logger");
+// v12.44.863 (auditoría 2026-12-28, A40/A41): fechas de calendario y sellos «Generado» con la zona
+// de la aplicación (antes America/Mexico_City fija y hora local del proceso)
+const { fechasDeCalendario, formatearFechaHora } = require('../utils/fecha');
 const router = express.Router();
 // v12.44.848 (auditoría 2026-11-25, S11): control de acceso al evento en las rutas con :eventId
 const { requireEventAccess } = require('../middleware/event-access');
@@ -592,7 +595,10 @@ router.post('/events/:eventId/export', authMiddleware(['ADMIN', 'PRODUCTOR', 'OR
             doc.setFontSize(12); doc.setTextColor(60);
             doc.text(eventName, 14, 40);
             doc.setFontSize(10); doc.setTextColor(100);
-            doc.text('Generado: ' + new Date().toLocaleString(), 14, 48);
+            // BLOQUE RETIRADO (v12.44.863, A40): new Date().toLocaleString() pintaba con la zona del
+            // proceso (UTC en producción): el sello iba 5 horas atrasado. Ahora usa la zona de la app.
+            // doc.text('Generado: ' + new Date().toLocaleString(), 14, 48);
+            doc.text('Generado: ' + formatearFechaHora(), 14, 48);
 
             doc.setFontSize(16); doc.setTextColor(0);
             doc.text('Resumen', 14, 68);
@@ -1047,7 +1053,13 @@ router.post('/events/:eventId/sync-calendar', authMiddleware(['ADMIN', 'PRODUCTO
         const oauth2 = getOAuthWithToken(acc.refreshToken);
         if (!oauth2) return res.status(400).json({ error: 'Error al conectar con Google.' });
         const calendar = google.calendar({ version: 'v3', auth: oauth2 });
-        const eventData = { summary: event.name, description: event.description || '', location: event.location || '', start: { dateTime: event.date || new Date().toISOString(), timeZone: 'America/Mexico_City' }, end: { dateTime: event.end_date || event.date || new Date().toISOString(), timeZone: 'America/Mexico_City' } };
+        // BLOQUE RETIRADO (v12.44.863, A40): timeZone fija America/Mexico_City (una hora distinta a la
+        // de Colombia) y la fecha cruda: un día sin hora ni siquiera era evento de día completo. Ahora
+        // fechasDeCalendario(event) arma el rango con la zona de la aplicación (APP_TIMEZONE): los
+        // días sin hora van con { date } (fin exclusivo) y la hora sin zona se interpreta en esa zona.
+        // const eventData = { summary: event.name, description: event.description || '', location: event.location || '', start: { dateTime: event.date || new Date().toISOString(), timeZone: 'America/Mexico_City' }, end: { dateTime: event.end_date || event.date || new Date().toISOString(), timeZone: 'America/Mexico_City' } };
+        const rango = fechasDeCalendario(event);
+        const eventData = { summary: event.name, description: event.description || '', location: event.location || '', start: rango.start, end: rango.end };
         const existingEventId = db.prepare("SELECT setting_value FROM settings WHERE setting_key = 'gcal_event_" + eventId + "'").get();
         let result;
         if (existingEventId) { result = await calendar.events.update({ calendarId: 'primary', eventId: existingEventId.setting_value, requestBody: eventData }); }

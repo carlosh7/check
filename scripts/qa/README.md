@@ -366,3 +366,35 @@ Reglas que dejó:
 - **El temporizador del MacBook es de usuario**: necesita que la sesión del usuario sobreviva al cierre de sesión
   (`loginctl show-user <usuario> -p Linger` → `yes`; en casasmart ya lo estaba, porque el temporizador del
   laboratorio es también de usuario).
+
+## A39–A41 (v12.44.863): la fecha de los eventos, en el navegador y en el servidor
+
+Lo que destapó al repasar con ojos nuevos el paso 3 del navegador de la Fase 1: la fecha sin hora de un evento
+(«2027-02-14») se pintaba **un día antes** en Colombia. El navegador la lee como medianoche UTC. Y en el servidor
+pasaba lo contrario: corre en UTC y entendía como UTC las fechas con hora que están guardadas **sin zona**.
+
+- **Navegador** (`validate-browser-fecha.js <base> <seed>`): 9 comprobaciones con Chrome real, con el evento de
+  prueba en fecha sin hora: fila de la lista (día correcto y sin hora inventada), cabecera de Configuración,
+  formulario, carrusel «Editar Evento», página de aterrizaje y billete; restaura la fecha al terminar y borra al
+  invitado que crea. `validate-browser-fase1.js`, paso 3, exige ahora el **día exacto**; el paso 1 espera a que la
+  versión se pinte (leída al entrar salió vacía una vez).
+- **Servidor**: `src/utils/fecha.js` (zona horaria de la aplicación `APP_TIMEZONE`, defecto `America/Bogota`) y la
+  prueba `tests/hardening-fecha-servidor-2026-12-30.test.js`. En producción, el `.ics` se comprueba leyendo la ruta
+  pública `/api/event/<id>/ics`: el evento sin hora debe dar `DTSTART;VALUE=DATE:` y el evento real (guardado como
+  `2026-09-11T18:00`) debe dar `DTSTART:20260911T230000Z` (antes: `…T180000Z`, la 1 p.m. de Colombia).
+
+Reglas de esta ronda:
+
+- **Antes de diseñar, mirar cómo están guardados los datos reales.** El formato con hora sin zona no estaba en
+  ninguna suposición; apareció al leer la base de producción (sólo lectura).
+- **Una prueba que comprueba que «hay una fecha» no comprueba el día.** El paso 3 llevaba dos versiones dejando
+  pasar un día equivocado.
+- **Revisar el diff de cada agente línea a línea, también lo ajeno a su tarea.** El de A39 dejó
+  `script.integrity` donde la variable era `link` (habría roto `loadStyle` con `integrity`).
+- **Cuando una función extraída de `app.js` gana una dependencia de módulo, el arnés de la prueba debe
+  suministrarla** (`hardening-m7` ejecutaba `renderEventsTable` aislado y falló con
+  `fechaDeEvento is not defined`): se carga el ayudante del texto real de `utils.js`.
+- **Google Calendar no se pudo probar con cuenta real** (NO VERIFICADO): sólo pruebas unitarias del rango que se
+  le manda.
+- La API de campañas de correo guarda `scheduled_at` sin normalizar la zona; hoy **ningún formulario del panel lo
+  envía** (y en producción no hay campañas), así que se dejó anotado, sin tocar.

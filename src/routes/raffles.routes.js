@@ -70,6 +70,8 @@ const router = express.Router();
 const { requireEventAccess } = require('../middleware/event-access');
 // v12.44.859 (auditoría 2026-12-28, M8): csvField neutraliza fórmulas CSV y entrecomilla
 const { csvField } = require('../utils/csv-safe');
+// v12.44.863 (auditoría 2026-12-28, A40): sello «Generado» con la zona de la aplicación
+const { formatearFechaHora } = require('../utils/fecha');
 
 function getEventGuestDb(eventId) {
     const event = db.prepare("SELECT has_own_db FROM events WHERE id = ?").get(eventId);
@@ -445,7 +447,10 @@ router.get('/:id/report', authMiddleware(['ADMIN', 'PRODUCTOR']), (req, res) => 
         doc.setFontSize(10); doc.setTextColor(100);
         doc.text('Evento: ' + (event ? event.name : 'N/A'), 14, 48);
         doc.text('Fuente: ' + raffle.data_source, 14, 55);
-        doc.text('Generado: ' + new Date().toLocaleString(), 14, 62);
+        // BLOQUE RETIRADO (v12.44.863, A40): new Date().toLocaleString() iba 5 horas atrasado
+        // (zona del proceso UTC en producción). Ahora, con la zona de la aplicación.
+        // doc.text('Generado: ' + new Date().toLocaleString(), 14, 62);
+        doc.text('Generado: ' + formatearFechaHora(), 14, 62);
 
         doc.setFontSize(16); doc.setTextColor(0);
         doc.text('Participantes (' + participants.length + ')', 14, 75);

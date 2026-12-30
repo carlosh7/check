@@ -2,8 +2,8 @@
   "openapi": "3.0.0",
   "info": {
     "title": "Check Pro API — mapa generado",
-    "version": "12.44.852",
-    "description": "Mapa COMPLETO de rutas generado desde los routers montados (557 endpoints). Los endpoints con documentación detallada viven en el spec manual (swagger.js), que tiene prioridad."
+    "version": "12.44.863",
+    "description": "Mapa COMPLETO de rutas generado desde los routers montados (570 endpoints). Los endpoints con documentación detallada viven en el spec manual (swagger.js), que tiene prioridad."
   },
   "paths": {
     "/ai/inventory": {
@@ -421,6 +421,19 @@
         }
       }
     },
+    "/signup/status": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "GET /signup/status — ver código fuente para el contrato completo",
+        "responses": {
+          "200": {
+            "description": "Respuesta"
+          }
+        }
+      }
+    },
     "/signup": {
       "post": {
         "tags": [
@@ -740,6 +753,19 @@
           "automation"
         ],
         "summary": "GET /automation/options — ver código fuente para el contrato completo",
+        "responses": {
+          "200": {
+            "description": "Respuesta"
+          }
+        }
+      }
+    },
+    "/{eventId}/custom.css": {
+      "get": {
+        "tags": [
+          "brand"
+        ],
+        "summary": "GET /{eventId}/custom.css — ver código fuente para el contrato completo",
         "responses": {
           "200": {
             "description": "Respuesta"
@@ -2097,32 +2123,6 @@
         }
       }
     },
-    "/{id}/pre-registrations": {
-      "get": {
-        "tags": [
-          "events"
-        ],
-        "summary": "GET /{id}/pre-registrations — ver código fuente para el contrato completo",
-        "responses": {
-          "200": {
-            "description": "Respuesta"
-          }
-        }
-      }
-    },
-    "/pre-registrations/{id}/status": {
-      "put": {
-        "tags": [
-          "events"
-        ],
-        "summary": "PUT /pre-registrations/{id}/status — ver código fuente para el contrato completo",
-        "responses": {
-          "200": {
-            "description": "Respuesta"
-          }
-        }
-      }
-    },
     "/{eventId}/users": {
       "get": {
         "tags": [
@@ -2534,6 +2534,19 @@
           "trivias"
         ],
         "summary": "GET /{id}/qr — ver código fuente para el contrato completo",
+        "responses": {
+          "200": {
+            "description": "Respuesta"
+          }
+        }
+      }
+    },
+    "/{id}/edit-link": {
+      "get": {
+        "tags": [
+          "trivias"
+        ],
+        "summary": "GET /{id}/edit-link — ver código fuente para el contrato completo",
         "responses": {
           "200": {
             "description": "Respuesta"
@@ -3802,6 +3815,69 @@
         }
       }
     },
+    "/{eventId}/pre-registrations": {
+      "get": {
+        "tags": [
+          "preregistrations"
+        ],
+        "summary": "GET /{eventId}/pre-registrations — ver código fuente para el contrato completo",
+        "responses": {
+          "200": {
+            "description": "Respuesta"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "preregistrations"
+        ],
+        "summary": "POST /{eventId}/pre-registrations — ver código fuente para el contrato completo",
+        "responses": {
+          "200": {
+            "description": "Respuesta"
+          }
+        }
+      }
+    },
+    "/{eventId}/pre-registrations/{id}/approve": {
+      "post": {
+        "tags": [
+          "preregistrations"
+        ],
+        "summary": "POST /{eventId}/pre-registrations/{id}/approve — ver código fuente para el contrato completo",
+        "responses": {
+          "200": {
+            "description": "Respuesta"
+          }
+        }
+      }
+    },
+    "/{eventId}/pre-registrations/{id}/reject": {
+      "post": {
+        "tags": [
+          "preregistrations"
+        ],
+        "summary": "POST /{eventId}/pre-registrations/{id}/reject — ver código fuente para el contrato completo",
+        "responses": {
+          "200": {
+            "description": "Respuesta"
+          }
+        }
+      }
+    },
+    "/{eventId}/pre-registrations/{id}": {
+      "delete": {
+        "tags": [
+          "preregistrations"
+        ],
+        "summary": "DELETE /{eventId}/pre-registrations/{id} — ver código fuente para el contrato completo",
+        "responses": {
+          "200": {
+            "description": "Respuesta"
+          }
+        }
+      }
+    },
     "/events/{eventId}/proposals": {
       "get": {
         "tags": [
@@ -4064,6 +4140,17 @@
           "public"
         ],
         "summary": "GET /unsubscribe/{token} — ver código fuente para el contrato completo",
+        "responses": {
+          "200": {
+            "description": "Respuesta"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "public"
+        ],
+        "summary": "POST /unsubscribe/{token} — ver código fuente para el contrato completo",
         "responses": {
           "200": {
             "description": "Respuesta"

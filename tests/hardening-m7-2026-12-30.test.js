@@ -375,11 +375,26 @@ const AppStub = {
 
 const windowStub = { escapeHtml };
 
+// v12.44.863 (A39): los renderizadores del panel llaman a fechaDeEvento / esFechaSoloDia, que app.js
+// importa de src/frontend/utils.js (módulo ES). Aquí se cargan del texto REAL de ese archivo para que
+// las funciones ejecutadas aislados las tengan, igual que en el navegador.
+const ayudantesFecha = (() => {
+    const texto = fs.readFileSync(path.join(ROOT, 'public', 'js', 'src', 'frontend', 'utils.js'), 'utf8');
+    const fuente = nombre => {
+        const m = texto.match(new RegExp('export function ' + nombre + '\\s*\\([^)]*\\)\\s*\\{[\\s\\S]*?\\n\\}'));
+        if (!m) throw new Error('no está ' + nombre + ' en src/frontend/utils.js');
+        return m[0].replace(/^export /, '');
+    };
+    return new Function(fuente('esFechaSoloDia') + '\n' + fuente('fechaDeEvento') + '\nreturn { esFechaSoloDia, fechaDeEvento };')();
+})();
+
 /** Evalúa el bloque de un método dentro de ({ ... }) y lo ejecuta con el thisArg dado sobre el MISMO document que inspecciona el test. */
 function ejecutarMetodo(bloque, thisArg, args = [], doc = documentoStub()) {
     const limpio = bloque.trim().replace(/,$/, '');
-    const fabrica = new Function('window', 'document', 'App', 'Swal', 'CsvSafe', 'return ({ ' + limpio + ' });');
-    const contenedor = fabrica(windowStub, doc, AppStub, { fire() {} }, CsvSafe);
+    // BLOQUE RETIRADO (v12.44.863, A39): const fabrica = new Function('window', 'document', 'App', 'Swal', 'CsvSafe', 'return ({ ' + limpio + ' });'); — sin los ayudantes de fecha.
+    // const contenedor = fabrica(windowStub, doc, AppStub, { fire() {} }, CsvSafe);
+    const fabrica = new Function('window', 'document', 'App', 'Swal', 'CsvSafe', 'fechaDeEvento', 'esFechaSoloDia', 'return ({ ' + limpio + ' });');
+    const contenedor = fabrica(windowStub, doc, AppStub, { fire() {} }, CsvSafe, ayudantesFecha.fechaDeEvento, ayudantesFecha.esFechaSoloDia);
     const clave = Object.keys(contenedor)[0];
     return contenedor[clave].apply(thisArg, args);
 }
@@ -496,11 +511,13 @@ describe('M7-18 — comportamiento con datos maliciosos', () => {
         let limpio = bloque.trim().replace(/,$/, '');
         const claseBlob = class BlobFalso { constructor(partes) { capturado.contenido = partes.join(''); } };
         const onAlert = (m) => { capturado.alerts = (capturado.alerts || []).concat(String(m)); };
-        const fabrica = new Function('window', 'document', 'App', 'Blob', 'URL', 'CsvSafe', 'alert',
+        // BLOQUE RETIRADO (v12.44.863, A39): const fabrica = new Function('window', 'document', 'App', 'Blob', 'URL', 'CsvSafe', 'alert', — sin los ayudantes de fecha.
+        const fabrica = new Function('window', 'document', 'App', 'Blob', 'URL', 'CsvSafe', 'alert', 'fechaDeEvento', 'esFechaSoloDia',
             'return ({ ' + limpio.replace(/^App\.\w+\s*=\s*/, '') + ' });');
         const contenedor = fabrica(
             {}, { body: { appendChild() {}, removeChild() {} }, createElement() { return { click() {}, href: '', download: '', appendChild() {}, removeChild() {} }; }, appendChild() {}, removeChild() {} },
-            AppStub, claseBlob, { createObjectURL() { return 'blob:falso'; }, revokeObjectURL() {} }, CsvSafe, onAlert);
+            AppStub, claseBlob, { createObjectURL() { return 'blob:falso'; }, revokeObjectURL() {} }, CsvSafe, onAlert,
+            ayudantesFecha.fechaDeEvento, ayudantesFecha.esFechaSoloDia);
         const fn = contenedor[Object.keys(contenedor)[0]];
         return fn.apply(thisArg, args);
     }

@@ -24,6 +24,8 @@ const { getEventDb } = require('../utils/event-db');
 const { csvCell } = require('../utils/csv-safe');
 const net = require('net');
 const dns = require('dns');
+// v12.44.863 (A40): el día del límite diario de envío en la zona de la aplicación (antes: día UTC)
+const { diaDe } = require('../utils/fecha');
 
 const createAccountSchema = z.object({
     event_id: z.string().optional().nullable(),
@@ -1488,7 +1490,8 @@ router.post('/send', limiters.emailLimiter, async (req, res) => {
         }
         
         // Verificar límite diario
-        const today = new Date().toISOString().split('T')[0];
+        // BLOQUE RETIRADO (v12.44.863, A40): const today = new Date().toISOString().split('T')[0]; — día UTC: el contador se reiniciaba a las 7 p.m. de Colombia.
+        const today = diaDe(new Date());
         if (account.last_sent_date !== today) {
             getEmailDb().prepare('UPDATE email_accounts SET emails_sent_today = 0, last_sent_date = ? WHERE id = ?').run(today, account_id);
             account.emails_sent_today = 0;

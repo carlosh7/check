@@ -8,6 +8,8 @@ const nodemailer = require('nodemailer');
 const { db } = require('../../database'); // v12.44.838 (auditoría): database.js exporta { db } — sin destructurar, db.prepare no existía y NINGÚN email transaccional salía
 const { v4: uuidv4 } = require('uuid');
 const { decryptPassword } = require('../security/encryption');
+// v12.44.863 (A40): el día del límite diario de envío en la zona de la aplicación (antes: día UTC)
+const { diaDe } = require('./fecha');
 
 class EmailService {
     constructor() {
@@ -94,7 +96,8 @@ class EmailService {
         }
         
         // Verificar límite diario
-        const today = new Date().toISOString().split('T')[0];
+        // BLOQUE RETIRADO (v12.44.863, A40): const today = new Date().toISOString().split('T')[0]; — día UTC: el contador se reiniciaba a las 7 p.m. de Colombia.
+        const today = diaDe(new Date());
         if (account.last_sent_date !== today) {
             db.prepare('UPDATE email_accounts SET emails_sent_today = 0, last_sent_date = ? WHERE id = ?')
                 .run(today, account.id);

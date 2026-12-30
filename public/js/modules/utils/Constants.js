@@ -3,6 +3,10 @@
  * Constantes de la aplicación
  */
 
+// v12.44.863 (auditoría 2026-12-28, A39): la fecha de un evento sin hora («AAAA-MM-DD») se interpreta
+// como medianoche LOCAL, no UTC (en Colombia se pintaba un día antes). Canónica en /js/src/frontend/utils.js.
+import { fechaDeEvento } from '../../src/frontend/utils.js';
+
 // Constantes de API
 export const API_CONSTANTS = {
     URL: '/api',
@@ -113,7 +117,8 @@ export const Utils = {
         if (!event) return 'draft';
         
         const now = new Date();
-        const fecha = event.date ? new Date(event.date) : null;
+        // BLOQUE RETIRADO (v12.44.863, A39): const fecha = event.date ? new Date(event.date) : null; — medianoche UTC; el estado del evento salía desplazado 5 h.
+        const fecha = event.date ? fechaDeEvento(event.date) : null;
         
         if (!fecha) return 'draft';
         if (event.status === 'cancelled') return 'cancelled';
@@ -123,7 +128,8 @@ export const Utils = {
             return event.status === 'draft' ? 'draft' : 'upcoming';
         }
         
-        const endDate = event.end_date ? new Date(event.end_date) : null;
+        // BLOQUE RETIRADO (v12.44.863, A39): const endDate = event.end_date ? new Date(event.end_date) : null; — medianoche UTC.
+        const endDate = event.end_date ? fechaDeEvento(event.end_date) : null;
         if (endDate && now > endDate) return 'completed';
         
         if (event.has_checkin === 1 || event.has_guests === 1) {

@@ -1,5 +1,35 @@
 # Documentación de Arquitectura — Check Pro
 
+> **⚠️ ESTE DOCUMENTO QUEDÓ SUSTITUIDO.**
+> El documento vigente de arquitectura es **`docs/ARQUITECTURA_SISTEMA.md`**
+> (Check Pro **v12.44.863**, actualizado el **2026-12-30** como cierre de la auditoría
+> integral de 2026-12-28). Todo el contenido de esta página está cubierto allí —y
+> corregido donde el tiempo lo dejó viejo—, por lo que esta página se conserva solo
+> como referencia histórica, con su texto original íntegro al final, bajo
+> «Historia».
+>
+> Correcciones que encontrará en el documento vigente respecto del texto de abajo:
+>
+> | Lo que decía esta página | Lo que dice hoy `ARQUITECTURA_SISTEMA.md` |
+> |---|---|
+> | Node.js 20 LTS / Express 4.x / better-sqlite3 v10 | Node 22 (`node:22-slim`) / Express 5 / better-sqlite3 13 (`package.json`) |
+> | Rate limiting «18 limiters» | 26 limitadores en `src/middleware/rate-limiter.js`, con topes configurables por entorno (A34) |
+> | Índices «78+» | 81 `CREATE INDEX` en `database.js` y 142 en `src/utils/schema.js` (conteo 2026-12-30) |
+> | «BD por evento opcional» | La base propia por evento es OBLIGATORIA para todo evento nuevo (v12.44.859, M16) |
+> | Persistencia «/home/data_check» y «Auto-deploy GitHub → Portainer» | Plantilla única `docker-compose.yml` con volumen `./data` y puerto solo en `127.0.0.1`; el webhook de despliegue quedó huérfano al retirarse el flujo de Portainer (responde 503 sin secreto). Despliegue manual local con `scripts/qa/deploy.sh` |
+> | Eventos de socket `live_checkin` / `update_stats` como manejados | El módulo de sockets atiende `join_event`, `leave_event`, `editing_guest`, `stop_editing`, `collab_update`, `poll_vote` y `presence_heartbeat` (`src/socket/index.js`) |
+> | «mobile/ — Guía React Native» | La carpeta `mobile/` no existe en el repositorio (verificado 2026-12-30) |
+> | Autenticación «JWT o x-user-id (legacy)» | Solo JWT por `Authorization: Bearer`; el fallback por `x-user-id`/query fue eliminado (v12.44.805, `src/middleware/auth.js`) |
+>
+> La estructura de directorios, el flujo de datos y el resto de secciones ciertas de
+> esta página están ampliadas y actualizadas en `docs/ARQUITECTURA_SISTEMA.md` (§1 y §5).
+
+---
+
+## Historia (contenido original, anterior a v12.44.863 — sin reescribir)
+
+# Documentación de Arquitectura — Check Pro
+
 ## Visión General
 
 Check Pro es un sistema de gestión de eventos con arquitectura **monolítica modular**:

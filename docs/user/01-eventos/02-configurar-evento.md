@@ -15,11 +15,23 @@ Personalizar la configuración de un evento: desde el formulario de registro pú
 ### Información del evento
 Campos básicos: nombre, ubicación, descripción, fechas. Se editan desde **Ajustes > Información del Evento**.
 
+> **Espacio (Venue) (documentado en v12.44.863).** En esta misma sección hay un
+> selector **"Espacio (Venue)"** con los sitios físicos registrados en el sistema
+> (hotel, salón, recinto…). El que elijas se muestra con un pin (📍) en la cabecera
+> del evento. Para dar de alta un espacio nuevo, mira [Espacios físicos](../07-administracion/02-espacios.md).
+
 > **La fecha del evento (v12.44.861).** Si tu evento tiene fecha sin hora, aquí la verás con hora `00:00` (es la
 > misma fecha). Hasta la v12.44.860 ese campo se mostraba vacío en los eventos con fecha sin hora y, al pulsar
 > **Guardar**, el evento perdía su fecha sin avisar. Ahora el campo siempre muestra la fecha y guardar la
 > conserva; si borras la fecha a propósito, el servidor no te deja guardarla vacía.
 > Si un evento tuyo se quedó sin fecha por esto, vuelve a ponerla aquí y guarda.
+
+> **La fecha sin hora ya no sale un día antes (v12.44.863).** Un evento con fecha sin hora (por ejemplo
+> «2027-02-14») se mostraba **un día antes en Colombia** —«13 de febrero»— en la lista de eventos, la cabecera de
+> Configuración, la página de invitación, el portal del asistente y el billete, y además con una hora que nadie
+> escribió («07:00 p. m.»). Ahora se ve el día correcto y **sin hora**. Tampoco se adelanta ya la fecha en
+> «Editar Evento» (carrusel) ni en «Aplazar evento», donde antes al guardar se podía mover el evento de día.
+> Si tu evento tiene la fecha sin hora y quieres que diga la hora, edítala aquí y ponérsela.
 
 ### Registro público (Ajustes > Formulario de registro)
 Configura cómo se ve el formulario que los invitados ven al registrarse:

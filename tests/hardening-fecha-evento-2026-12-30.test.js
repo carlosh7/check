@@ -124,3 +124,131 @@ describe('A36: el servidor no deja vaciar la fecha de un evento y anota lo que q
         expect([JSON.parse(c.old_value).date, JSON.parse(c.new_value).date]).toEqual(['2027-05-01', '2027-06-15T18:30']);
     });
 });
+
+// ═════════════════════════════════════════════════════════════════════════════════════
+// v12.44.863 (auditoría 2026-12-28, hallazgo A39): la fecha SIN hora de un evento se pintaba
+// un día antes al oeste de Greenwich. «2027-02-14» es un día de calendario, pero new Date()
+// la lee como medianoche en UTC y en Colombia (UTC−5) toLocaleDateString daba «13 de febrero
+// de 2027» (comprobado en producción); la lista de eventos le añadía además una hora que
+// nadie escribió («07:00 p. m.»). El ayudante fechaDeEvento (en /js/src/frontend/utils.js)
+// interpreta «AAAA-MM-DD» como medianoche LOCAL.
+// ═════════════════════════════════════════════════════════════════════════════════════
+describe('A39: la fecha de un evento sin hora se interpreta como medianoche LOCAL (no UTC)', () => {
+    const { execFileSync } = require('child_process');
+    const UTILS_JS = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'src', 'frontend', 'utils.js'), 'utf8');
+    const RAIZ = path.join(__dirname, '..');
+    const SEIS = [
+        'public/js/app.js',
+        'public/js/pages/landing.js',
+        'public/js/pages/portal.js',
+        'public/js/pages/ticket.js',
+        'public/js/modules/services/EventService.js',
+        'public/js/modules/utils/Constants.js',
+    ];
+
+    // Extrae el texto REAL de una función canónica de utils.js (o de una copia local de página),
+    // igual que el bloque A36 de arriba hace con valorFechaHora en app.js.
+    const extraer = (texto, nombre) => {
+        const m = new RegExp('(?:export )?function ' + nombre + '\\(valor\\) \\{[\\s\\S]*?^\\}', 'm').exec(texto);
+        return m ? m[0].replace(/^export /, '') : null;
+    };
+    const ayudantes = () => ['fechaDeEvento', 'esFechaSoloDia'].map(n => extraer(UTILS_JS, n)).join('\n');
+    // Ejecuta código en un proceso hijo con la zona horaria del dueño (Colombia, UTC−5)
+    const enZona = (codigo, zona) => String(execFileSync(process.execPath, ['-e', codigo], { env: { ...process.env, TZ: zona } })).trim();
+
+    test('10. reproducción del fallo: SIN el ayudante, «2027-02-14» en Colombia es día 13', () => {
+        expect(enZona('console.log(new Date("2027-02-14").getDate())', 'America/Bogota')).toBe('13');
+    });
+
+    test('11. CON el ayudante (texto real de utils.js), el mismo valor es día 14', () => {
+        const codigo = ayudantes() + '\nconsole.log(fechaDeEvento("2027-02-14").getDate());';
+        expect(enZona(codigo, 'America/Bogota')).toBe('14');
+    });
+
+    test('12. esFechaSoloDia sólo es true para «AAAA-MM-DD»', () => {
+        const codigo = ayudantes() + `
+            const r = [
+                esFechaSoloDia('2027-02-14'),
+                esFechaSoloDia('2027-02-14T00:00'),
+                esFechaSoloDia('2027-02-14T19:00:00.000Z'),
+                esFechaSoloDia('14/02/2027'),
+                esFechaSoloDia(''),
+                esFechaSoloDia(null),
+                esFechaSoloDia(undefined),
+                esFechaSoloDia(20270214)
+            ];
+            console.log(JSON.stringify(r));`;
+        expect(JSON.parse(enZona(codigo, 'America/Bogota'))).toEqual([true, false, false, false, false, false, false, false]);
+    });
+
+    test('13. una fecha sin hora se construye como medianoche LOCAL (new Date(año, mes-1, día))', () => {
+        const codigo = ayudantes() + `
+            const f = fechaDeEvento('2027-02-14');
+            const ref = new Date(2027, 1, 14);
+            console.log(JSON.stringify([f.getTime() === ref.getTime(), f.getDate(), f.getMonth()]));`;
+        expect(JSON.parse(enZona(codigo, 'America/Bogota'))).toEqual([true, 14, 1]);
+    });
+
+    test('14. una fecha CON hora se comporta igual que new Date de siempre', () => {
+        const codigo = ayudantes() + `
+            const valores = ['2027-03-01T19:00', '2027-03-01T19:00:30', '2027-03-01T19:00:00.000Z', '2026-12-31T23:59'];
+            console.log(JSON.stringify(valores.map(v => fechaDeEvento(v).getTime() === new Date(v).getTime())));`;
+        expect(JSON.parse(enZona(codigo, 'America/Bogota'))).toEqual([true, true, true, true]);
+    });
+
+    test('15. vacío y undefined dan Fecha inválida, igual que new Date de siempre (y null sigue dando época 0, como new Date(null) de toda la vida)', () => {
+        const codigo = ayudantes() + `
+            console.log(JSON.stringify([
+                isNaN(fechaDeEvento('').getTime()),
+                isNaN(fechaDeEvento(undefined).getTime()),
+                fechaDeEvento(null).getTime(),
+                fechaDeEvento(null).getTime() === new Date(null).getTime()
+            ]));`;
+        expect(JSON.parse(enZona(codigo, 'America/Bogota'))).toEqual([true, true, 0, true]);
+    });
+
+    test('16. barrido estático: ninguna línea activa de los 6 archivos construye new Date( desde la fecha de un evento', () => {
+        // Excepciones justificadas: m.date y msg.date son la bandeja de CORREO del sistema (instantes
+        // de mensajes con fecha y hora completa que entrega el servidor), no días de calendario de un
+        // evento; la semántica del ayudante (medianoche local para «AAAA-MM-DD») no les aplica.
+        const EXCEPCIONES = [/new Date\(m\.date\)/, /new Date\(msg\.date\)/];
+        const PATRON = /new Date\([^()]*?\.(?:date|end_date|eventDate)\b/;
+        const restos = [];
+        for (const rel of SEIS) {
+            fs.readFileSync(path.join(RAIZ, rel), 'utf8').split('\n').forEach((l, i) => {
+                if (/^\s*(\/\/|\*|\/\*)/.test(l)) return;   // comentarios (incluye los «BLOQUE RETIRADO»)
+                if (PATRON.test(l) && !EXCEPCIONES.some(re => re.test(l))) restos.push(rel + ':' + (i + 1) + ' ' + l.trim().slice(0, 100));
+            });
+        }
+        expect(restos).toEqual([]);
+    });
+
+    test('17. las copias locales del ayudante (landing/portal/ticket) son idénticas en cuerpo a la canónica', () => {
+        const copia = (rel, nombre) => {
+            const texto = fs.readFileSync(path.join(RAIZ, rel), 'utf8');
+            const m = new RegExp('^function ' + nombre + '\\(valor\\) \\{[\\s\\S]*?^\\}', 'm').exec(texto);
+            return m ? m[0] : null;
+        };
+        for (const rel of SEIS.slice(1, 4)) {
+            for (const nombre of ['fechaDeEvento', 'esFechaSoloDia']) {
+                expect(extraer(UTILS_JS, nombre)).not.toBeNull();   // la canónica debe existir en utils.js
+                expect([rel, copia(rel, nombre)]).toEqual([rel, extraer(UTILS_JS, nombre)]);
+            }
+        }
+    });
+
+    test('18. el formatDate del carrusel «Editar Evento» usa valorFechaHora (el cálculo con offset sólo queda comentado)', () => {
+        const m = /const formatDate = \(d\) => \{[\s\S]*?\n                \};/.exec(APP_JS);
+        expect(m).not.toBeNull();
+        const activas = m[0].split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
+        expect(activas).toContain('return valorFechaHora(d);');
+        expect(activas).not.toMatch(/getTimezoneOffset|toISOString/);
+    });
+
+    test('19. el diálogo de aplazar evento usa valorFechaHora (new Date(ev.date).toISOString ya no queda activo)', () => {
+        const activas = APP_JS.split('\n').filter(l => !/^\s*\/\//.test(l));
+        const linea = activas.find(l => l.indexOf('new-event-date') > -1);
+        expect(linea).toContain('valorFechaHora(ev.date)');
+        expect(activas.filter(l => /new Date\((ev|event)\.date\)\.toISOString/.test(l))).toEqual([]);
+    });
+});

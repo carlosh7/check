@@ -2,7 +2,8 @@
 // v12.44.859 (M8): CsvSafe es un global del navegador (window.CsvSafe, cargado desde
 // /js/modules/csv-safe.js en index.html antes de este módulo) — neutralización de
 // fórmulas para las exportaciones del panel.
-import { LS, lazyLoad } from './src/frontend/utils.js';
+// BLOQUE RETIRADO (v12.44.863, A39): import { LS, lazyLoad } from './src/frontend/utils.js'; — se amplía con los ayudantes de fecha del hallazgo A39.
+import { LS, lazyLoad, fechaDeEvento, esFechaSoloDia } from './src/frontend/utils.js';
 import { API } from './src/frontend/api.js';
 
 window.escapeHtml = function(str) {
@@ -11,43 +12,43 @@ window.escapeHtml = function(str) {
 };
 
 
-import { CSSManagerInstance } from './modules/core/CSSManager.js?v=12.44.862';
-import { Config } from './modules/core/Config.js?v=12.44.862';
-import { ThemeManagerInstance } from './modules/core/Theme.js?v=12.44.862';
-import { AppStateManager } from './modules/core/State.js?v=12.44.862';
-import { Constants } from './modules/utils/Constants.js?v=12.44.862';
-import { RouterManager } from './modules/navigation/Router.js?v=12.44.862';
-import { PersistenceManager } from './modules/navigation/Persistence.js?v=12.44.862';
-import { ToastManager } from './modules/components/Toast.js?v=12.44.862';
-import { ModalManager, hideModal } from './modules/components/Modal.js?v=12.44.862';
-import { TableManager } from './modules/components/Table.js?v=12.44.862';
-import { SidebarManager } from './modules/components/Sidebar.js?v=12.44.862';
-import { FormManager } from './modules/components/Form.js?v=12.44.862';
-import { DropdownManager } from './modules/components/Dropdown.js?v=12.44.862';
-import { ViewManagerInstance } from './modules/views/ViewManager.js?v=12.44.862';
-import { MyEventsViewInstance } from './modules/views/MyEvents.js?v=12.44.862';
-import { AdminViewInstance } from './modules/views/Admin.js?v=12.44.862';
-import { EventConfigViewInstance } from './modules/views/EventConfig.js?v=12.44.862';
-import { SystemViewInstance } from './modules/views/System.js?v=12.44.862';
-import { ApiServiceInstance } from './modules/services/ApiService.js?v=12.44.862';
-import { AuthServiceInstance } from './modules/services/AuthService.js?v=12.44.862';
-import { EventServiceInstance } from './modules/services/EventService.js?v=12.44.862';
-import { GuestServiceInstance } from './modules/services/GuestService.js?v=12.44.862';
+import { CSSManagerInstance } from './modules/core/CSSManager.js?v=12.44.863';
+import { Config } from './modules/core/Config.js?v=12.44.863';
+import { ThemeManagerInstance } from './modules/core/Theme.js?v=12.44.863';
+import { AppStateManager } from './modules/core/State.js?v=12.44.863';
+import { Constants } from './modules/utils/Constants.js?v=12.44.863';
+import { RouterManager } from './modules/navigation/Router.js?v=12.44.863';
+import { PersistenceManager } from './modules/navigation/Persistence.js?v=12.44.863';
+import { ToastManager } from './modules/components/Toast.js?v=12.44.863';
+import { ModalManager, hideModal } from './modules/components/Modal.js?v=12.44.863';
+import { TableManager } from './modules/components/Table.js?v=12.44.863';
+import { SidebarManager } from './modules/components/Sidebar.js?v=12.44.863';
+import { FormManager } from './modules/components/Form.js?v=12.44.863';
+import { DropdownManager } from './modules/components/Dropdown.js?v=12.44.863';
+import { ViewManagerInstance } from './modules/views/ViewManager.js?v=12.44.863';
+import { MyEventsViewInstance } from './modules/views/MyEvents.js?v=12.44.863';
+import { AdminViewInstance } from './modules/views/Admin.js?v=12.44.863';
+import { EventConfigViewInstance } from './modules/views/EventConfig.js?v=12.44.863';
+import { SystemViewInstance } from './modules/views/System.js?v=12.44.863';
+import { ApiServiceInstance } from './modules/services/ApiService.js?v=12.44.863';
+import { AuthServiceInstance } from './modules/services/AuthService.js?v=12.44.863';
+import { EventServiceInstance } from './modules/services/EventService.js?v=12.44.863';
+import { GuestServiceInstance } from './modules/services/GuestService.js?v=12.44.863';
 
 // Módulos cableados en v12.44.804 (respaldo de v12.44.802, antes sin usar)
-import { SessionManagerInstance } from './modules/auth/SessionManager.js?v=12.44.862';
-import { EventManagerInstance } from './modules/views/EventManager.js?v=12.44.862';
-import { GuestManagerInstance } from './modules/views/GuestManager.js?v=12.44.862';
+import { SessionManagerInstance } from './modules/auth/SessionManager.js?v=12.44.863';
+import { EventManagerInstance } from './modules/views/EventManager.js?v=12.44.863';
+import { GuestManagerInstance } from './modules/views/GuestManager.js?v=12.44.863';
 
-import ImportExportModule from './modules/app-import.js?v=12.44.862';
-import PushModule from './modules/app-push.js?v=12.44.862';
-import ThemeModule from './modules/app-theme.js?v=12.44.862';
-import { AiSecurity } from './modules/features/ai-security.js?v=12.44.862';
-import './modules/core/DelegatedEvents.js?v=12.44.862';
+import ImportExportModule from './modules/app-import.js?v=12.44.863';
+import PushModule from './modules/app-push.js?v=12.44.863';
+import ThemeModule from './modules/app-theme.js?v=12.44.863';
+import { AiSecurity } from './modules/features/ai-security.js?v=12.44.863';
+import './modules/core/DelegatedEvents.js?v=12.44.863';
 
 window.LS = LS;
 window.lazyLoad = lazyLoad;
-const VERSION = '12.44.862';
+const VERSION = '12.44.863';
 
 if ('caches' in window) {
     const v = LS.get('check_app_version');
@@ -6899,7 +6900,8 @@ const selectedGroups = groups.filter(g => ids.map(String).includes(String(g.id))
         const dateEl = document.getElementById('config-event-date');
         if (dateEl) {
             dateEl.textContent = ev.date
-                ? new Date(ev.date).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })
+                // BLOQUE RETIRADO (v12.44.863, A39): ? new Date(ev.date).toLocaleDateString(...) — una fecha sin hora se leía como medianoche UTC y en Colombia salía un día antes.
+                ? fechaDeEvento(ev.date).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })
                 : '';
         }
     },
@@ -6968,7 +6970,8 @@ navigate(viewName, params = {}, push = true) {
             if (titleEl) titleEl.textContent = this.state.event.name;
             const dateEl = document.getElementById('config-event-date');
             if (dateEl && this.state.event.date) {
-                const d = new Date(this.state.event.date);
+                // BLOQUE RETIRADO (v12.44.863, A39): const d = new Date(this.state.event.date); — medianoche UTC; al oeste de Greenwich la fecha se pintaba un día antes.
+                const d = fechaDeEvento(this.state.event.date);
                 dateEl.textContent = d.toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
             }
         }
@@ -7076,7 +7079,8 @@ navigate(viewName, params = {}, push = true) {
                     // Actualizar fecha del evento
                     const dateEl = document.getElementById('config-event-date');
                     if (dateEl && event.date) {
-                        const eventDate = new Date(event.date);
+                        // BLOQUE RETIRADO (v12.44.863, A39): const eventDate = new Date(event.date); — medianoche UTC; la cabecera de Configuración mostraba el día anterior.
+                        const eventDate = fechaDeEvento(event.date);
                         const formattedDate = eventDate.toLocaleDateString('es-ES', { 
                             day: 'numeric', 
                             month: 'long', 
@@ -8457,8 +8461,11 @@ navigate(viewName, params = {}, push = true) {
                     return direction === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
                 
                 case 'date':
-                    valA = new Date(a.date || 0).getTime();
-                    valB = new Date(b.date || 0).getTime();
+                    // BLOQUE RETIRADO (v12.44.863, A39): valA/valB con new Date(a.date || 0) — el orden se calculaba sobre medianoche UTC.
+                    // valA = new Date(a.date || 0).getTime();
+                    // valB = new Date(b.date || 0).getTime();
+                    valA = fechaDeEvento(a.date || 0).getTime();
+                    valB = fechaDeEvento(b.date || 0).getTime();
                     return direction === 'asc' ? valA - valB : valB - valA;
                 
                 case 'client':
@@ -8498,9 +8505,13 @@ navigate(viewName, params = {}, push = true) {
         (this.state.allGroups || []).forEach(g => { groupsMap[g.id] = g.name; });
         
         tbody.innerHTML = this._eventsFiltered.map(ev => {
-            const dateObj = new Date(ev.date);
+            // BLOQUE RETIRADO (v12.44.863, A39): const dateObj = new Date(ev.date); — sin hora era medianoche UTC (un día antes en Colombia).
+            // const dateObj = new Date(ev.date);
+            const dateObj = fechaDeEvento(ev.date);
             const dateStr = dateObj.toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' });
-            const timeStr = dateObj.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+            // BLOQUE RETIRADO (v12.44.863, A39): const timeStr = dateObj.toLocaleTimeString(...); — pintaba una hora que nadie escribió («07:00 p. m.»).
+            // const timeStr = dateObj.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+            const timeStr = esFechaSoloDia(ev.date) ? '' : dateObj.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
             const total = ev.total_guests || 0;
             const attended = ev.attended_guests || 0;
             const clientNames = ev.client_names ? ev.client_names.split(',').map(n => n.trim()).join(', ') : '—';
@@ -8528,7 +8539,9 @@ navigate(viewName, params = {}, push = true) {
                         </div>
                     </td>
                     <td class="!py-3 !px-3">
-                        <div class="text-xs text-slate-300">${dateStr} <span class="text-slate-500">${timeStr}</span></div>
+                        <div class="text-xs text-slate-300">${dateStr}${
+                        // BLOQUE RETIRADO (v12.44.863, A39): ${dateStr} <span class="text-slate-500">${timeStr}</span> — para un evento sin hora pintaba una hora inventada y dejaba un hueco.
+                        timeStr ? ` <span class="text-slate-500">${timeStr}</span>` : ''}</div>
                         <div class="text-[10px] font-mono countdown-timer" data-event-date="${ev.date}" data-style="color: #a78bfa;">--</div>
                     </td>
                     <td class="!py-3 !px-3">
@@ -8625,11 +8638,15 @@ navigate(viewName, params = {}, push = true) {
             if (activeTab === 0) {
                 titleText = 'Editar Evento';
                 const formatDate = (d) => {
-                    if (!d) return '';
-                    const date = new Date(d);
-                    const offset = date.getTimezoneOffset();
-                    const local = new Date(date.getTime() - offset * 60000);
-                    return local.toISOString().slice(0, 16);
+                    // BLOQUE RETIRADO (v12.44.863, A39): restaba el desfase y recortaba un toISOString() (UTC): dos errores que en
+                    // Colombia adelantaban la fecha (un evento del 14 aparecía como 2027-02-13T19:00 y, si se guardaba, se movía
+                    // de día). Ahora usa el mismo criterio que los formularios (valorFechaHora, A36).
+                    // if (!d) return '';
+                    // const date = new Date(d);
+                    // const offset = date.getTimezoneOffset();
+                    // const local = new Date(date.getTime() - offset * 60000);
+                    // return local.toISOString().slice(0, 16);
+                    return valorFechaHora(d);
                 };
                 saveButton = `<button data-act="call" data-call="saveEventFromCarouselNow" data-a1="${ev.id}" class="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all hover:scale-105" data-style="background: rgba(245,158,11,0.2); color: #f59e0b; border: 1px solid rgba(245,158,11,0.3);">
                     <span class="material-symbols-outlined text-sm align-middle mr-1">save</span> Guardar
@@ -8976,7 +8993,8 @@ navigate(viewName, params = {}, push = true) {
         
         const { value: newDate } = await Swal.fire({
             title: 'Aplazar Evento',
-            html: `<input type="datetime-local" id="new-event-date" class="swal2-input" value="${new Date(ev.date).toISOString().slice(0,16)}">`,
+            // BLOQUE RETIRADO (v12.44.863, A39): html: `<input type="datetime-local" id="new-event-date" class="swal2-input" value="${new Date(ev.date).toISOString().slice(0,16)}">`, — toISOString() es UTC y en Colombia adelantaba la fecha.
+            html: `<input type="datetime-local" id="new-event-date" class="swal2-input" value="${valorFechaHora(ev.date)}">`,
             preConfirm: () => document.getElementById('new-event-date').value
         });
         
@@ -9151,9 +9169,13 @@ navigate(viewName, params = {}, push = true) {
         (this.state.allGroups || []).forEach(g => { groupsMap[g.id] = g.name; });
         
         tbody.innerHTML = events.map(ev => {
-            const dateObj = new Date(ev.date);
+            // BLOQUE RETIRADO (v12.44.863, A39): const dateObj = new Date(ev.date); — sin hora era medianoche UTC (un día antes en Colombia).
+            // const dateObj = new Date(ev.date);
+            const dateObj = fechaDeEvento(ev.date);
             const dateStr = dateObj.toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' });
-            const timeStr = dateObj.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+            // BLOQUE RETIRADO (v12.44.863, A39): const timeStr = dateObj.toLocaleTimeString(...); — pintaba una hora que nadie escribió («07:00 p. m.»).
+            // const timeStr = dateObj.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+            const timeStr = esFechaSoloDia(ev.date) ? '' : dateObj.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
             const total = ev.total_guests || 0;
             const attended = ev.attended_guests || 0;
             // Clientes: ahora vienen como string comma-separated (client_ids, client_names)
@@ -9183,7 +9205,9 @@ navigate(viewName, params = {}, push = true) {
                         </div>
                     </td>
                     <td class="!py-3 !px-3">
-                        <div class="text-xs text-slate-300">${dateStr} <span class="text-slate-500">${timeStr}</span></div>
+                        <div class="text-xs text-slate-300">${dateStr}${
+                        // BLOQUE RETIRADO (v12.44.863, A39): ${dateStr} <span class="text-slate-500">${timeStr}</span> — para un evento sin hora pintaba una hora inventada y dejaba un hueco.
+                        timeStr ? ` <span class="text-slate-500">${timeStr}</span>` : ''}</div>
                         <div class="text-[10px] font-mono countdown-timer" data-event-date="${ev.date}" data-style="color: #a78bfa;">--</div>
                     </td>
                     <td class="!py-3 !px-3">
@@ -9249,8 +9273,11 @@ navigate(viewName, params = {}, push = true) {
 
     _getEventStatus(ev) {
         const now = new Date();
-        const eventDate = new Date(ev.date);
-        const endDate = ev.end_date ? new Date(ev.end_date) : new Date(eventDate.getTime() + 8 * 60 * 60 * 1000);
+        // BLOQUE RETIRADO (v12.44.863, A39): const eventDate = new Date(ev.date); y endDate con new Date(ev.end_date) — el estado del evento (activo/próximo/finalizado) se calculaba con la fecha desplazada 5 h.
+        // const eventDate = new Date(ev.date);
+        // const endDate = ev.end_date ? new Date(ev.end_date) : new Date(eventDate.getTime() + 8 * 60 * 60 * 1000);
+        const eventDate = fechaDeEvento(ev.date);
+        const endDate = ev.end_date ? fechaDeEvento(ev.end_date) : new Date(eventDate.getTime() + 8 * 60 * 60 * 1000);
         
         if (ev.status === 'cancelled') return 'cancelled';
         if (ev.status === 'draft') return 'draft';
@@ -9280,7 +9307,8 @@ navigate(viewName, params = {}, push = true) {
             const now = new Date();
             
             timers.forEach(timer => {
-                const eventDate = new Date(timer.dataset.eventDate);
+                // BLOQUE RETIRADO (v12.44.863, A39): const eventDate = new Date(timer.dataset.eventDate); — medianoche UTC; la cuenta atrás de un evento sin hora arrancaba desplazada.
+                const eventDate = fechaDeEvento(timer.dataset.eventDate);
                 const diff = eventDate - now;
                 
                 if (diff <= 0) {
@@ -9309,7 +9337,8 @@ navigate(viewName, params = {}, push = true) {
             const timers = document.querySelectorAll('.countdown-timer');
             const now = new Date();
             timers.forEach(timer => {
-                const eventDate = new Date(timer.dataset.eventDate);
+                // BLOQUE RETIRADO (v12.44.863, A39): const eventDate = new Date(timer.dataset.eventDate); — medianoche UTC; la cuenta atrás de un evento sin hora arrancaba desplazada.
+                const eventDate = fechaDeEvento(timer.dataset.eventDate);
                 const diff = eventDate - now;
                 if (diff <= 0) {
                     timer.textContent = '🔴 En vivo';
@@ -9394,9 +9423,13 @@ navigate(viewName, params = {}, push = true) {
         (this.state.allGroups || []).forEach(g => { groupsMap[g.id] = g.name; });
         
         tbody.innerHTML = events.map(ev => {
-            const dateObj = new Date(ev.date);
+            // BLOQUE RETIRADO (v12.44.863, A39): const dateObj = new Date(ev.date); — sin hora era medianoche UTC (un día antes en Colombia).
+            // const dateObj = new Date(ev.date);
+            const dateObj = fechaDeEvento(ev.date);
             const dateStr = dateObj.toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' });
-            const timeStr = dateObj.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+            // BLOQUE RETIRADO (v12.44.863, A39): const timeStr = dateObj.toLocaleTimeString(...); — pintaba una hora que nadie escribió («07:00 p. m.»).
+            // const timeStr = dateObj.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+            const timeStr = esFechaSoloDia(ev.date) ? '' : dateObj.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
             const total = ev.total_guests || 0;
             const attended = ev.attended_guests || 0;
             ev.client_id ? (clientsMap[ev.client_id] || '—') : '—';
@@ -9422,7 +9455,9 @@ navigate(viewName, params = {}, push = true) {
                         </div>
                     </td>
                     <td class="!py-3 !px-3">
-                        <div class="text-xs text-slate-300">${dateStr} <span class="text-slate-500">${timeStr}</span></div>
+                        <div class="text-xs text-slate-300">${dateStr}${
+                        // BLOQUE RETIRADO (v12.44.863, A39): ${dateStr} <span class="text-slate-500">${timeStr}</span> — para un evento sin hora pintaba una hora inventada y dejaba un hueco.
+                        timeStr ? ` <span class="text-slate-500">${timeStr}</span>` : ''}</div>
                         <div class="text-[10px] font-mono countdown-timer" data-event-date="${ev.date}" data-style="color: #a78bfa;">--</div>
                     </td>
                     <td class="!py-3 !px-3">
@@ -9568,7 +9603,8 @@ navigate(viewName, params = {}, push = true) {
                 ...events.map(ev => CsvSafe.row([
                     ev.id,
                     ev.name || '',
-                    new Date(ev.date).toLocaleDateString('es-ES'),
+                    // BLOQUE RETIRADO (v12.44.863, A39): new Date(ev.date).toLocaleDateString('es-ES'), — la fecha salía un día antes al oeste de Greenwich.
+                    fechaDeEvento(ev.date).toLocaleDateString('es-ES'),
                     ev.location || '',
                     ev.client_names || '',
                     ev.total_guests || 0,
@@ -10423,7 +10459,8 @@ navigate(viewName, params = {}, push = true) {
         doc.setTextColor(100, 116, 139);
         doc.setFontSize(10);
         doc.setFont('helvetica', 'normal');
-        const dateStr = new Date(this.state.event.date).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+        // BLOQUE RETIRADO (v12.44.863, A39): const dateStr = new Date(this.state.event.date).toLocaleDateString(...) — medianoche UTC; el certificado decía un día menos.
+        const dateStr = fechaDeEvento(this.state.event.date).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
         doc.text(`${this.state.event.location || 'S/L'} - ${dateStr}`, 148.5, 180, { align: 'center' });
         
         // Firma / Sello
@@ -10533,7 +10570,8 @@ navigate(viewName, params = {}, push = true) {
         doc.setTextColor(100, 116, 139);
         doc.setFontSize(10);
         doc.setFont('helvetica', 'normal');
-        const dateStr = new Date(event.date).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+        // BLOQUE RETIRADO (v12.44.863, A39): const dateStr = new Date(event.date).toLocaleDateString(...) — medianoche UTC; el certificado decía un día menos.
+        const dateStr = fechaDeEvento(event.date).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
         doc.text(`${event.location || 'S/L'} - ${dateStr}`, 148.5, 180, { align: 'center' });
         
         // Código único
@@ -11554,7 +11592,7 @@ navigate(viewName, params = {}, push = true) {
     _gm: null,
     async _g() {
         if (!this._gm) {
-            const m = await import('./modules/app-gamification.js?v=12.44.862');
+            const m = await import('./modules/app-gamification.js?v=12.44.863');
             this._gm = m.default || window.GamificationModule || {};
             // Bind App reference for module functions that use window.App
             if (this._gm._init) this._gm._init();
@@ -12391,7 +12429,7 @@ navigate(viewName, params = {}, push = true) {
         if (!container || !container.innerHTML.trim()) return;
         const win = window.open('', '_blank', 'width=400,height=600');
         if (!win) { alert('Permite ventanas emergentes para imprimir'); return; }
-        win.document.write('<!DOCTYPE html><html><head><title>Gafete</title><link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.862"></head><body>' + container.innerHTML + '</body></html>');
+        win.document.write('<!DOCTYPE html><html><head><title>Gafete</title><link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.863"></head><body>' + container.innerHTML + '</body></html>');
         win.document.close();
         try { win.document.querySelectorAll('[data-style]').forEach(el => { el.style.cssText = el.dataset.style; }); } catch(e) {}
         win.focus();
@@ -12426,7 +12464,7 @@ navigate(viewName, params = {}, push = true) {
         const html = this.renderBadgeHtml(config.elements, config.background?.url, config.badgeWidth, config.badgeHeight, qrUrls, guestData);
         const win = window.open('', '_blank', 'width=400,height=600');
         if (!win) { alert('Permite ventanas emergentes para imprimir'); return; }
-        win.document.write('<!DOCTYPE html><html><head><title>Gafete</title><link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.862"></head><body>' + html + '</body></html>');
+        win.document.write('<!DOCTYPE html><html><head><title>Gafete</title><link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.863"></head><body>' + html + '</body></html>');
         win.document.close();
         try { win.document.querySelectorAll('[data-style]').forEach(el => { el.style.cssText = el.dataset.style; }); } catch(e) {}
         win.focus();
@@ -12540,7 +12578,7 @@ navigate(viewName, params = {}, push = true) {
             const win = window.open('', '_blank', 'width=400,height=600');
             if (!win) { alert('Permite ventanas emergentes para imprimir'); return; }
             win.document.write('<!DOCTYPE html><html><head><title>Gafetes</title>'
-                + '<link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.862">'
+                + '<link rel="stylesheet" href="/css/pages/print-badge.css?v=12.44.863">'
                 + '</head><body class="batch">' + allHtml + '</body></html>');
             win.document.close();
         try { win.document.querySelectorAll('[data-style]').forEach(el => { el.style.cssText = el.dataset.style; }); } catch(e) {}
@@ -19987,9 +20025,9 @@ navigate(viewName, params = {}, push = true) {
         // v12.44.858 (auditoría 2026-12-28, M6): antes venían de jsDelivr — si el CDN fallaba o
         // estaba bloqueado, todas las exportaciones PDF morían. Copias exactas (mismas versiones
         // 2.5.2 y 3.8.2, con licencia) en public/vendor/ (ver public/vendor/README.md).
-        await lazy.loadScript('/vendor/jspdf/2.5.2/jspdf.umd.min.js?v=12.44.862');
+        await lazy.loadScript('/vendor/jspdf/2.5.2/jspdf.umd.min.js?v=12.44.863');
         try {
-            await lazy.loadScript('/vendor/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js?v=12.44.862');
+            await lazy.loadScript('/vendor/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js?v=12.44.863');
         } catch (e) {
             console.warn('[PDF] autoTable opcional no disponible:', e && e.message);
         }
@@ -20629,7 +20667,8 @@ function loadScript(src) {
         const s = ms.toLocaleTimeString('es-ES', {hour12: false});
         document.querySelectorAll('#events-list-clock, #admin-clock-real').forEach(e => e.innerText = s);
         if (App.state.event) {
-            const eventDate = new Date(App.state.event.date);
+            // BLOQUE RETIRADO (v12.44.863, A39): const eventDate = new Date(App.state.event.date); — medianoche UTC; la cuenta atrás del evento descontaba con el desfase puesto al revés.
+            const eventDate = fechaDeEvento(App.state.event.date);
             const diff = eventDate - ms;
             let cstr = "EVENTO ACTIVO";
             if (diff > 0) { 
@@ -22056,7 +22095,7 @@ App.loadExcelJS = async function() {
     if (typeof window.ExcelJS !== 'undefined' && window.ExcelJS && typeof window.ExcelJS.Workbook === 'function') return;
     const lazy = window.lazyLoad;
     if (!lazy || typeof lazy.loadScript !== 'function') throw new Error('No se pudo cargar el generador de Excel');
-    await lazy.loadScript('/vendor/exceljs/4.4.0/exceljs.min.js?v=12.44.862');
+    await lazy.loadScript('/vendor/exceljs/4.4.0/exceljs.min.js?v=12.44.863');
     if (!(window.ExcelJS && typeof window.ExcelJS.Workbook === 'function')) throw new Error('El generador de Excel no quedó disponible');
 };
 

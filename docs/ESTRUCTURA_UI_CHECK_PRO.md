@@ -1,5 +1,71 @@
 # 📊 ESTRUCTURA COMPLETA DEL SITIO CHECK PRO - FLUJO UI
 
+> **Nota de estado (v12.44.863, 2026-12-30).** Este documento se escribió con la **v12.28.3**
+> (marzo de 2026) y describe el panel de aquella época. No se ha reescrito: lo que sigue al
+> apartado de abajo es el original, útil como instantánea histórica. Para la estructura de HOY,
+> lee **«Vistas añadidas o cambiadas desde que se escribió este documento»** justo debajo.
+
+## Vistas añadidas o cambiadas desde que se escribió este documento
+
+Inventario sacado del código actual: `public/html/app-shell.html` (vistas y sub-pestañas),
+`public/html/pages/` (páginas públicas) y `public/js/app.js`.
+
+### Lo que NO cambió
+
+- Sigue siendo una sola aplicación de página única: `index.html` (acceso) + `app-shell.html`
+  (panel). Las cuatro vistas del shell son las mismas cuatro: `view-my-events`,
+  `view-admin`, `view-event-config` y `view-system`.
+
+### Cambios de organización
+
+- **El menú lateral ya no tiene «Pre-Registros» ni «Encuestas» como secciones propias.** Hoy
+  es: **Mis Eventos, Dashboard, Configuración, Juegos y Sistema**. Lo que el documento original
+  describía como vistas 5 (Pre-Registros) y 6 (Encuestas) vive ahora como sub-pestañas de la
+  **Configuración del evento**: «Pre-Reg» y «Encuestas».
+- **Las sub-pestañas de Configuración y Sistema se organizan en grupos** (botones de grupo que
+  abren su fila de pestañas: «👥 Participantes», «✨ Experiencia», … en Configuración;
+  «👥 Equipo y Acceso», «🗂️ Datos y Legal», … en Sistema).
+
+### Configuración del evento — sub-pestañas actuales (6 grupos)
+
+| Grupo | Sub-pestañas (`data-tab`) |
+|-------|---------------------------|
+| 👥 Participantes | Personal (`staff`), Pre-Reg (`pre-registrations`), Categorías (`categories`), Formulario (`reg-fields`), Networking (`network`) |
+| ✨ Experiencia | Agenda (`agenda`), Encuestas (`surveys`), Sorteos (`wheel`), Quiz (`quiz`), Promociones (`promos`), Juegos (`gamification`), Álbum (`album`), Certificados (`certificates`) |
+| 🏛️ Formato | Sesiones (`sessions`), Planos (`seatmaps`), Gafete (`badge`), Ponentes (`speakers`), Branding (`branding`) |
+| 📣 Comunicación | Mailing (`email`), Automatizaciones (`automation`) |
+| 💼 Negocio | Presupuesto (`budget`), Cupones (`coupons`), Sponsors (`sponsors`), Google Sheets (`google`), Propuestas (`proposals`) |
+| ⚙️ Avanzado | Ajustes (`settings`), Inteligencia (`intelligence`), Plugins (`plugins`) |
+
+### Sistema — sub-pestañas actuales (6 grupos)
+
+| Grupo | Sub-pestañas (`data-tab`) |
+|-------|---------------------------|
+| 👥 Equipo y Acceso | Equipo (`users`), Empresas (`groups`), Clientes (`clients`), Tenants (`tenants`), Perfil (`account`) |
+| 🗂️ Datos y Legal | DB (`db`), Legales (`legal`), Compliance (`compliance`), Actividad (`activity`) |
+| 📣 Comunicación | Email (`email`), Push (`push-adv`), SMS (`sms`), WhatsApp (`whatsapp`) |
+| 🔗 Integraciones | Google Sheets (`google`), Espacios (`venues`), Webhooks (`webhooks`), API Keys (`api-keys`), Tienda (`ecommerce`), CRM (`crm-sync`) |
+| 📊 Inteligencia | BI (`bi`), Seguridad IA (`ai-security`) |
+| 🛠️ Operaciones | Salud & Ops (`ops`), Marketplace (`marketplace`) |
+
+### Páginas públicas (carpeta `public/html/pages/` — no existían en marzo)
+
+20 páginas servidas fuera del panel: `landing.html`, `registro.html`, `kiosk.html`,
+`portal.html`, `ticket.html`, `calendar.html`, `survey.html`, `quiz.html`, `trivia.html` (+ su
+variante `-play`), `slot.html` (+ `-play`), `raspa.html` (+ `-play`), `fortuna.html` (+
+`-play`), `wheel.html` y las tres legales `legal-terminos.html`, `legal-privacidad.html`,
+`legal-cookies.html`. Las librerías que usan van auto-alojadas en `public/vendor/` (desde la
+v12.44.858 no se carga nada de CDN).
+
+### Estructura técnica (datos que quedaron viejos en el original)
+
+- `public/js/app.js` tiene hoy **≈22.600 líneas** (el original decía 8.244) y hay módulos en
+  `public/js/modules/` y `public/js/pages/`.
+- La versión del `package.json` hoy es **12.44.863** (el original decía 12.28.3).
+- El panel carga sus iconos con la fuente *Material Symbols* auto-alojada (sin Google Fonts).
+
+---
+
 ## 🏠 PANTALLA DE LOGIN
 ```
 📱 Login (index.html)

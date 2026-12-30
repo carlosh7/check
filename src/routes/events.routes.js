@@ -115,6 +115,8 @@ const router = express.Router();
 const { requireEventAccess: eventAccessMiddleware } = require('../middleware/event-access');
 // v12.44.857 (A22): sesión para todo el router, salvo las rutas públicas que cuelgan de /api/events
 const { authSalvoRutasPublicas } = require('../middleware/event-public-routes');
+// v12.44.863 (A40): mes y día de hoy en la zona de la aplicación para la vista de calendario
+const { diaDe } = require('../utils/fecha');
 
 // v12.44.846 (auditoría 2026-11-25, S4/S11): acceso por evento. Antes solo 3 rutas de este archivo
 // comprobaban hasEventAccess; un PRODUCTOR leía o modificaba eventos ajenos por id.
@@ -1598,10 +1600,15 @@ router.put('/:id/branding', authMiddleware(['ADMIN', 'PRODUCTOR']), (req, res) =
 // ─── Calendar view (C8-02) ───
 router.get('/calendar/data', authMiddleware(), (req, res) => {
     try {
-        const year = parseInt(req.query.year) || new Date().getFullYear();
-        const month = parseInt(req.query.month) || new Date().getMonth() + 1;
+        // v12.44.863 (A40): el mes por defecto es el de HOY en la zona de la aplicación, y el último día
+        // del mes se calcula sin pasar por la zona del proceso (antes: constructores locales + toISOString).
+        // BLOQUE RETIRADO (v12.44.863, A40): const year = parseInt(req.query.year) || new Date().getFullYear(); y const month = parseInt(req.query.month) || new Date().getMonth() + 1; — zona del proceso (UTC).
+        const hoy = diaDe(new Date());
+        const year = parseInt(req.query.year) || parseInt(hoy.slice(0, 4), 10);
+        const month = parseInt(req.query.month) || parseInt(hoy.slice(5, 7), 10);
         const startDate = `${year}-${String(month).padStart(2, '0')}-01`;
-        const endDate = new Date(year, month, 0).toISOString().split('T')[0];
+        // BLOQUE RETIRADO (v12.44.863, A40): const endDate = new Date(year, month, 0).toISOString().split('T')[0]; — constructor local.
+        const endDate = new Date(Date.UTC(year, month, 0)).toISOString().split('T')[0];
 
         // v12.44.856 (auditoría 2026-12-28, M1): el calendario contaba invitados SOLO en la maestra y
         // mostraba cero para los eventos con base propia (los invitados viven en la base de su evento).

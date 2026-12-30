@@ -9,6 +9,8 @@ const { db } = require('../../database');
 // v12.44.846 (auditoría 2026-11-25, S7): portero único de destinos salientes (prevención de SSRF).
 // Toda petición hacia una URL que venga del usuario pasa por aquí antes de salir.
 const { checkUrlAllowed } = require('../security/network-policy');
+// v12.44.863 (auditoría 2026-12-28, A40): pie del mensaje Slack con la zona de la aplicación
+const { formatearFechaHora } = require('./fecha');
 
 // Event types supported
 const WEBHOOK_EVENTS = {
@@ -477,7 +479,10 @@ async function sendSlackMessage(webhook, payload) {
         blocks.unshift({ type: 'divider' });
         blocks.unshift({ type: 'context', elements: [{ type: 'mrkdwn', text: '🟢 ' + payload.color }] });
     }
-    blocks.push({ type: 'divider' }, { type: 'context', elements: [{ type: 'mrkdwn', text: 'Check Pro · ' + new Date().toLocaleString() }] });
+    // BLOQUE RETIRADO (v12.44.863, A40): new Date().toLocaleString() pintaba con la zona del proceso
+    // (UTC en producción): el pie del mensaje iba 5 horas atrasado. Ahora usa la zona de la app.
+    // blocks.push({ type: 'divider' }, { type: 'context', elements: [{ type: 'mrkdwn', text: 'Check Pro · ' + new Date().toLocaleString() }] });
+    blocks.push({ type: 'divider' }, { type: 'context', elements: [{ type: 'mrkdwn', text: 'Check Pro · ' + formatearFechaHora() }] });
 
     // v12.44.846 (auditoría 2026-11-25, S7): mismo portero que sendWebhook: este fetch también
     // iba a webhook.url sin validar el destino.

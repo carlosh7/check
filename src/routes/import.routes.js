@@ -15,6 +15,8 @@ const { getEventDb } = require('../utils/event-db');
 const { parseCsv } = require('../utils/csv');
 // v12.44.859 (auditoría 2026-12-28, M8): csvCell neutraliza fórmulas en celdas de la exportación
 const { csvCell } = require('../utils/csv-safe');
+// v12.44.863 (auditoría 2026-12-28, A40): sellos «Generado» con la zona de la aplicación
+const { formatearFechaHora } = require('../utils/fecha');
 
 // v12.44.854 (auditoría 2026-12-28, I4): bloque muerto retirado — el try/catch "de importación
 // condicional de jspdf" estaba VACÍO (no importaba nada) y su catch además usaba `logger` antes de
@@ -1463,7 +1465,10 @@ router.get('/:type', authMiddleware(['ADMIN', 'PRODUCTOR']), async (req, res) =>
                 doc.text('Reporte de Exportacion', 14, 20);
                 doc.setFontSize(10);
                 doc.setTextColor(100);
-                doc.text(`Generado: ${new Date().toLocaleString()}`, 14, 28);
+                // BLOQUE RETIRADO (v12.44.863, A40): new Date().toLocaleString() iba 5 horas atrasado
+                // (zona del proceso UTC en producción). Ahora, con la zona de la aplicación.
+                // doc.text(`Generado: ${new Date().toLocaleString()}`, 14, 28);
+                doc.text(`Generado: ${formatearFechaHora()}`, 14, 28);
 
                 // Empresas
                 let currentY = 40;
@@ -1718,7 +1723,9 @@ async function exportTypeLegacyHandler(req, res) {
                     doc.text('Reporte de Exportacion', 14, 20);
                     doc.setFontSize(10);
                     doc.setTextColor(100);
-                    doc.text(`Generado: ${new Date().toLocaleString()}`, 14, 28);
+                    // BLOQUE RETIRADO (v12.44.863, A40): ídem (segundo PDF de exportación).
+                    // doc.text(`Generado: ${new Date().toLocaleString()}`, 14, 28);
+                    doc.text(`Generado: ${formatearFechaHora()}`, 14, 28);
     
                     // Empresas
                     let currentY = 40;

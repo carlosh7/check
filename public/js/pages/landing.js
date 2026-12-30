@@ -1,6 +1,23 @@
 // v12.44.848 (auditoría 2026-11-25, G7): solo enlaces http(s)/mailto/tel. Un premio con enlace "javascript:" ejecutaba
 // código en la página al hacer clic (esc() escapa HTML, no el esquema de la URL).
 function safeHref(u) { try { const p = String(u == null ? '' : u).trim(); if (/^(https?:|mailto:|tel:)/i.test(p)) return p; } catch (e) {} return '#'; }
+// v12.44.863 (auditoría 2026-12-28, A39): COPIA LOCAL de las canónicas en /js/src/frontend/utils.js.
+// Este guion es un guion clásico (no módulo ES) y no puede importarlas; el cuerpo debe mantenerse
+// idéntico y la prueba hardening-fecha-evento-2026-12-30.test.js compara los textos. Las fechas sin
+// hora («AAAA-MM-DD») son un día de calendario: JavaScript las lee como medianoche UTC y en Colombia
+// salían un día antes; se interpretan como medianoche LOCAL.
+function esFechaSoloDia(valor) {
+    return typeof valor === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(valor);
+}
+
+function fechaDeEvento(valor) {
+    if (esFechaSoloDia(valor)) {
+        const partes = valor.split('-').map(Number);
+        return new Date(partes[0], partes[1] - 1, partes[2]);
+    }
+    return new Date(valor);
+}
+
 let API='/api',eventData=null,cdInterval=null;
 
 function downloadQR(){
@@ -13,7 +30,9 @@ function downloadQR(){
 
 function updateCountdown(){
   if(!eventData||!eventData.date)return;
-  const target=new Date(eventData.date).getTime(),now=Date.now(),diff=target-now;
+  // BLOQUE RETIRADO (v12.44.863, A39): const target=new Date(eventData.date).getTime(),... — la fecha sin hora se tomaba como medianoche UTC y la cuenta atrás descontaba de más.
+  // const target=new Date(eventData.date).getTime(),now=Date.now(),diff=target-now;
+  const target=fechaDeEvento(eventData.date).getTime(),now=Date.now(),diff=target-now;
   if(diff<=0){
     document.getElementById('countdown').style.display='none';
     document.getElementById('event-passed').style.display='block';
@@ -48,14 +67,19 @@ async function load(){
     document.getElementById('main').style.display='block';
     document.title=eventData.name+' | Invitación';
     document.getElementById('event-name').textContent=eventData.name||'Evento';
-    if(eventData.date)document.getElementById('event-date').textContent=new Date(eventData.date).toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'});
+    // BLOQUE RETIRADO (v12.44.863, A39): new Date(eventData.date).toLocaleDateString(...,hour:'2-digit',minute:'2-digit'}); — un día antes al oeste de Greenwich y, para fecha sin hora, un «00:00» que nadie escribió.
+    // if(eventData.date)document.getElementById('event-date').textContent=new Date(eventData.date).toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'});
+    if(eventData.date)document.getElementById('event-date').textContent=esFechaSoloDia(eventData.date)?fechaDeEvento(eventData.date).toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long',year:'numeric'}):fechaDeEvento(eventData.date).toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'});
     if(eventData.location&&eventData.location!=='Por definir')document.getElementById('event-location').textContent='📍 '+eventData.location;
     if(eventData.description){document.getElementById('event-desc').textContent=eventData.description;document.getElementById('event-desc').style.display='block'}
     document.getElementById('btn-register').href='/registro.html?event='+eventId;
     // Calendar links
     if(eventData.date){
-      const startTxt=new Date(eventData.date).toISOString().replace(/-|:|\.\d+/g,'');
-      const endTxt=eventData.end_date?new Date(eventData.end_date).toISOString().replace(/-|:|\.\d+/g,'') : new Date(new Date(eventData.date).getTime()+7200000).toISOString().replace(/-|:|\.\d+/g,'');
+      // BLOQUE RETIRADO (v12.44.863, A39): startTxt/endTxt con new Date(...).toISOString() — la fecha sin hora se tomaba como medianoche UTC (19:00 del día anterior en Colombia) y el .ics del calendario empezaba 5 h antes; ahora queda en medianoche LOCAL.
+      // const startTxt=new Date(eventData.date).toISOString().replace(/-|:|\.\d+/g,'');
+      // const endTxt=eventData.end_date?new Date(eventData.end_date).toISOString().replace(/-|:|\.\d+/g,'') : new Date(new Date(eventData.date).getTime()+7200000).toISOString().replace(/-|:|\.\d+/g,'');
+      const startTxt=fechaDeEvento(eventData.date).toISOString().replace(/-|:|\.\d+/g,'');
+      const endTxt=eventData.end_date?fechaDeEvento(eventData.end_date).toISOString().replace(/-|:|\.\d+/g,'') : new Date(fechaDeEvento(eventData.date).getTime()+7200000).toISOString().replace(/-|:|\.\d+/g,'');
       const txt=encodeURIComponent(eventData.name||'Evento');
       const loc=encodeURIComponent(eventData.location||'');
       const desc=encodeURIComponent(eventData.description||'');

@@ -2,7 +2,11 @@ class CheckClient {
     constructor(options = {}) {
         if (!options.apiKey) throw new Error('apiKey es requerida');
         this.apiKey = options.apiKey;
-        this.baseUrl = options.baseUrl || 'https://check.app';
+        // v12.44.863: el default anterior ('https://check.app') era un marcador de posición
+        // que no existe; el default real es una instalación local con la plantilla del repo
+        // (puerto publicado solo en 127.0.0.1, HOST_PORT default 13000). Para producción,
+        // pasa SIEMPRE tu baseUrl (p. ej. 'https://tudominio.com').
+        this.baseUrl = options.baseUrl || 'http://127.0.0.1:13000';
         this.timeout = options.timeout || 15000;
     }
 

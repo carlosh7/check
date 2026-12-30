@@ -27,6 +27,8 @@ const { csvRow } = require('../utils/csv-safe');
 const router = express.Router();
 // v12.44.848 (auditoría 2026-11-25, S11): control de acceso al evento en las rutas con :eventId
 const { requireEventAccess } = require('../middleware/event-access');
+// v12.44.863 (A40): «hoy» en la zona de la aplicación (antes: día UTC)
+const { diaDe } = require('../utils/fecha');
 
 // ── v12.44.857 (auditoría 2026-12-28, R2-encuestas): helpers de dueño y de base correcta ──
 
@@ -525,8 +527,11 @@ router.get('/templates/:templateId/stats', authMiddleware(['ADMIN', 'PRODUCTOR',
             try { const a = JSON.parse(r.answers_json); return Object.keys(a).length > 0; } catch(e) { return false; }
         }).length;
 
-        const today = new Date().toISOString().slice(0, 10);
-        const todayCount = responses.filter(function(r) { return (r.submitted_at || '').slice(0, 10) === today; }).length;
+        // v12.44.863 (A40): «hoy» y el día de cada respuesta se cuentan en la zona de la aplicación. Antes
+        // era el día UTC, que cambia a las 7 p.m. en Colombia: el contador de hoy se ponía a cero en pleno evento.
+        // BLOQUE RETIRADO (v12.44.863, A40): const today = new Date().toISOString().slice(0, 10); y (r.submitted_at || '').slice(0, 10) === today — día UTC.
+        const today = diaDe(new Date());
+        const todayCount = responses.filter(function(r) { return r.submitted_at && diaDe(r.submitted_at) === today; }).length;
 
         // Tendencia diaria (30 días)
         const dailyTrend = {};
@@ -602,8 +607,11 @@ function getTemplateStatsLegacy(req, res) {
             try { const a = JSON.parse(r.answers_json); return Object.keys(a).length > 0; } catch(e) { return false; }
         }).length;
 
-        const today = new Date().toISOString().slice(0, 10);
-        const todayCount = responses.filter(function(r) { return (r.submitted_at || '').slice(0, 10) === today; }).length;
+        // v12.44.863 (A40): «hoy» y el día de cada respuesta se cuentan en la zona de la aplicación. Antes
+        // era el día UTC, que cambia a las 7 p.m. en Colombia: el contador de hoy se ponía a cero en pleno evento.
+        // BLOQUE RETIRADO (v12.44.863, A40): const today = new Date().toISOString().slice(0, 10); y (r.submitted_at || '').slice(0, 10) === today — día UTC.
+        const today = diaDe(new Date());
+        const todayCount = responses.filter(function(r) { return r.submitted_at && diaDe(r.submitted_at) === today; }).length;
 
         // Tendencia diaria (30 días)
         const dailyTrend = {};

@@ -1,3 +1,20 @@
+// v12.44.863 (auditoría 2026-12-28, A39): COPIA LOCAL de las canónicas en /js/src/frontend/utils.js.
+// Este guion es un guion clásico (no módulo ES) y no puede importarlas; el cuerpo debe mantenerse
+// idéntico y la prueba hardening-fecha-evento-2026-12-30.test.js compara los textos. Las fechas sin
+// hora («AAAA-MM-DD») son un día de calendario: JavaScript las lee como medianoche UTC y en Colombia
+// salían un día antes; se interpretan como medianoche LOCAL.
+function esFechaSoloDia(valor) {
+    return typeof valor === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(valor);
+}
+
+function fechaDeEvento(valor) {
+    if (esFechaSoloDia(valor)) {
+        const partes = valor.split('-').map(Number);
+        return new Date(partes[0], partes[1] - 1, partes[2]);
+    }
+    return new Date(valor);
+}
+
         const API_URL = '/api';
         const urlParams = new URLSearchParams(window.location.search);
         const guestId = urlParams.get('g');
@@ -44,7 +61,8 @@
             
             document.getElementById('ticket-event-name').textContent = event.name;
             document.getElementById('ticket-guest-name').textContent = guest.name;
-            document.getElementById('ticket-date').textContent = new Date(event.date).toLocaleDateString('es-ES', { 
+            // BLOQUE RETIRADO (v12.44.863, A39): new Date(event.date).toLocaleDateString(...) — la fecha sin hora del billete se pintaba un día antes al oeste de Greenwich.
+            document.getElementById('ticket-date').textContent = fechaDeEvento(event.date).toLocaleDateString('es-ES', { 
                 weekday: 'long', 
                 year: 'numeric', 
                 month: 'long', 

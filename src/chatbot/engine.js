@@ -5,6 +5,8 @@
 const { db } = require('../../database');
 const https = require('https');
 const { castId } = require('../utils/helpers');
+// v12.44.863 (auditoría 2026-12-28, A40): fechas del asistente con la zona de la aplicación
+const { formatearFecha } = require('../utils/fecha');
 
 // v12.44.846 (auditoría 2026-11-25, S13): event_id llega del body de una ruta PÚBLICA
 // (/api/chatbot/message) y se pasaba tal cual a getEventConnection(), que lo une a una ruta de
@@ -143,10 +145,16 @@ function getRuleResponse(message, eventId) {
     // Date/Time
     if (msg.match(/(cuándo|cuando|horario|fecha|día|dia|hora)/)) {
         if (event && event.date) {
-            const dateStr = new Date(event.date).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+            // BLOQUE RETIRADO (v12.44.863, A40): new Date(event.date).toLocaleDateString('es-ES', ...)
+            // pintaba con la zona del proceso (UTC en producción): las 8 p.m. de Bogotá se anunciaban
+            // el día siguiente. Ahora usa la zona de la aplicación (APP_TIMEZONE).
+            // const dateStr = new Date(event.date).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+            const dateStr = formatearFecha(event.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
             let resp = 'El evento es el ' + dateStr;
             if (event.end_date && event.end_date !== event.date) {
-                resp += ' hasta el ' + new Date(event.end_date).toLocaleDateString('es-ES', { day: 'numeric', month: 'long' });
+                // BLOQUE RETIRADO (v12.44.863, A40): ídem para la fecha de fin.
+                // resp += ' hasta el ' + new Date(event.end_date).toLocaleDateString('es-ES', { day: 'numeric', month: 'long' });
+                resp += ' hasta el ' + formatearFecha(event.end_date, { day: 'numeric', month: 'long' });
             }
             resp += '.';
             return { text: resp, quickReplies: ['¿Dónde es?', '¿Qué actividades hay?'] };

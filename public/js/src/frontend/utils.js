@@ -66,8 +66,8 @@ export const lazyLoad = {
 
     async loadQuill() {
         
-        await this.loadStyle('/vendor/quill/2.0.2/quill.snow.css?v=12.44.862');
-        await this.loadScript('/vendor/quill/2.0.2/quill.js?v=12.44.862');
+        await this.loadStyle('/vendor/quill/2.0.2/quill.snow.css?v=12.44.863');
+        await this.loadScript('/vendor/quill/2.0.2/quill.js?v=12.44.863');
         
     },
     
@@ -85,3 +85,26 @@ export const lazyLoad = {
         });
     }
 };
+
+// ═════════════════════════════════════════════════════════════════════════════════════
+// v12.44.863 (auditoría 2026-12-28, A39): la fecha de un evento SIN hora («AAAA-MM-DD») es
+// un día de calendario, no un instante: JavaScript la lee como medianoche en UTC y al oeste
+// de Greenwich (Colombia, UTC−5) toLocaleDateString la pintaba un día antes («13 de febrero
+// de 2027» para el 14; comprobado en producción). Se interpreta como medianoche LOCAL.
+// Los demás valores (con hora, marca de tiempo) se dejan como estaban; vacío o nulo sigue
+// dando Fecha inválida, igual que new Date(valor) de toda la vida.
+// OJO: landing.js / portal.js / ticket.js son guiones clásicos (no módulos ES) y llevan una
+// COPIA local de estas dos funciones; su cuerpo debe mantenerse idéntico y una prueba
+// (hardening-fecha-evento-2026-12-30.test.js) compara los textos para que no se descuadren.
+// ═════════════════════════════════════════════════════════════════════════════════════
+export function esFechaSoloDia(valor) {
+    return typeof valor === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(valor);
+}
+
+export function fechaDeEvento(valor) {
+    if (esFechaSoloDia(valor)) {
+        const partes = valor.split('-').map(Number);
+        return new Date(partes[0], partes[1] - 1, partes[2]);
+    }
+    return new Date(valor);
+}

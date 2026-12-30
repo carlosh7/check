@@ -4,6 +4,75 @@ Basado en el documento **"Proteger los Sistemas de IA: Manual para Responsables 
 
 ---
 
+## Estado al cierre de la auditoría integral (v12.44.863, 2026-12-30)
+
+> Todo lo de abajo del apartado se escribió en **septiembre de 2026** y describe cómo estaba
+> el proyecto entonces. Entre el 28 y el 30 de diciembre de 2026 se ejecutó una **auditoría
+> integral** (acta: `docs/AUDITORIA-2026-12-28.md`, fases 0 a 5, v12.44.854 → v12.44.862) que
+> cambió bastante la postura de seguridad. Este apartado resume **lo que cambió desde
+> septiembre**, comprobado en el código de la v12.44.863. Lo que las tablas de abajo marcan
+> como «❌ No existe» hay que leerlo a la luz de esta lista.
+
+### Lo que cambió desde septiembre (comprobado en el código)
+
+| Cambio | Dónde está hoy |
+|--------|----------------|
+| **Asistentes sin sesión cerrados (C2):** el ranking público y las pantallas del evento exigen credencial de pantalla (clave de kiosco del evento, token del portal o sesión con acceso al evento); el detalle de `/api/health/full` y `/api/health/redis` solo se entrega con sesión **ADMIN** verificada contra la tabla de usuarios (o `x-health-token`). | `src/middleware/screen-access.js` (`requireScreenAccess`, usado en `leaderboard.routes.js:15`), `src/routes/public.routes.js:198` (`kioskTokenOk`), `src/routes/version.routes.js:44-53` |
+| **Clave de kiosco por evento:** todo evento nuevo nace con su clave y los antiguos muestran un aviso en el panel para generarla; con la clave, búsquedas y check-ins del kiosco la exigen. Variable `KIOSK_TOKEN_MODE=strict` para bloquear kioscos sin clave. | `src/utils/schema.js:1990` (`events.kiosk_token`), `public.routes.js:180-228`, tarjeta en Ajustes del evento |
+| **Premios por enlace con clave (C3):** en promociones, raspa, tragamonedas, trivia y quiz, el enlace de juego ya no permite editar premios; la edición va por un enlace aparte con clave (`edit_key`, botón 🔑 en el panel). La ruleta queda como estaba (decisión del dueño). | `src/routes/fortunas.routes.js:72-104` (`editKeyMatches`), igual en raspas/slots/trivias/quizzes |
+| **La dirección del visitante es la real (A34/A7):** el servidor solo confía en el salto de proxy propio (redes privadas) y, detrás de él, en los rangos publicados de Cloudflare (renovados al arrancar; configurables con `TRUSTED_PROXY_CIDRS`). La bitácora de auditoría y el consentimiento guardan la dirección real, no un nodo de Cloudflare ni lo que diga una cabecera falsificada. | `src/middleware/trust-proxy.js` (rangos Cloudflare + `TRUSTED_PROXY_CIDRS`), `src/security/audit.js`, `public.routes.js` (consentimiento) |
+| **Topes por dirección re-dimensionados y configurables:** tras corregir la dirección, los topes pasaron a cumplirse de verdad y se recalibraron para una multitud detrás de una misma salida: general 60 000 por cuarto de hora (`RATE_LIMIT_GENERAL_MAX`), público (invitados, sorteos, encuestas, votaciones) 2 500 (`RATE_LIMIT_PUBLIC_MAX`), verificación de códigos de acreditación 200 (`OTP_RATE_MAX`). Acceso 10 por minuto por dirección (B5), registro de cuentas 10 solicitudes por hora (`SIGNUP_RATE_MAX`), API por clave 1000 por 15 min (`API_RATE_LIMIT_MAX`) con cubo por dirección (rotar la cabecera ya no abre cubos nuevos, M11). | `src/middleware/rate-limiter.js:154-172`, `src/routes/auth.routes.js:63-66`, `src/routes/guests.routes.js:180` |
+| **Registro de cuentas con desafío anti-robots e interruptor (M9):** el registro de usuarios reutiliza el captcha aritmético de un solo uso (5 minutos de validez), respeta el interruptor `signup_enabled` (casilla «Permitir solicitar cuenta», solo ADMIN) y añade Nombre completo y aceptación de términos. Política de contraseñas con longitud mínima + mayúscula + minúscula + número y lista de contraseñas prohibidas. Bloqueo por cuenta tras 8 fallos en 15 min (M10), mensajes que no delatan cuentas, código 2FA de un solo uso, sin registro de contraseñas. | `src/routes/auth.routes.js:42-46` y handler `signupRoute` (v12.44.857), `src/security/captcha.js`, `src/security/validation.js:17` |
+| **Cabeceras y política de contenido solo `'self'`:** `scriptSrc`, `styleSrc` y `fontSrc` solo admiten el propio servidor; las nueve librerías que antes venían de CDN (sweetalert2, jsPDF, autoTable, qrcode, html5-qrcode, leaflet, quill, html2canvas…) van auto-alojadas en `public/vendor` con licencia y huella cotejada. La cámara solo se permite en kiosco y portal. | `server.js:306-321`, `public/vendor/`, `tests/hardening-qr-2026-12-29.test.js` |
+| **Dependencias a cero en producción (C4):** `npm audit` de producción pasó de 38 avisos (1 crítica) a **0**; imagen multi-etapa sin herramientas de desarrollo (2,26 GB → 1,04 GB). Los 22 avisos restantes son de dependencias de desarrollo, fuera de la imagen. | acta Fase 3 (v12.44.858), `Dockerfile`, `rebuild-image.sh` |
+| **Respaldo cifrado, verificado y con copia fuera del servidor (A10, Fase 5):** respaldos cifrados (gzip + AES-256-GCM, `BACKUP_ENCRYPTION_KEY`), verificación periódica automática de restauración (cada 24 h, `BACKUP_VERIFY_HOURS`, estado en `check_verify_status.json`), tope de espacio (`BACKUP_MAX_SETS`/`BACKUP_MAX_BYTES`) y **copia externa «tirar, no empujar»**: el servidor expone solo lectura al usuario `checkbak` (sin contraseña, sin intérprete, sólo desde la red privada) y el equipo de respaldo descarga los archivos cifrados cada 3 horas. | `src/utils/backup.js:37-53,126-146,236-242`, guía [Respaldos y recuperación](user/07-administracion/14-respaldos.md) |
+| **Auditoría de acciones:** la bitácora (`audit_logs`) registra conexiones de Google, exportaciones e importaciones de Sheets, conexiones y desconexiones de cuentas, deshacer/rehacer de cambios, borrado de eventos (transaccional) y acciones del panel, con la dirección real del visitante. Accesos y consentimientos conservan evidencia con IP real. | `src/security/audit.js`, llamadas `logAction` en `google.routes.js`, `events.routes.js`, `change-log.js` |
+| **Otras cerradas relevantes:** pago comprobado en servidor (C1); sockets con acceso por evento (A6); álbum con acceso al evento y foto optimizada tras el permiso (A8/A31); borrado de evento en una sola transacción con tablas descubiertas en la base real, incluidos consentimientos (A2/A19); deshacer/restaurar fiel a la base y con pantalla al día (A1/A20); exportaciones CSV/Excel con celdas-fórmula neutralizadas (M8); el lo público bajo `/api/events` respeta una lista explícita de 9 rutas públicas (A22); esquema reparable en bases viejas (M16/A16/A23). | acta §8.1 (fases 0, 1 y 4) |
+
+### El asistente de IA del propio Check (lo verificado hoy)
+
+- El panel **Sistema → Seguridad IA** existe (`sys-content-ai-security` en el shell del panel)
+  y sus ajustes (`ai_enabled`, `ai_openrouter_key`, `ai_model`, `ai_system_prompt`) solo los
+  cambia un ADMIN por la API (`src/routes/ai-security.routes.js:383-385`). La tabla de abajo
+  («settings de IA en BD huérfanas») quedó **superada**: desde v12.44.815 hay kill-switch
+  aplicado y gestión ADMIN.
+- El chatbot (`src/chatbot/engine.js`) respeta el kill-switch `ai_enabled` y solo llama a
+  OpenRouter si hay clave guardada; su endpoint público (`POST /api/chatbot/message`) tiene
+  tope propio de 50 peticiones por cuarto de hora por dirección (`rate-limiter.js:224`).
+  **No hay** validación de inyección de prompts ni registro de prompts/respuestas: eso sigue
+  en la lista de «Lo que NO tenemos» (secciones 4 y 5) y en el plan FS-03.
+- El motor de plugins (`src/engine/plugin-engine.js:70`) sigue ejecutando scripts con `vm` de
+  Node, que **no** es una frontera de seguridad (hallazgo A14 del acta): hoy solo un ADMIN
+  instala plugins y el script lo trae el sistema, así que el riesgo queda latente y anotado.
+
+### Brechas que siguen abiertas (del acta y de este documento)
+
+**Del acta de la auditoría integral (`docs/AUDITORIA-2026-12-28.md`, pendientes anotados por fase):**
+
+1. **Cifrado de la base en reposo:** SQLite sin SQLCipher (riesgo aceptado; se recomienda cifrado a nivel de disco en el servidor).
+2. **Páginas `/legal/*` sin conectar al panel:** siguen sirviendo las plantillas del operador; el texto que se edita en Sistema → Legales sale en los modales del acceso, no en esas páginas.
+3. **Billete digital con identificadores sin secreto** en el código QR (decisión de diseño pendiente).
+4. **Cuenta de prueba `e2e-prod@test.local` sigue como ADMIN pendiente en producción** (recomendada su baja) y **dos eventos reales sin clave de kiosco** (avisado al dueño).
+5. **El script que Cloudflare inyecta en producción es bloqueado por la política de contenido** (ensucia la consola del visitante): decidir si se autoriza ese origen en la configuración de Cloudflare del dueño.
+6. **`guest.sessions` del portal se lee de la base general:** sale vacío en eventos con base propia (las sesiones viven en la del evento).
+7. **Lectura real del kiosco con cámara física no verificada** (las pruebas usan cámara simulada, que es intermitente).
+8. **Stripe real, Google real y 2FA real NO verificados** (las pruebas se hicieron con simuladores).
+9. **`KIOSK_TOKEN_MODE=strict` es decisión pendiente del operador** (modo estricto que bloquearía kioscos antiguos sin clave).
+10. **`DEPLOY_WEBHOOK_SECRET` no definido en producción:** la ruta de aviso de despliegue rechaza todo (comportamiento seguro), pero el mecanismo quedó huérfano.
+11. **fail2ban del proxy del servidor** (archivos `custom/` de nginx-proxy-manager) fuera del alcance de la auditoría, sin tocar.
+12. **≈170 avisos de estilo en el código** (limpieza continua; sin efecto en seguridad).
+13. **Notificación de brechas sin protocolo escrito formal** (véase tabla de la sección 3).
+
+**De este documento (septiembre), que sigue en pie:**
+
+- Sin detección de anomalías en IA ni validación contra inyección de prompts (FS-03 pendiente).
+- Sin SIEM/monitoreo centralizado, sin alertas automatizadas de seguridad, sin detección de account takeover.
+- Sin plan de respuesta a incidentes documentado.
+- Rate limiting por dirección, no por usuario autenticado.
+- Sin DLP en exportaciones, sin red teaming de IA, sin SAST/DAST ni escaneo automatizado de dependencias en el flujo de trabajo (el escaneo se hizo a mano durante la auditoría).
+
+---
+
 ## Resumen Ejecutivo
 
 | Area | Estado | Prioridad |

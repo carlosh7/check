@@ -74,6 +74,8 @@ const rateLimit = require('express-rate-limit');
 // evento (los invitados de eventos con BD propia viven SOLO allí; la maestra devuelve vacío).
 const { getEventDb, findGuestAnywhere } = require('../utils/event-db');
 const { limiters, otpLimitMax } = require('../middleware/rate-limiter');
+// v12.44.863 (auditoría 2026-12-28, A40): fechas con la zona de la aplicación (APP_TIMEZONE)
+const { formatearFecha, formatearFechaHora } = require('../utils/fecha');
 // v12.44.859 (auditoría 2026-12-28, M8): csvCell neutraliza fórmulas en celdas de la exportación
 const { csvCell } = require('../utils/csv-safe');
 
@@ -964,7 +966,10 @@ router.get('/:eventId/report', authMiddleware(), eventAccessMiddleware(), (req, 
         doc.text(event.name || 'Sin nombre', 14, 40);
         doc.setFontSize(10);
         doc.setTextColor(100);
-        doc.text(`Generado: ${new Date().toLocaleString()}`, 14, 48);
+        // BLOQUE RETIRADO (v12.44.863, A40): new Date().toLocaleString() iba 5 horas atrasado
+        // (zona del proceso UTC en producción). Ahora, con la zona de la aplicación.
+        // doc.text(`Generado: ${new Date().toLocaleString()}`, 14, 48);
+        doc.text(`Generado: ${formatearFechaHora()}`, 14, 48);
 
         // KPIs
         doc.setFontSize(16);
@@ -1108,7 +1113,10 @@ router.post('/:eventId/social-publish', authMiddleware(['ADMIN', 'PRODUCTOR']), 
         const event = db.prepare("SELECT id, name, date, location, description FROM events WHERE id = ?").get(req.params.eventId);
         if (!event) return res.status(404).json({ error: 'Evento no encontrado' });
 
-        let message = '📢 ' + event.name + ' - ' + new Date(event.date).toLocaleDateString('es-ES');
+        // BLOQUE RETIRADO (v12.44.863, A40): new Date(event.date).toLocaleDateString() pintaba con la
+        // zona del proceso: las 8 p.m. de Bogotá salían el día siguiente. Ahora usa la zona de la app.
+        // let message = '📢 ' + event.name + ' - ' + new Date(event.date).toLocaleDateString('es-ES');
+        let message = '📢 ' + event.name + ' - ' + formatearFecha(event.date);
         if (event.location) message += '\n📍 ' + event.location;
         if (event.description) message += '\n\n' + event.description.slice(0, 200);
         message += '\n\nRegístrate aquí: ' + (req.headers.origin || '') + '/registro.html?event=' + event.id;

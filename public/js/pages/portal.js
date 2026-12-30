@@ -1,3 +1,20 @@
+// v12.44.863 (auditoría 2026-12-28, A39): COPIA LOCAL de las canónicas en /js/src/frontend/utils.js.
+// Este guion es un guion clásico (no módulo ES) y no puede importarlas; el cuerpo debe mantenerse
+// idéntico y la prueba hardening-fecha-evento-2026-12-30.test.js compara los textos. Las fechas sin
+// hora («AAAA-MM-DD») son un día de calendario: JavaScript las lee como medianoche UTC y en Colombia
+// salían un día antes; se interpretan como medianoche LOCAL.
+function esFechaSoloDia(valor) {
+    return typeof valor === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(valor);
+}
+
+function fechaDeEvento(valor) {
+    if (esFechaSoloDia(valor)) {
+        const partes = valor.split('-').map(Number);
+        return new Date(partes[0], partes[1] - 1, partes[2]);
+    }
+    return new Date(valor);
+}
+
 let API='/api',guestData=null,deferredPrompt=null,portalToken='';
 const tabs=['ticket','agenda','participate','networking','event'];
 
@@ -343,7 +360,8 @@ async function load(){
     const g=guestData.guest||{},ev=guestData.event||{};
     document.title='Portal | '+(ev.name||'Evento');
     document.getElementById('event-name-header').textContent=ev.name||'Evento';
-    document.getElementById('event-date-header').textContent=ev.date?new Date(ev.date).toLocaleDateString('es-ES',{day:'numeric',month:'long',year:'numeric'}):'';
+    // BLOQUE RETIRADO (v12.44.863, A39): new Date(ev.date).toLocaleDateString(...) — la fecha sin hora se pintaba un día antes al oeste de Greenwich.
+document.getElementById('event-date-header').textContent=ev.date?fechaDeEvento(ev.date).toLocaleDateString('es-ES',{day:'numeric',month:'long',year:'numeric'}):'';
     document.getElementById('guest-name').textContent=g.name||'Invitado';
     document.getElementById('guest-email').textContent=g.email||'';
 
@@ -358,7 +376,8 @@ async function load(){
     document.getElementById('qr-img').src=qrUrl;
 
     // Event stats
-    document.getElementById('stat-date').textContent=ev.date?new Date(ev.date).toLocaleDateString('es-ES',{day:'2-digit',month:'short'}):'—';
+    // BLOQUE RETIRADO (v12.44.863, A39): new Date(ev.date).toLocaleDateString(...) — la fecha sin hora se pintaba un día antes al oeste de Greenwich.
+document.getElementById('stat-date').textContent=ev.date?fechaDeEvento(ev.date).toLocaleDateString('es-ES',{day:'2-digit',month:'short'}):'—';
     document.getElementById('stat-location').textContent=ev.location||'—';
 
     // Agenda

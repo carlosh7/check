@@ -3,6 +3,9 @@
  * Servicio de gestión de eventos
  */
 
+// v12.44.863 (auditoría 2026-12-28, A39): la fecha de un evento sin hora («AAAA-MM-DD») se interpreta
+// como medianoche LOCAL, no UTC (en Colombia se pintaba un día antes). Canónica en /js/src/frontend/utils.js.
+import { fechaDeEvento } from '../../src/frontend/utils.js';
 import { ApiServiceInstance } from './ApiService.js';
 import { AppStateManager } from '../core/State.js';
 import { ToastManager } from '../components/Toast.js';
@@ -228,9 +231,11 @@ class EventService {
         const now = new Date();
         
         return events.filter(e => {
-            const eventDate = new Date(e.date);
+            // BLOQUE RETIRADO (v12.44.863, A39): const eventDate = new Date(e.date); — medianoche UTC; el filtro de próximos comparaba contra la fecha desplazada.
+            const eventDate = fechaDeEvento(e.date);
             return e.status === 'upcoming' && eventDate > now;
-        }).sort((a, b) => new Date(a.date) - new Date(b.date));
+        // BLOQUE RETIRADO (v12.44.863, A39): }).sort((a, b) => new Date(a.date) - new Date(b.date)); — orden sobre medianoche UTC.
+        }).sort((a, b) => fechaDeEvento(a.date) - fechaDeEvento(b.date));
     }
     
     // Obtener eventos activos
@@ -327,12 +332,14 @@ class EventService {
     _getEventStatus(event) {
         if (!event) return 'draft';
         const now = new Date();
-        const fecha = event.date ? new Date(event.date) : null;
+        // BLOQUE RETIRADO (v12.44.863, A39): const fecha = event.date ? new Date(event.date) : null; — medianoche UTC; el estado salía desplazado 5 h.
+        const fecha = event.date ? fechaDeEvento(event.date) : null;
         if (!fecha) return 'draft';
         if (event.status === 'cancelled') return 'cancelled';
         if (event.status === 'inactive') return 'inactive';
         if (now < fecha) return event.status === 'draft' ? 'draft' : 'upcoming';
-        const endDate = event.end_date ? new Date(event.end_date) : null;
+        // BLOQUE RETIRADO (v12.44.863, A39): const endDate = event.end_date ? new Date(event.end_date) : null; — medianoche UTC.
+        const endDate = event.end_date ? fechaDeEvento(event.end_date) : null;
         if (endDate && now > endDate) return 'completed';
         if (event.has_checkin === 1 || event.has_guests === 1) return 'active';
         return 'completed';

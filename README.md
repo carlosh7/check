@@ -1,237 +1,264 @@
 # Check Pro | Sistema de Gestión de Eventos
 
-Una aplicación web moderna y elegante para la gestión y registro de invitados en eventos. Diseñada con un enfoque en la estética premium y la facilidad de uso.
+Aplicación web auto-alojada para la gestión de invitados en eventos: registro público,
+check-in con QR y kiosco, mailing, pagos, encuestas y juegos, con panel de
+administración y datos de cada evento en su propia base SQLite.
 
-## ✨ Características
+- **Backend:** Node.js 22 + Express 5 + better-sqlite3 (SQLite)
+- **Tiempo real:** Socket.IO 4
+- **Frontend:** HTML/CSS/JavaScript vanilla (sin frameworks de build)
+- **Despliegue:** Docker Compose (una sola receta), contenedor sin root
 
-- **Diseño Premium**: Interfaz moderna con efectos de glassmorphism y animaciones sutiles.
-- **Modo Oscuro/Claro**: Soporte completo para temas visuales.
-- **Importación de Datos**: Capacidad para importar listas de invitados desde archivos Excel (.xlsx, .xls) y CSV.
-- **Contenedorizado**: Listo para ser desplegado con Docker.
-- **Responsive**: Totalmente adaptable a dispositivos móviles y escritorio.
-- **Seguridad**: Contraseñas hasheadas con bcrypt, CORS configurable, rate limiting.
+## Estado actual (2026-12-30)
 
-## 🚀 Tecnologías Utilizadas
+- **Versión:** v12.44.863 (cierre de la auditoría integral: documentación y el arreglo de las fechas de los
+  eventos, A39–A41; el número
+  vigente siempre en [`package.json`](package.json)).
+- **Auditoría integral 2026-12-28:** seis fases arregladas y validadas en producción
+  (v12.44.854 → v12.44.862): dinero y privacidad, integridad de datos, correo y cuentas,
+  dependencias e imagen, esquema/bitácora/frontal, y respaldos. La séptima es esta versión: documentación
+  puesta al día y **A39–A41** (la fecha de un evento sin hora se pintaba un día antes en Colombia, y el
+  servidor entendía las fechas en hora UTC). Acta, estado por fase y evidencia:
+  [`docs/AUDITORIA-2026-12-28.md`](docs/AUDITORIA-2026-12-28.md).
+- **Decisiones pendientes del dueño** (no bloquean el uso): la plantilla de correo al crear
+  un evento está inerte (M19: retirarla o reconectarla); el billete digital lleva
+  identificadores sin secreto (decisión de diseño); el script que Cloudflare inyecta en
+  producción choca con la política de contenido (ajuste en su Cloudflare); `/legal/*` sin
+  conectar al panel; retirar la cuenta de prueba `e2e-prod@test.local` (ADMIN) en
+  producción y dar clave de kiosco a los dos eventos reales.
+- **NO VERIFICADO con servicios reales:** pagos Stripe y Google con cuentas reales (probados
+  con simuladores), 2FA con aplicación auténtica y la lectura del kiosco con cámara física
+  (en las pruebas se usa una cámara fingida).
 
-- **Backend**: Node.js + Express
-- **Base de datos**: SQLite (better-sqlite3)
-- **Frontend**: HTML5, CSS3, JavaScript (ES6+)
-- **Tiempo real**: Socket.io
-- **Procesamiento Excel**: ExcelJS
-- **Generación QR**: qrcode
-- **Seguridad**: bcryptjs, helmet, express-rate-limit
-- **Docker & Docker Compose**
+## Qué sabe hacer
 
-## 🛠️ Cómo Ejecutar
+| Módulo | Resumen |
+|--------|---------|
+| Eventos | Crear, configurar, clonar (hereda marca y contenido) y borrar en una sola transacción; base de datos propia por evento |
+| Invitados | Importación (Excel/CSV), categorías con cupo, pipeline de estados, check-in QR/OTP, kiosco con clave por evento, billete digital y gafetes PDF |
+| Pre-inscripción | Revisión de registros por evento (aprobación desde el panel, apagado por defecto) |
+| Mailing | Cuentas SMTP/IMAP cifradas, plantillas, campañas masivas con pausa/reanudar, baja por enlace confirmada |
+| Pagos | Stripe por evento: categorías con precio, checkout, cupones, recibos, webhooks |
+| Encuestas y juegos | Encuestas, quiz en vivo (estilo Kahoot), ruleta de sorteo y 4 promociones (fortuna, raspa, tragamonedas, trivia) con enlace de edición con clave |
+| Agenda y contenido | Sesiones con streaming, mapa del recinto, álbum de fotos con moderación y optimización, networking por QR |
+| Panel y BI | Estadísticas por evento, dashboard BI, exportaciones CSV/Excel sin celdas-fórmula, historial de cambios con deshacer/rehacer |
+| Multi-empresa | Empresas (tenants), roles (ADMIN, PRODUCTOR, ORGANIZER, LOGISTICO…), control de acceso por evento |
+| Legal | Consentimientos con prueba (Ley 1581/2012), exportación/borrado de datos por invitado, páginas `/legal/*` |
+| Operación | Respaldos cifrados en tres capas con verificación diaria, salud del sistema, bitácora de auditoría |
 
-### 🚀 Instalación Automática (Recomendada)
+El detalle paso a paso, con capturas y casos, está en el índice de guías de usuario:
+[`docs/user/00-indice.md`](docs/user/00-indice.md).
 
-Para una instalación completamente automática, simplemente:
+## Cómo correrlo
 
-1. **Clona el repositorio:**
-   ```bash
-   git clone https://github.com/carlosh7/check.git
-   cd check
-   ```
-
-2. **Ejecuta el script de configuración:**
-   - **Windows:** Haz doble clic en `setup.bat`
-   - **Linux/Mac:** Ejecuta `node setup.js`
-
-El script automático hará todo por ti:
-- ✅ Verificará que Node.js esté instalado
-- ✅ Creará el archivo `.env` si no existe
-- ✅ Instalará todas las dependencias
-- ✅ Inicializará la base de datos
-- ✅ Iniciará el servidor automáticamente
-- 🧙 Al abrir la app por primera vez, el **asistente de primer arranque** te pedirá crear la cuenta de administrador (sin credenciales precargadas)
-
-### 🔧 Instalación Manual
-
-Si prefieres hacerlo manualmente:
+### Con Docker (recomendado; la misma receta sirve para local y servidor)
 
 ```bash
-# Clonar repositorio
 git clone https://github.com/carlosh7/check.git
 cd check
 
-# Instalar dependencias
-npm install
-
-# Copiar variables de entorno
+# 1. Crear el .env (OBLIGATORIO: sin él el arranque falla) y rellenar los secretos
 cp .env.example .env
 
-# Iniciar servidor
-npm start
-```
+# 2. Dar la carpeta de datos al usuario del contenedor (una sola vez por host)
+chown -R 10001:10001 data/
 
-### 🐳 Instalación con Docker (Recomendada)
-
-Para una instalación con Docker (receta única, v12.44.858, auditoría 2026-12-28, B6/M12):
-
-```bash
-# 1. Clonar repositorio
-git clone https://github.com/carlosh7/check.git
-cd check
-
-# 2. Crear el .env (OBLIGATORIO: sin él el arranque falla) y rellenar los secretos
-cp .env.example .env
-
-# 3. Construir y ejecutar
+# 3. Construir y arrancar
 docker compose up -d --build
+
+# 4. Comprobar salud y versión
+curl http://localhost:13000/api/health
 ```
 
-El contenedor hará el resto automáticamente:
-- ✅ Construirá la imagen con todas las dependencias
-- ✅ Inicializará la base de datos automáticamente
-- ✅ Publicará la app SOLO en `127.0.0.1` del host, puerto 13000 por defecto (variable `HOST_PORT`; M12: nunca `3000:3000` abierto a todas las interfaces)
+- El puerto se publica **solo en `127.0.0.1`** del host (default `13000`, variable
+  `HOST_PORT`); para exponerlo a internet va un proxy inverso delante (en producción,
+  nginx-proxy-manager).
+- El contenedor corre como el usuario `10001:10001` (sin root) y la imagen final es de dos
+  etapas y solo lleva dependencias de producción.
+- **Primer acceso:** `http://localhost:13000`. No hay credenciales precargadas (retiradas en
+  v12.44.802): la app abre el **asistente de primer arranque** para crear el administrador
+  con contraseña fuerte. Alternativa sin navegador: define `ADMIN_EMAIL` y `ADMIN_PASSWORD`
+  en el `.env` y el primer arranque crea ese admin.
 
-**Primer acceso (seguro por defecto):**
-- **URL:** http://localhost:13000
-- La app detecta que no hay usuarios y muestra el **asistente de primer arranque**: creas ahí tu cuenta de administrador con contraseña fuerte (mínimo 10 caracteres, mayúscula, minúscula y número).
-- **No existen credenciales precargadas.** Las antiguas (`admin@check.com`/`admin123`) fueron retiradas en v12.44.802 y están prohibidas como contraseña nueva.
-- Alternativa headless: define `ADMIN_EMAIL` y `ADMIN_PASSWORD` en el entorno y el primer arranque creará ese admin sin wizard.
+Guía completa de instalación (variables, actualización, requisitos del host):
+[`docs/INSTALL.md`](docs/INSTALL.md). Ciclo de publicación y operación:
+[`WORKFLOW.md`](WORKFLOW.md).
 
-Para más detalles, consulta [DOCKER_INSTALL.md](DOCKER_INSTALL.md).
+### En local, sin Docker
 
-### 🚀 Despliegue
-
-Hay **una sola receta de despliegue** (v12.44.858, auditoría 2026-12-28, B6/M12):
-
-- **Plantilla única:** el `docker-compose.yml` de la raíz del repositorio, fiel en forma
-  al de producción (`/opt/check/docker-compose.yml` del servidor): el puerto solo se
-  publica en `127.0.0.1` (default del host: 13000), mismos volúmenes, mismo usuario
-  (`10001:10001`), healthcheck a `/api/health` y límites 1G / 1 CPU. Los secretos van en
-  el `.env` (obligatorio, se copia de `.env.example`), nunca dentro del YAML.
-- **Publicación del día a día:** `scripts/qa/deploy.sh` — respalda código y bases en el
-  servidor, copia solo los archivos que cambiaron, compara huellas y reinicia el
-  contenedor esperando a que esté sano.
-- **Documento único de la receta** (arranque, ciclo de trabajo y reconstrucción de la
-  imagen): [WORKFLOW.md](WORKFLOW.md).
-- Las antiguas plantillas de Portainer (`portainer-stack.yml`, `portainer-stack-v2.yml`)
-  y `nginx-stack.yml` **están retiradas**: quedan como referencia histórica en
-  `docs/legacy/deploys/` y no deben usarse (publicaban `3000:3000` a todas las
-  interfaces y usaban volúmenes y mecanismo distintos a producción).
-- El endpoint de auto-deploy con webhook (`/api/deploy/webhook`) sigue existiendo en la
-  aplicación, pero su flujo original (redeploy del stack de Portainer al llegar un push
-  de GitHub) pertenecía a la receta retirada; hoy el despliegue oficial es
-  `scripts/qa/deploy.sh`. La guía del endpoint está en
-  [docs/user/07-administracion/08-auto-deploy.md](docs/user/07-administracion/08-auto-deploy.md).
-
-### Acceso
-
-Abre tu navegador en: `http://localhost:13000` (puerto del host por defecto de la plantilla única; cámbialo con `HOST_PORT` en el `.env`)
-
-## 🔐 Seguridad
-
-### Configuración de Variables de Entorno
-
-Crea un archivo `.env` basado en `.env.example` (obligatorio para el despliegue con
-Docker; sin `.env` el arranque falla):
-
-```env
-HOST_PORT=13000
-PORT=3000
-JWT_SECRET=genera_una_clave_unica
-ALLOWED_ORIGINS=http://localhost:13000
-```
-
-`PORT` es el puerto INTERNO del contenedor (lo fija la plantilla en 3000, como
-producción); `HOST_PORT` es el que se abre en el host, solo en `127.0.0.1`.
-`ALLOWED_ORIGINS` debe incluir la URL con la que abres la app en el navegador.
-
-### Credenciales de Administrador
-
-> [!NOTE]
-> Desde **v12.44.802 no existen credenciales por defecto**: en una instalación nueva, el **asistente de primer arranque** crea la cuenta de administrador con la contraseña que tú elijas (política: mínimo 10 caracteres, mayúscula, minúscula y número; las contraseñas públicas/conocidas se rechazan siempre).
-
-Política aplicada en todos los flujos que fijan contraseña (wizard, registro, recuperación, cambio de contraseña, alta de usuarios):
-- Mínimo **10 caracteres**, con al menos una **mayúscula**, una **minúscula** y un **número**.
-- Las contraseñas expuestas en el repositorio (`admin123`, `changeme123`) están **prohibidas permanentemente** como contraseña nueva.
-
-Para cambiar tu contraseña después:
-1. Inicia sesión como administrador
-2. Ve a Configuración > Mi Cuenta
-3. Cambia la contraseña (debe cumplir la política)
-
-## 📁 Estructura del Proyecto
-
-```
-├── index.html          # Página principal (login)
-├── app-shell.html      # Aplicación principal (SPA)
-├── registro.html       # Página de registro público
-├── survey.html         # Página de encuestas QR
-├── public/js/app.js    # Lógica de la aplicación (módulos en public/js/modules/)
-├── public/css/         # Estilos modulares (css/modules/)
-├── server.js          # Servidor Express (API)
-├── database.js        # Esquema y operaciones de BD
-├── sw.js              # Service Worker (PWA)
-├── docs/              # Documentación
-
-## 🐛 Solución de Problemas Comunes
-
-### Error 400 al acceder a `/api/events`
-**Síntoma:** Después del login, la aplicación muestra error 400 al intentar cargar eventos.
-
-**Causas posibles:**
-1. Base de datos no inicializada
-2. Usuario admin no creado
-3. Problemas de autenticación JWT
-
-**Solución:**
-1. Detén el servidor (Ctrl+C)
-2. Ejecuta el script de configuración automática:
-   - Windows: `setup.bat`
-   - Linux/Mac: `node setup.js`
-3. El script reinicializará todo automáticamente
-
-### Error "Cannot find module"
-**Solución:**
-```bash
-npm install
-```
-
-### Error de puerto en uso
-**Solución:**
-```bash
-# Cambia el puerto del HOST en .env (solo escucha en 127.0.0.1; el interno PORT=3000 lo fija la plantilla)
-HOST_PORT=13001
-```
-
-### Problemas con la base de datos
-**Solución:**
-1. Elimina el archivo `data/check_app.db`
-2. Ejecuta `node setup.js` para recrear la base de datos
-
-## 📞 Soporte
-
-Si encuentras problemas:
-1. Revisa la sección de solución de problemas arriba
-2. Ejecuta el script de configuración automática
-3. Si persiste el problema, crea un issue en GitHub
-│   ├── AUDITORIA_*.md # Informe de auditoría
-│   ├── CHANGELOG_*.md # Registro de cambios
-│   └── EJECUCION_*.md # Plan de ejecución
-├── scripts/           # Scripts auxiliares
-│   └── migrate_passwords.js # Migración de contraseñas
-├── .env.example       # Plantilla de configuración
-├── .gitignore         # Archivos ignorados
-├── package.json       # Dependencias
-└── docker-compose.yml # Orquestación Docker
-```
-
-## 🔄 Migración de Contraseñas
-
-Si necesitas migrar contraseñas legacy a bcrypt:
+Requisitos: Node.js 22 y npm.
 
 ```bash
-node scripts/migrate_passwords.js
+git clone https://github.com/carlosh7/check.git
+cd check
+npm install          # el postinstall prepara el .env a partir de .env.example
+node setup.js        # crea/completa .env, data/ y la base; ARRANCA el servidor
+# o manualmente:     cp .env.example .env && editar secretos && npm start
 ```
 
-## 📄 Licencia
+`setup.js` verifica Node, crea el `.env` si falta, instala dependencias, crea `data/`,
+inicializa la base y levanta el servidor; el administrador lo crea el wizard al abrir la app.
+
+## Variables de entorno
+
+El `.env` es **obligatorio** (se copia de [`.env.example`](.env.example), que es la lista
+completa y comentada). Las esenciales:
+
+| Variable | Para qué |
+|----------|----------|
+| `JWT_SECRET` | Firma de las sesiones. Generar con `openssl rand -hex 32` |
+| `ENCRYPTION_KEY` | Cifrado en reposo de credenciales (SMTP/IMAP, tokens) |
+| `BACKUP_ENCRYPTION_KEY` | Clave dedicada de los respaldos (cae a `ENCRYPTION_KEY` si falta) |
+| `APP_URL` / `ALLOWED_ORIGINS` | URL pública y orígenes permitidos (CORS) |
+| `HOST_PORT` | Puerto del host (solo `127.0.0.1`); default `13000`. `PORT` interno lo fija la plantilla en 3000 |
+| `REDIS_HOST` | Opcional: caché con Redis; sin él, caché en memoria (si no se define, NO intenta ningún Redis) |
+| `RATE_LIMIT_*`, `OTP_RATE_MAX` | Topes de peticiones por dirección (defaults calibrados para un recinto lleno) |
+| `TRUSTED_PROXY_CIDRS`, `TRUST_PROXY_REFRESH` | De quién fiarse para la IP del visitante detrás de un proxy/red de distribución |
+| `BACKUP_*` | Retención y verificación de respaldos (días, tandas, tope de espacio) |
+| `APP_TIMEZONE` | Zona horaria (nombre IANA) con la que el servidor interpreta las fechas de los eventos al armar calendarios, PDF y respuestas del chat (default `America/Bogota`) |
+
+## Pruebas
+
+La compuerta de publicación es la suite **en serie** (así la corre el despliegue):
+
+```bash
+NODE_ENV=test npx jest --passWithNoTests --testPathIgnorePatterns='/tests/e2e.test.js\|/tests/load.test.js' --runInBand
+```
+
+Verificada el 2026-12-30 sobre la v12.44.863: **77 suites · 1.256 pruebas ✓ · 1 omitida**. Cubre, entre lo
+demás: permisos y control de acceso por evento, registro y acceso (desafío, bloqueo, 2FA),
+esquema de bases nuevas y antiguas, historial de cambios, exportaciones sin celdas-fórmula,
+librerías auto-alojadas (`public/vendor`) y política de contenido, puerto en contenedor,
+confianza en proxys (`trust-proxy`), respaldos (cifrado, retención, verificación) y
+comportamiento del frontal (delegación de eventos, escapes).
+
+`npm test` (suite en paralelo) también existe y es **autosuficiente**: fija sus valores de
+prueba y usa una carpeta temporal (`tests/setup-env.js`), así que no toca la carpeta `data/`
+del desarrollador aunque no haya `.env`. Las validaciones adicionales contra un entorno
+levantado (navegador real y API) viven en [`scripts/qa/README.md`](scripts/qa/README.md).
+
+## Publicación
+
+Todo se compila y publica **en local** (GitHub Actions está congelado por orden del dueño):
+compuerta → bump del último dígito (`node scripts/bump-version.js`) → ensayo con contenedor
+y navegador reales → commit + tag + push → `scripts/qa/deploy.sh` (antes `--dry-run`) →
+validación en producción → limpieza de datos de prueba. La receta detallada está en
+[`scripts/qa/README.md`](scripts/qa/README.md) y el flujo narrado en [`WORKFLOW.md`](WORKFLOW.md).
+
+## Seguridad, en cuatro puntos
+
+1. **Contraseñas:** hash con bcrypt y política mínima (8 caracteres, mayúscula, minúscula
+   y número); las contraseñas públicas están prohibidas permanentemente. La política se
+   aplica en wizard, registro, recuperación, cambio de contraseña y alta de usuarios.
+2. **Sesiones:** JWT con expiración y lista de revocación (cambiar la clave retira los
+   tokens), 2FA TOTP opcional de un solo uso, bloqueo por cuenta tras fallos repetidos y
+   mensajes de acceso que no delatan cuentas.
+3. **Cifrado en reposo:** las credenciales guardadas (contraseñas de cuentas de correo,
+   claves de SMS/Twilio, códigos de recuperación) van cifradas con `ENCRYPTION_KEY`
+   (AES-256-GCM) y los respaldos con `BACKUP_ENCRYPTION_KEY`; sin clave, la app arranca
+   pero avisa y guarda sin cifrar.
+4. **Cabeceras y contenido:** helmet con política de contenido estricta (sin
+   `unsafe-inline`), librerías de las páginas públicas auto-alojadas en `public/vendor`
+   (con licencia y huella cotejada), cámara permitida solo en el kiosco y el portal, y
+   exportaciones neutralizadas contra inyección de fórmulas.
+
+## Respaldos
+
+Tres capas, cada una para un problema distinto (guía completa:
+[`docs/user/07-administracion/14-respaldos.md`](docs/user/07-administracion/14-respaldos.md)):
+
+| Capa | Qué es | Cada cuánto |
+|------|--------|-------------|
+| 1 · La app | Copias cifradas en `DATOS/system/backups`, con tope de espacio y verificación automática diaria | 6 horas |
+| 2 · Copia externa | El MacBook del laboratorio **trae** esos archivos por rsync (el servidor no puede tocar la copia) | 3 horas |
+| 3 · Paquete del servidor | El respaldo diario del laboratorio, que incluye todo el servidor | 1 día |
+
+Piezas técnicas de la capa 2 (usuario de solo lectura en el servidor, temporizador del
+MacBook, restauración): [`scripts/backup/README.md`](scripts/backup/README.md).
+
+## Estructura del proyecto
+
+```
+├── index.html                 # Pantalla de acceso
+├── public/
+│   ├── html/app-shell.html    # Aplicación principal (SPA del panel)
+│   ├── html/pages/            # Páginas públicas (registro, kiosco, portal, quiz, ticket, legales…)
+│   ├── js/app.js              # Lógica del panel (módulos en public/js/modules/)
+│   ├── js/sw.js               # Service Worker (PWA)
+│   ├── css/                   # Estilos modulares
+│   └── vendor/                # Librerías auto-alojadas con su licencia
+├── server.js                  # Servidor Express (API, sockets, estáticos)
+├── database.js                # Esquema y operaciones de la base general
+├── src/
+│   ├── routes/                # Endpoints de la API (montados en src/routes/index.js)
+│   ├── middleware/            # Autenticación, topes, CSRF, trust-proxy, acceso por evento…
+│   ├── security/              # Auditoría, cifrado, política de contraseñas, JWT
+│   ├── utils/                 # Bases por evento, respaldos, historial de cambios…
+│   └── docs/                  # openapi-generated.json (mapa completo de la API)
+├── scripts/
+│   ├── qa/                    # Publicación y validación (deploy, ensayos, guiones)
+│   ├── backup/                # Copia externa y restauración de respaldos
+│   └── bump-version.js        # Bump del último dígito en todas las referencias
+├── sdk/                       # Cliente de ejemplo para la API pública v1
+├── tests/                     # Suite (autosuficiente: no toca data/)
+├── docs/                      # Documentación (ver índice abajo)
+├── docker-compose.yml         # Plantilla única de despliegue
+├── Dockerfile                 # Imagen en dos etapas (solo dependencias de producción)
+└── .env.example               # Plantilla de configuración (el .env real no se versiona)
+```
+
+## Documentación
+
+Vigente (describe la versión actual):
+
+| Documento | Qué es |
+|-----------|--------|
+| [`docs/INSTALL.md`](docs/INSTALL.md) | Instalación y puesta en marcha (Docker y local) |
+| [`WORKFLOW.md`](WORKFLOW.md) | Flujo de publicación y operación, versión legible del ciclo |
+| [`scripts/qa/README.md`](scripts/qa/README.md) | La referencia exacta del ciclo de publicación y sus guiones |
+| [`docs/ROADMAP.md`](docs/ROADMAP.md) | Plan maestro y estado (tabla superior) |
+| [`docs/STATUS_HISTORY.md`](docs/STATUS_HISTORY.md) | Historial fechado de sesiones |
+| [`docs/AUDITORIA-2026-12-28.md`](docs/AUDITORIA-2026-12-28.md) (+ `_ANEXOS.md`) | Acta de la auditoría integral cerrada y sus hallazgos |
+| [`docs/ARQUITECTURA_SISTEMA.md`](docs/ARQUITECTURA_SISTEMA.md) | Arquitectura de BD y sistema |
+| [`docs/SECURITY_IA.md`](docs/SECURITY_IA.md) | Postura de seguridad frente a riesgos de IA |
+| [`docs/user/00-indice.md`](docs/user/00-indice.md) | Guías de usuario por módulo |
+| [`docs/API_REFERENCE.md`](docs/API_REFERENCE.md) | Cómo autenticarse y cómo se genera el mapa OpenAPI |
+| [`AUDIT_REPORT.md`](AUDIT_REPORT.md) / [`ACTION_PLAN.md`](ACTION_PLAN.md) | Auditoría previa y plan priorizado (se actualizan al cerrar hallazgos) |
+
+Histórico (NO describe la versión actual; se conserva por su valor de contexto):
+
+- [`docs/legacy/deploys/README.md`](docs/legacy/deploys/README.md) — las plantillas de
+  despliegue retiradas (`portainer-stack*.yml`, `nginx-stack.yml`) y por qué no se usan.
+- Documentos de diseño de **UI Studio / React Native** — movidos a
+  [`docs/legacy/ui-studio/`](docs/legacy/ui-studio/README.md). Describen un proyecto
+  externo («UI Studio — Visual App Builder Universal») del que no hay ninguna línea de código
+  en este repositorio: son investigación/diseño de agosto de 2026, no funcionalidad de Check
+  (nota fechada 2026-12-30).
+- Auditories y planes de ciclos anteriores:
+  [`docs/AUDITORIA-2026-11-13-COMPLETA.md`](docs/AUDITORIA-2026-11-13-COMPLETA.md),
+  [`docs/AUDITORIA-2026-11-25-REMEDIACION.md`](docs/AUDITORIA-2026-11-25-REMEDIACION.md),
+  [`docs/AUDITORIA_INTERACCIONES_2026-09-07.md`](docs/AUDITORIA_INTERACCIONES_2026-09-07.md),
+  [`docs/BENCHMARK_BLASTTICKETS.md`](docs/BENCHMARK_BLASTTICKETS.md),
+  [`docs/COBERTURA_FE_BE.md`](docs/COBERTURA_FE_BE.md),
+  [`docs/REA-APPSORTEOS.md`](docs/REA-APPSORTEOS.md),
+  [`docs/REA-KAHOOT.md`](docs/REA-KAHOOT.md).
+
+## Solución de problemas comunes
+
+- **`Cannot find module`** al arrancar: `npm install`.
+- **Puerto en uso** (local con Docker): cambia `HOST_PORT` en el `.env` y `docker compose up -d`.
+- **El contenedor no pasa el healthcheck:** mira los registros (`docker logs check-app`) y
+  comprueba que el `.env` existe y que la carpeta de datos es del usuario 10001
+  (`chown -R 10001:10001 data/`). El detalle de salud, con sesión de administrador, está en
+  `/api/health/full` (sin sesión solo responde estado y hora).
+- **La app pide «configurar la aplicación» al abrir:** falta o sobra algo en el `.env`;
+  compáralo con [`.env.example`](.env.example). Sin usuarios creados, el asistente de primer
+  arranque guía la creación del administrador (guía:
+  [`docs/user/07-administracion/12-primer-arranque.md`](docs/user/07-administracion/12-primer-arranque.md)).
+- **Residuos `-wal`/`-shm` junto a las bases:** son archivos de trabajo de SQLite; la propia
+  app los recoge al cerrar limpio. No borres bases por su culpa (contexto en la guía de
+  respaldos).
+
+## Licencia
 
 Este proyecto está bajo la Licencia MIT. Consulta el archivo [LICENSE](LICENSE) para más detalles.
-
----
-
-Desarrollado con ❤️ para la gestión de eventos de alto nivel.

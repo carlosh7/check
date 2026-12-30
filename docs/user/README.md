@@ -1,7 +1,7 @@
 # Check Pro — Guía de Usuario
 
-> Versión: v12.44.674+  
-> Documentación actualizada al: 2026-05-09
+> Versión: v12.44.863  
+> Documentación actualizada al: 2026-12-30 (cierre de la auditoría integral de diciembre 2026)
 
 Bienvenido a la guía de usuario de **Check Pro**, el sistema de gestión de invitados y eventos.
 

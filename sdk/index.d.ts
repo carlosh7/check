@@ -31,9 +31,19 @@ export interface SingleResponse<T> {
     data: T;
 }
 
+/** Métricas globales de GET /api/v1/analytics (v12.44.852; datos sumados de maestra + bases de evento desde v12.44.859) */
+export interface CheckAnalytics {
+    totalEvents: number;
+    totalGuests: number;
+    totalChecked: number;
+    conversionRate: number;
+}
+
 export class CheckClient {
     constructor(options: CheckClientOptions);
     getEvents(): Promise<ListResponse<CheckEvent>>;
     getEvent(id: string): Promise<SingleResponse<CheckEvent>>;
     getEventGuests(eventId: string): Promise<ListResponse<CheckGuest>>;
+    /** Requiere scope analytics:read. Con `parcial: true` alguna base de evento se omitió (los campos no cambian). */
+    getAnalytics(): Promise<SingleResponse<CheckAnalytics> & { parcial?: boolean }>;
 }

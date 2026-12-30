@@ -73,6 +73,8 @@ const { findGuestByQrToken, findGuestAnywhere, findGuestByUnsubscribeToken, getE
 // v12.44.856 (auditoría 2026-12-28, A3): garantiza la tabla pre_registrations (con las columnas del
 // contrato de aprobación) en la base que corresponda al evento: maestra o BD propia del evento.
 const { ensureEventPreRegistrations } = require('../utils/schema');
+// v12.44.863 (auditoría 2026-12-28, A40): construcción del .ics con la zona de la aplicación
+const { construirIcs } = require('../utils/fecha');
 
 function escapeHtml(str) {
     if (!str) return '';
@@ -370,33 +372,39 @@ router.get('/event/:id/ics', (req, res) => {
         const event = db.prepare("SELECT id, name, date, end_date, location, description FROM events WHERE id = ?").get(id);
         if (!event) return res.status(404).json({ error: 'Evento no encontrado' });
 
-        const startDate = event.date ? new Date(event.date) : new Date();
-        const endDate = event.end_date ? new Date(event.end_date) : new Date(startDate.getTime() + 2 * 60 * 60 * 1000);
-
-        const fmt = function(d) {
-            return d.toISOString().replace(/-/g, '').replace(/:/g, '').split('.')[0] + 'Z';
-        };
-
-        const esc = function(t) { return (t || '').replace(/,/g, '\\,').replace(/\n/g, '\\n'); };
-
-        const ics = [
-            'BEGIN:VCALENDAR',
-            'VERSION:2.0',
-            'PRODID:-//Check Pro//ES',
-            'BEGIN:VEVENT',
-            'UID:' + event.id + '@checkpro',
-            'DTSTART:' + fmt(startDate),
-            'DTEND:' + fmt(endDate),
-            'SUMMARY:' + esc(event.name),
-            'LOCATION:' + esc(event.location),
-            'DESCRIPTION:' + esc(event.description),
-            'END:VEVENT',
-            'END:VCALENDAR'
-        ].join('\r\n');
+        // BLOQUE RETIRADO (v12.44.863, A40): el .ics hacía new Date(event.date) y lo imprimía en UTC,
+        // así que un día sin hora («2027-02-14») salía DTSTART:20270214T000000Z = 13 de febrero a las
+        // 7 p.m. en Bogotá y el calendario del invitado ponía el evento el día 13. La construcción
+        // vive ahora en construirIcs(event) de src/utils/fecha.js: los días sin hora van como
+        // DTSTART;VALUE=DATE (evento de día completo y día correcto) y la hora sin zona se interpreta
+        // en la zona de la aplicación (APP_TIMEZONE).
+        // const startDate = event.date ? new Date(event.date) : new Date();
+        // const endDate = event.end_date ? new Date(event.end_date) : new Date(startDate.getTime() + 2 * 60 * 60 * 1000);
+        //
+        // const fmt = function(d) {
+        //     return d.toISOString().replace(/-/g, '').replace(/:/g, '').split('.')[0] + 'Z';
+        // };
+        //
+        // const esc = function(t) { return (t || '').replace(/,/g, '\\,').replace(/\n/g, '\\n'); };
+        //
+        // const ics = [
+        //     'BEGIN:VCALENDAR',
+        //     'VERSION:2.0',
+        //     'PRODID:-//Check Pro//ES',
+        //     'BEGIN:VEVENT',
+        //     'UID:' + event.id + '@checkpro',
+        //     'DTSTART:' + fmt(startDate),
+        //     'DTEND:' + fmt(endDate),
+        //     'SUMMARY:' + esc(event.name),
+        //     'LOCATION:' + esc(event.location),
+        //     'DESCRIPTION:' + esc(event.description),
+        //     'END:VEVENT',
+        //     'END:VCALENDAR'
+        // ].join('\r\n');
 
         res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
         res.setHeader('Content-Disposition', 'attachment; filename="' + (event.name || 'evento').replace(/\s+/g, '_') + '.ics"');
-        res.send(ics);
+        res.send(construirIcs(event));
     } catch(err) { res.status(500).json({ error: err.message }); }
 });
 

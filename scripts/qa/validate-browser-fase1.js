@@ -134,7 +134,10 @@ async function enviarRegistro(ctx, email) {
     try {
         // ── 1. acceso real por el formulario
         await login(ctx, seed.adminEmail, seed.adminPass);
-        const ver = await page.evaluate(() => { const m = document.body.innerText.match(/V?12\.44\.\d+/); return m ? m[0] : ''; });
+        // v12.44.863: el panel pinta la versión al terminar de cargar; leída justo al entrar salió vacía una vez (ronda de la v12.44.862).
+        // Se espera hasta 15 s a que el texto de la versión aparezca; si no aparece, sigue el resto y el paso falla con «» como antes.
+        // BLOQUE RETIRADO (v12.44.863): const ver = await page.evaluate(() => { const m = document.body.innerText.match(/V?12\.44\.\d+/); return m ? m[0] : ''; }); — carrera: leía antes de que la versión se pintara.
+        const ver = await page.waitForFunction(() => { const m = document.body.innerText.match(/V?12\.44\.\d+/); return m ? m[0] : false; }, null, { timeout: 15000 }).then(h => h.jsonValue()).catch(() => '');
         check(ver.includes(EXPECT), '1. acceso por el formulario; el panel muestra la versión', ver + ' (esperaba ' + EXPECT + ')');
 
         const evento = (await api('/events/' + seed.eventId)).body;
@@ -193,7 +196,24 @@ async function enviarRegistro(ctx, email) {
         await page.locator('aside, nav, #sidebar').first().getByText('Configuración', { exact: true }).first().click();
         await page.waitForTimeout(2000);
         const cab = await page.evaluate(() => ({ titulo: (document.getElementById('config-event-title')?.textContent || '').trim(), fecha: (document.getElementById('config-event-date')?.textContent || '').trim() }));
-        check(cab.titulo === nombreEvento && cab.fecha.length > 0 && !/cargando/i.test(cab.titulo + ' ' + cab.fecha), '3. la cabecera de Configuración muestra el nombre y la fecha del evento', cab.titulo + ' · ' + cab.fecha);
+        // v12.44.863 (auditoría 2026-12-28, A39): el día mostrado debe ser el EXACTO del evento. Si la fecha
+        // es sólo un día de calendario («AAAA-MM-DD»), el día de esa fecha (medianoche LOCAL; antes new Date()
+        // la leía como medianoche UTC y en Colombia la cabecera decía «13 de febrero» para el 14 y este paso
+        // lo daba por bueno); si lleva hora, el día local de ese instante.
+        // BLOQUE RETIRADO (v12.44.863, A39): check(cab.titulo === nombreEvento && cab.fecha.length > 0 && !/cargando/i.test(cab.titulo + ' ' + cab.fecha), '3. la cabecera de Configuración muestra el nombre y la fecha del evento', cab.titulo + ' · ' + cab.fecha); — bastaba con CUALQUIER fecha no vacía.
+        const fechaEventoSeed = String((evento && evento.date != null ? evento.date : (evento && evento.event && evento.event.date != null ? evento.event.date : '')) || '');
+        const diaEsperadoCabecera = (() => {
+            if (/^\d{4}-\d{2}-\d{2}$/.test(fechaEventoSeed)) {
+                const [a, m, d] = fechaEventoSeed.split('-').map(Number);
+                return new Date(a, m - 1, d).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+            }
+            if (fechaEventoSeed) {
+                const d0 = new Date(fechaEventoSeed);
+                return isNaN(d0.getTime()) ? '' : d0.toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+            }
+            return '';
+        })();
+        check(cab.titulo === nombreEvento && diaEsperadoCabecera !== '' && cab.fecha === diaEsperadoCabecera, '3. la cabecera de Configuración muestra el nombre y el día EXACTO del evento', cab.titulo + ' · ' + cab.fecha + ' (esperaba «' + (diaEsperadoCabecera || '(sin fecha en el seed)') + '»)');
         await page.screenshot({ path: SHOTS + '/' + TAG + '-f1-config-cabecera.png' });
 
         // v12.44.861 (auditoría 2026-12-28, A36): el formulario de datos de Ajustes muestra la fecha del evento

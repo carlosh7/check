@@ -15,6 +15,8 @@ const { createLimiter } = require('../middleware/rate-limiter');
 // v12.44.857 (auditoría 2026-12-28, R2-pagos): helpers de acceso para las rutas /transactions/:id,
 // la MISMA regla que aplica requireEventAccess (ADMIN pasa siempre; el resto necesita acceso al evento).
 const { hasEventAccess, castId } = require('../utils/helpers');
+// v12.44.863 (auditoría 2026-12-28, A40): fecha del evento del recibo con la zona de la aplicación
+const { formatearFecha, formatearFechaHora } = require('../utils/fecha');
 
 const router = express.Router();
 // v12.44.848 (auditoría 2026-11-25, S11): control de acceso al evento en las rutas con :eventId
@@ -792,14 +794,19 @@ router.get('/transactions/:id/receipt', authMiddleware(['ADMIN', 'PRODUCTOR']), 
 
         doc.setFontSize(10);
         doc.text('Folio: ' + txn.id, 15, 62);
-        doc.text('Fecha: ' + new Date(txn.created_at).toLocaleString('es-MX'), 15, 70);
+        // BLOQUE RETIRADO (v12.44.863, A40): doc.text('Fecha: ' + new Date(txn.created_at).toLocaleString('es-MX'), 15, 70); — hora del proceso (UTC): 5 horas atrasada.
+        doc.text('Fecha: ' + formatearFechaHora(txn.created_at), 15, 70);
         doc.text('Estado: ' + (txn.status === 'completed' ? '✅ Pagado' : txn.status), 15, 78);
 
         // Event info
         doc.setFontSize(12);
         doc.text('Evento: ' + (txn.event_name || ''), 15, 92);
         doc.setFontSize(10);
-        doc.text('Fecha evento: ' + (txn.event_date ? new Date(txn.event_date).toLocaleDateString() : '-'), 15, 100);
+        // BLOQUE RETIRADO (v12.44.863, A40): new Date(txn.event_date).toLocaleDateString() pintaba con
+        // la zona del proceso (UTC en producción): el recibo mostraba el día cambiado. Ahora usa la
+        // zona de la aplicación (APP_TIMEZONE).
+        // doc.text('Fecha evento: ' + (txn.event_date ? new Date(txn.event_date).toLocaleDateString() : '-'), 15, 100);
+        doc.text('Fecha evento: ' + (txn.event_date ? formatearFecha(txn.event_date) : '-'), 15, 100);
         doc.text('Ubicación: ' + (txn.event_location || '-'), 15, 108);
 
         // Guest info
